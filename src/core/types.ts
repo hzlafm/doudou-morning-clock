@@ -10,6 +10,15 @@ export type SceneId =
   | 'table_breakfast'
   | 'door_shoes';
 
+export type EventIconId =
+  | 'sun_wake'
+  | 'cardigan_dress'
+  | 'toothbrush_wash'
+  | 'waterdrop_toilet'
+  | 'porridge_breakfast'
+  | 'backpack_shoes'
+  | 'sparkle_custom';
+
 export type PromptSlot = 'start' | 'mid' | 'lastMin' | 'done';
 
 export interface EventPrompts {
@@ -28,7 +37,7 @@ export interface EventDefinition {
   id: string;
   title: string;
   actionButtonLabel: string;
-  icon: string;
+  iconId: EventIconId;
   sceneId: SceneId;
   role: EventRole;
   audioMode: EventAudioMode;
@@ -53,12 +62,12 @@ export interface FlowItem {
 export interface FlowDefinition {
   id: string;
   title: string;
-  startClock: string; // 'HH:mm', e.g. '08:00'
-  deadlineClock: string; // 'HH:mm', e.g. '08:30'
-  morningWindowStartClock: string; // '05:30'
-  morningWindowEndClock: string; // '10:30'
-  storyWindowStartClock: string; // '16:30'
-  storyWindowEndClock: string; // '19:30'
+  startClock: string;
+  deadlineClock: string;
+  morningWindowStartClock: string;
+  morningWindowEndClock: string;
+  storyWindowStartClock: string;
+  storyWindowEndClock: string;
   liteReminderMode: boolean;
   items: FlowItem[];
 }
@@ -106,7 +115,7 @@ export type SessionStatus =
   | 'finished';
 
 export interface DailySessionState {
-  dateKey: string; // 'YYYY-MM-DD'
+  dateKey: string;
   isRehearsal: boolean;
   status: SessionStatus;
   openedAtMs: number | null;
@@ -135,8 +144,8 @@ export interface DailySessionState {
 
 export interface ScheduleOverrideConfig {
   respectChinaHolidays: boolean;
-  manualRestDates: string[]; // 'YYYY-MM-DD'
-  manualSchoolDates: string[]; // 'YYYY-MM-DD'
+  manualRestDates: string[];
+  manualSchoolDates: string[];
   vacationRange: { startDate: string; endDate: string } | null;
 }
 
@@ -151,7 +160,6 @@ export interface WishItem {
 export interface ChildProfile {
   childNickname: string;
   bunnyName: string;
-  visualStyle: 'plush_dollhouse' | 'storybook_watercolor' | 'flat_cutout';
   hasCompletedOnboarding: boolean;
   hasConfirmedSoundTest: boolean;
   nicknameAudioId: string | null;
@@ -179,7 +187,19 @@ export type ScreenPhase =
 
 export type VoiceCue =
   | { kind: 'event_prompt'; eventId: string; slot: PromptSlot; prependNickname: boolean }
-  | { kind: 'system_cue'; cueKey: 'board_idle_ask' | 'deadline_10m' | 'deadline_5m' | 'tight_schedule_cheer' | 'overtime_gentle' | 'toilet_8m_check' | 'depart_ontime' | 'depart_late'; prependNickname: boolean };
+  | {
+      kind: 'system_cue';
+      cueKey:
+        | 'board_idle_ask'
+        | 'deadline_10m'
+        | 'deadline_5m'
+        | 'tight_schedule_cheer'
+        | 'overtime_gentle'
+        | 'toilet_8m_check'
+        | 'depart_ontime'
+        | 'depart_late';
+      prependNickname: boolean;
+    };
 
 export interface BufferValidationResult {
   windowMinutes: number;

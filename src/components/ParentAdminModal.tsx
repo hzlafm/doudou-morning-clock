@@ -23,6 +23,7 @@ import {
 } from '../storage/localDb';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { soundPlayer } from '../audio/soundPlayer';
+import { PlumpStarIcon, SoftEventIcon } from './SoftIcons';
 
 interface ParentAdminModalProps {
   bundle: AppPersistedBundle;
@@ -96,7 +97,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       const dataUrl = await compressAndStripPhotoExif(file);
       handleUpdateEventField(eventId, { referencePhotoDataUrl: dataUrl });
       setStorageKb(await estimateStorageUsageKb());
-      flash('已清除照片定位信息并压缩保存');
+      flash('已自动清除照片定位信息并压缩保存在本机');
     } catch {
       flash('图片处理失败，请换一张试试');
     }
@@ -133,7 +134,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       const nextCustom = { ...(target?.customAudioIds ?? {}) };
       delete nextCustom[slot];
       handleUpdateEventField(eventId, { customAudioIds: nextCustom });
-      flash('已恢复默认温和女声');
+      flash('已恢复预置温和女声');
     }
   };
 
@@ -145,14 +146,14 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       id,
       title,
       actionButtonLabel: `我${title}好啦`,
-      icon: '✨',
+      iconId: 'sparkle_custom',
       sceneId: newEventScene,
       role: 'required',
       audioMode: 'companion',
       plannedMin: Math.max(1, newEventMin),
       minFloorMin: Math.max(1, Math.min(newEventMin, 2)),
       stageCount: 2,
-      stageCaptions: [`豆豆兔正在陪你${title}`, `快要完成${title}啦`],
+      stageCaptions: [`${profile.bunnyName}正在陪你${title}…`, `快要完成${title}啦～`],
       prompts: {
         startKey: 'dress_start',
         doneKey: 'dress_done',
@@ -282,7 +283,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               padding: '8px 14px',
               borderRadius: 12,
               marginBottom: 12,
-              fontWeight: 700,
+              fontWeight: 800,
               fontSize: 14,
             }}
           >
@@ -302,7 +303,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             请假与节假日免打扰
           </button>
           <button type="button" className={`tab-btn ${tab === 'wishes' ? 'active' : ''}`} onClick={() => setTab('wishes')}>
-            星星与周末愿望池 ({ledger.availableStars}⭐)
+            星星与周末愿望池 ({ledger.availableStars})
           </button>
           <button
             type="button"
@@ -312,7 +313,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             试跑彩排与故事试听
           </button>
           <button type="button" className={`tab-btn ${tab === 'backup' ? 'active' : ''}`} onClick={() => setTab('backup')}>
-            画风与本地备份
+            昵称与本地备份
           </button>
         </div>
 
@@ -320,7 +321,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
           <div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
               <div>
-                <label style={{ fontSize: 13, fontWeight: 700 }}>开局时间</label>
+                <label style={{ fontSize: 13, fontWeight: 800 }}>开局时间</label>
                 <input
                   type="time"
                   className="form-input"
@@ -330,7 +331,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 />
               </div>
               <div>
-                <label style={{ fontSize: 13, fontWeight: 700 }}>最晚出门硬死线</label>
+                <label style={{ fontSize: 13, fontWeight: 800 }}>最晚出门硬死线</label>
                 <input
                   type="time"
                   className="form-input"
@@ -340,13 +341,13 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 />
               </div>
               <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
                   <input
                     type="checkbox"
                     checked={flow.liteReminderMode}
                     onChange={(e) => handleUpdateFlowField({ liteReminderMode: e.target.checked })}
                   />
-                  精简提醒档（熟练后少说话）
+                  精简提醒档（熟练后少提醒）
                 </label>
               </div>
             </div>
@@ -354,10 +355,10 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             <div
               style={{
                 padding: '10px 14px',
-                borderRadius: 12,
+                borderRadius: 14,
                 marginBottom: 14,
                 fontSize: 13,
-                fontWeight: 700,
+                fontWeight: 800,
                 background: bufferCheck.hasEnoughBuffer ? '#eff9f2' : '#fff2e6',
                 border: `1px solid ${bufferCheck.hasEnoughBuffer ? '#b7e2c4' : '#f2c094'}`,
                 color: bufferCheck.hasEnoughBuffer ? '#317347' : '#a85716',
@@ -365,7 +366,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             >
               总窗口 {bufferCheck.windowMinutes} 分钟 · 必消事件合计 {bufferCheck.requiredPlannedMinutes} 分钟 · 天然机动余量{' '}
               {bufferCheck.bufferMinutes} 分钟（优先吸收走动与如厕耗时）
-              {bufferCheck.warningMessage && <div style={{ marginTop: 4 }}>⚠️ {bufferCheck.warningMessage}</div>}
+              {bufferCheck.warningMessage && <div style={{ marginTop: 4 }}>提示：{bufferCheck.warningMessage}</div>}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -377,20 +378,21 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                     key={ev.id}
                     style={{
                       border: '1.5px solid #eadad0',
-                      borderRadius: 16,
+                      borderRadius: 18,
                       padding: '12px 14px',
                       background: '#fffaf6',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <div style={{ fontWeight: 800, fontSize: 16 }}>
-                        {ev.icon} {ev.title}{' '}
-                        <span style={{ fontSize: 12, color: '#8a756d', fontWeight: 600 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 16 }}>
+                        <SoftEventIcon iconId={ev.iconId} size={24} />
+                        <span>{ev.title}</span>
+                        <span style={{ fontSize: 12, color: '#8a756d', fontWeight: 700 }}>
                           ({ev.role === 'on_demand' ? '按需可重复·不占必消总长' : item.position === 'fixed_first' ? '固定首步' : item.position === 'fixed_last' ? '固定收尾' : '自由顺序必消'})
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <label style={{ fontSize: 13 }}>
+                        <label style={{ fontSize: 13, fontWeight: 700 }}>
                           预计
                           <input
                             type="number"
@@ -409,7 +411,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                           分
                         </label>
                         {ev.role === 'required' && (
-                          <label style={{ fontSize: 13 }}>
+                          <label style={{ fontSize: 13, fontWeight: 700 }}>
                             保底
                             <input
                               type="number"
@@ -438,7 +440,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                       <button
                         type="button"
                         className="btn-secondary"
-                        onClick={() => handleRecordSlot(ev.id, 'start')}
+                        onClick={() => void handleRecordSlot(ev.id, 'start')}
                       >
                         {recorder.isRecording && recordingTarget === `${ev.id}_start`
                           ? '录音中…点此停止'
@@ -447,7 +449,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                           : '录爸妈开场语音'}
                       </button>
                       {ev.customAudioIds?.start && (
-                        <button type="button" className="btn-secondary" onClick={() => handleClearSlotAudio(ev.id, 'start')}>
+                        <button type="button" className="btn-secondary" onClick={() => void handleClearSlotAudio(ev.id, 'start')}>
                           恢复女声
                         </button>
                       )}
@@ -476,10 +478,10 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               })}
             </div>
 
-            <div style={{ marginTop: 16, padding: 14, borderRadius: 16, background: '#f8f1eb', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ marginTop: 16, padding: 14, borderRadius: 18, background: '#f8f1eb', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <input
                 className="form-input"
-                placeholder="新增自定义早起事件（如：扎小辫子）"
+                placeholder="新增自定义早起事件（如：梳小辫子）"
                 value={newEventTitle}
                 onChange={(e) => setNewEventTitle(e.target.value)}
                 style={{ flex: 1, minWidth: 180 }}
@@ -493,16 +495,16 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 onChange={(e) => setNewEventMin(Number(e.target.value) || 3)}
                 style={{ width: 76 }}
               />
-              <span style={{ fontSize: 13 }}>分钟</span>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>分钟</span>
               <select
                 className="form-input"
                 value={newEventScene}
                 onChange={(e) => setNewEventScene(e.target.value as SceneId)}
               >
-                <option value="wardrobe_dress">卧室镜前场景</option>
+                <option value="wardrobe_dress">衣柜镜前场景</option>
                 <option value="sink_wash">洗漱台场景</option>
                 <option value="table_breakfast">餐桌场景</option>
-                <option value="door_shoes">门口鞋柜场景</option>
+                <option value="door_shoes">玄关鞋柜场景</option>
               </select>
               <button type="button" className="btn-primary-sm" onClick={handleAddCustomEvent}>
                 加入流程
@@ -518,11 +520,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 {isTomorrowManualRest ? `取消明天（${tomorrowKey}）休息` : `明天（${tomorrowKey}）休息一天（跳过早起）`}
               </button>
               <button type="button" className="btn-secondary" onClick={toggleTomorrowMakeupSchool}>
-                {isTomorrowManualSchool ? `取消明天临时上学` : `设明天（${tomorrowKey}）为临时上学日`}
+                {isTomorrowManualSchool ? '取消明天临时上学' : `设明天（${tomorrowKey}）为临时上学日`}
               </button>
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800 }}>
               <input
                 type="checkbox"
                 checked={schedule.respectChinaHolidays}
@@ -535,8 +537,8 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               自动跳过中国法定节假日，并自动开启周末调休补班上学日（内置 2026–2027 日历）
             </label>
 
-            <div style={{ padding: 14, borderRadius: 16, background: '#faf3ec', border: '1px solid #ead8c9' }}>
-              <div style={{ fontWeight: 800, marginBottom: 8 }}>寒暑假 / 连续请假免打扰区间</div>
+            <div style={{ padding: 14, borderRadius: 18, background: '#faf3ec', border: '1px solid #ead8c9' }}>
+              <div style={{ fontWeight: 900, marginBottom: 8 }}>寒暑假 / 连续请假免打扰区间</div>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
                   type="date"
@@ -583,9 +585,13 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
         {tab === 'wishes' && (
           <div>
-            <div style={{ marginBottom: 14, fontSize: 15, fontWeight: 700 }}>
-              当前可用星星：<span style={{ color: '#d98a16', fontSize: 20 }}>{ledger.availableStars} ⭐</span>（累计获得{' '}
-              {ledger.totalEarnedStars} 颗 · 准点出发 {ledger.onTimeDaysCount} 天，迟到或请假绝不扣星清零）
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14, fontSize: 15, fontWeight: 800 }}>
+              <span>当前可用星星：</span>
+              <PlumpStarIcon size={20} />
+              <span style={{ color: '#c87e12', fontSize: 20 }}>{ledger.availableStars}</span>
+              <span style={{ color: '#7d695e', fontSize: 13 }}>
+                （累计获得 {ledger.totalEarnedStars} 颗 · 准点出发 {ledger.onTimeDaysCount} 天，迟到或请假绝不扣星清零）
+              </span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -598,7 +604,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                     justifyContent: 'space-between',
                     gap: 10,
                     padding: '12px 14px',
-                    borderRadius: 16,
+                    borderRadius: 18,
                     background: '#fffaf5',
                     border: '1.5px solid #eadad0',
                   }}
@@ -629,7 +635,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                         onSaveWishesAndLedger(next, ledger);
                       }}
                     />
-                    <span style={{ fontSize: 13, fontWeight: 700 }}>颗星</span>
+                    <span style={{ fontSize: 13, fontWeight: 800 }}>颗星</span>
                   </div>
                   <button
                     type="button"
@@ -648,10 +654,10 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
         {tab === 'rehearsal' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ padding: 16, borderRadius: 16, background: '#fff7e8', border: '1.5px solid #efd39e' }}>
-              <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>随时试跑彩排模式（不计入真实打卡与星星）</div>
-              <p style={{ margin: '0 0 12px', fontSize: 14, color: '#6e5c54' }}>
-                平时非早起时段屏幕会保持静态休眠防沉迷。点下方按钮可立即开启一次完整早起演练（顶部带「快进 +1 分钟 / +3 分钟」按钮方便快速查看小兔子分阶段穿裤子、套上衣、刷牙洗脸与自动收紧效果，也可在睡前带女儿彩排 1 分钟）。
+            <div style={{ padding: 16, borderRadius: 18, background: '#fff7e8', border: '1.5px solid #efd39e' }}>
+              <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 6 }}>随时试跑彩排模式（不计入真实打卡与星星）</div>
+              <p style={{ margin: '0 0 12px', fontSize: 14, color: '#6e5c54', lineHeight: 1.55 }}>
+                平时非早起时段屏幕保持静态休眠防沉迷。点下方按钮可立即开启一次完整早起演练（顶部带「快进 +1 分钟 / +3 分钟」按钮方便快速查看豆豆兔分阶段穿短裤、套开衫、刷牙擦脸、喝粥吃包子与自动收紧效果，也可在睡前带女儿彩排 1 分钟）。
               </p>
               <button
                 type="button"
@@ -665,11 +671,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               </button>
             </div>
 
-            <div style={{ padding: 16, borderRadius: 16, background: '#f5faf7', border: '1.5px solid #cbe4d4' }}>
-              <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 8 }}>
+            <div style={{ padding: 16, borderRadius: 18, background: '#f5faf7', border: '1.5px solid #cbe4d4' }}>
+              <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 8 }}>
                 内置 20 篇离线森林幼儿园探险故事试听
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxHeight: 160, overflowY: 'auto' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxHeight: 170, overflowY: 'auto' }}>
                 {ADVENTURE_STORIES.map((st) => (
                   <button
                     key={st.audioKey}
@@ -677,7 +683,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                     className="btn-secondary"
                     onClick={() => void soundPlayer.playStoryTrack(st.audioKey)}
                   >
-                    #{st.index + 1} {st.title}
+                    第{st.index + 1}篇 · {st.title}
                   </button>
                 ))}
               </div>
@@ -687,35 +693,9 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
         {tab === 'backup' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="form-row">
-              <label style={{ fontWeight: 800 }}>切换座钟主视觉画风</label>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {(
-                  [
-                    ['plush_dollhouse', '风格一：立体毛绒木屋风（推荐）'],
-                    ['storybook_watercolor', '风格二：温柔水彩童书绘本风'],
-                    ['flat_cutout', '风格三：清爽圆润剪纸扁平风'],
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    className={`tab-btn ${profile.visualStyle === val ? 'active' : ''}`}
-                    onClick={() => {
-                      const next = { ...profile, visualStyle: val };
-                      setProfile(next);
-                      onSaveProfile(next);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
-                <label style={{ fontSize: 13, fontWeight: 700 }}>孩子小名</label>
+                <label style={{ fontSize: 13, fontWeight: 800 }}>孩子小名</label>
                 <input
                   className="form-input"
                   style={{ width: '100%', marginTop: 4 }}
@@ -728,7 +708,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 />
               </div>
               <div>
-                <label style={{ fontSize: 13, fontWeight: 700 }}>小兔子名字</label>
+                <label style={{ fontSize: 13, fontWeight: 800 }}>小兔子名字</label>
                 <input
                   className="form-input"
                   style={{ width: '100%', marginTop: 4 }}
@@ -742,9 +722,9 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               </div>
             </div>
 
-            <div style={{ padding: 14, borderRadius: 16, background: '#faf4ee', border: '1px solid #ead8c9' }}>
-              <div style={{ fontWeight: 800, marginBottom: 6 }}>
-                本地离线空间占用：约 {storageKb} KB（全部数据仅存本机）
+            <div style={{ padding: 14, borderRadius: 18, background: '#faf4ee', border: '1px solid #ead8c9' }}>
+              <div style={{ fontWeight: 900, marginBottom: 6 }}>
+                本地离线空间占用：约 {storageKb} KB（全部数据仅存本机，零网络上传）
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
                 <button type="button" className="btn-primary-sm" onClick={() => void handleExportBackup()}>

@@ -88,7 +88,9 @@ class SoundPlayer {
   }
 
   async playPrepackagedFile(fileKey: string): Promise<boolean> {
-    return this.playUrlOnce(`/audio/${fileKey}.mp3`, false);
+    const base = import.meta.env.BASE_URL || '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return this.playUrlOnce(`${normalizedBase}audio/${fileKey}.mp3`, false);
   }
 
   enqueueCues(

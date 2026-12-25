@@ -18,8 +18,8 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     stageCount: 2,
     actionButtonLabel: '我起床啦',
     sceneId: 'bed_wakeup',
-    icon: '☀️',
-    stageCaptions: ['豆豆兔正在揉眼睛伸懒腰…', '豆豆兔掀开小被子坐起来啦！'],
+    iconId: 'sun_wake',
+    stageCaptions: ['豆豆兔正在小被窝里揉眼睛伸懒腰…', '豆豆兔掀开小被子坐起来啦！'],
     prompts: {
       startKey: 'wakeup_start',
       doneKey: 'wakeup_done',
@@ -38,8 +38,8 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     stageCount: 3,
     actionButtonLabel: '我穿好啦',
     sceneId: 'wardrobe_dress',
-    icon: '👕',
-    stageCaptions: ['豆豆兔正在穿小裤子…', '穿好裤子啦，正在套上衣咯！', '穿好袜子整理小衣领～'],
+    iconId: 'cardigan_dress',
+    stageCaptions: ['豆豆兔拿好浅蓝小短裤准备穿上…', '穿好小裤子啦，正在套鹅黄小开衫咯！', '小短裤和小开衫都穿得整整齐齐～'],
     prompts: {
       startKey: 'dress_start',
       midKey: 'dress_mid',
@@ -62,8 +62,8 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     stageCount: 2,
     actionButtonLabel: '我洗好啦',
     sceneId: 'sink_wash',
-    icon: '🪥',
-    stageCaptions: ['站在洗漱台认真刷牙起小泡泡…', '放下牙刷漱漱口，拿小毛巾洗脸擦干！'],
+    iconId: 'toothbrush_wash',
+    stageCaptions: ['豆豆兔踩上小木凳开始刷牙起泡泡啦…', '放下牙刷漱漱口，拿柔软小毛巾擦洗小脸蛋～'],
     prompts: {
       startKey: 'wash_start',
       midKey: 'wash_mid',
@@ -86,8 +86,8 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     stageCount: 2,
     actionButtonLabel: '上完洗手啦',
     sceneId: 'toilet_sit',
-    icon: '🧼',
-    stageCaptions: ['豆豆兔看画书安静陪着你，不着急慢慢来～', '上完记得冲冲水、搓泡泡洗小手哦！'],
+    iconId: 'waterdrop_toilet',
+    stageCaptions: ['豆豆兔捧着画册安静陪着你，不着急慢慢来～', '上完记得冲冲水、搓泡泡把小手洗干净哦！'],
     prompts: {
       startKey: 'toilet_start',
       doneKey: 'toilet_done',
@@ -106,8 +106,8 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     stageCount: 3,
     actionButtonLabel: '我吃完啦',
     sceneId: 'table_breakfast',
-    icon: '🥣',
-    stageCaptions: ['豆豆兔系好围兜，面前满满一碗早点～', '已经吃掉半碗早点啦，专心小口吃真香！', '碗快见底啦，吃完拿纸巾擦擦小嘴巴～'],
+    iconId: 'porridge_breakfast',
+    stageCaptions: ['豆豆兔系好花边围兜，面前满满一碗热粥和小包子～', '已经吃掉半碗早点啦，专心一口一口吃真香！', '小碗吃得干干净净啦，拿小纸巾擦擦嘴巴～'],
     prompts: {
       startKey: 'breakfast_start',
       midKey: 'breakfast_mid',
@@ -130,8 +130,8 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     stageCount: 2,
     actionButtonLabel: '背好出发啦',
     sceneId: 'door_shoes',
-    icon: '🎒',
-    stageCaptions: ['坐在门口小木凳穿上外出小鞋子…', '背好小书包、挂好小水壶，准备出发咯！'],
+    iconId: 'backpack_shoes',
+    stageCaptions: ['坐在玄关换鞋凳穿上外出小布鞋…', '背好小黄书包、斜挎小水壶，准备出发咯！'],
     prompts: {
       startKey: 'shoes_start',
       lastMinKey: 'shoes_last',
@@ -168,7 +168,6 @@ export const DEFAULT_MORNING_FLOW: FlowDefinition = {
 export const DEFAULT_PROFILE: ChildProfile = {
   childNickname: '宝贝',
   bunnyName: '豆豆兔',
-  visualStyle: 'plush_dollhouse',
   hasCompletedOnboarding: false,
   hasConfirmedSoundTest: false,
   nicknameAudioId: null,
