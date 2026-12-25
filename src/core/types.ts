@@ -1,0 +1,192 @@
+export type EventRole = 'required' | 'on_demand';
+
+export type EventAudioMode = 'companion' | 'gentle_no_rush' | 'silent';
+
+export type SceneId =
+  | 'bed_wakeup'
+  | 'wardrobe_dress'
+  | 'sink_wash'
+  | 'toilet_sit'
+  | 'table_breakfast'
+  | 'door_shoes';
+
+export type PromptSlot = 'start' | 'mid' | 'lastMin' | 'done';
+
+export interface EventPrompts {
+  startKey: string;
+  midKey?: string;
+  lastMinKey?: string;
+  doneKey: string;
+  startText: string;
+  midText?: string;
+  lastMinText?: string;
+  doneText: string;
+  checklistNote?: string;
+}
+
+export interface EventDefinition {
+  id: string;
+  title: string;
+  actionButtonLabel: string;
+  icon: string;
+  sceneId: SceneId;
+  role: EventRole;
+  audioMode: EventAudioMode;
+  plannedMin: number;
+  minFloorMin: number;
+  stageCount: 2 | 3;
+  stageCaptions: string[];
+  prompts: EventPrompts;
+  referencePhotoDataUrl?: string;
+  customAudioIds?: Partial<Record<PromptSlot, string>>;
+  isBuiltIn: boolean;
+}
+
+export type FlowPosition = 'fixed_first' | 'flexible_middle' | 'fixed_last';
+
+export interface FlowItem {
+  eventId: string;
+  position: FlowPosition;
+  order: number;
+}
+
+export interface FlowDefinition {
+  id: string;
+  title: string;
+  startClock: string; // 'HH:mm', e.g. '08:00'
+  deadlineClock: string; // 'HH:mm', e.g. '08:30'
+  morningWindowStartClock: string; // '05:30'
+  morningWindowEndClock: string; // '10:30'
+  storyWindowStartClock: string; // '16:30'
+  storyWindowEndClock: string; // '19:30'
+  liteReminderMode: boolean;
+  items: FlowItem[];
+}
+
+export interface PausedEventProgress {
+  eventId: string;
+  effectiveDurationMs: number;
+  wasCompressed: boolean;
+  accumulatedElapsedMs: number;
+  firedStageMid: boolean;
+  firedLastMin: boolean;
+  overtimePromptCount: number;
+}
+
+export interface ActiveRunningEvent {
+  eventId: string;
+  startedAtMs: number;
+  priorElapsedMs: number;
+  effectiveDurationMs: number;
+  wasCompressed: boolean;
+  addedManualMs: number;
+  isPausedByParent: boolean;
+  pausedAtMs: number | null;
+  firedStageMid: boolean;
+  firedLastMin: boolean;
+  overtimePromptCount: number;
+  lastOvertimePromptAtMs: number | null;
+}
+
+export interface UndoSnapshot {
+  eventId: string;
+  expiresAtMs: number;
+  previousCompletedRequiredIds: string[];
+  previousParentSkippedRequiredIds: string[];
+  previousOnDemandRunCount: Record<string, number>;
+  previousPausedMap: Record<string, PausedEventProgress>;
+  previousInterruptedEventId: string | null;
+}
+
+export type SessionStatus =
+  | 'idle'
+  | 'board'
+  | 'running_event'
+  | 'celebrating'
+  | 'finished';
+
+export interface DailySessionState {
+  dateKey: string; // 'YYYY-MM-DD'
+  isRehearsal: boolean;
+  status: SessionStatus;
+  openedAtMs: number | null;
+  completedRequiredIds: string[];
+  parentSkippedRequiredIds: string[];
+  onDemandRunCount: Record<string, number>;
+  activeEvent: ActiveRunningEvent | null;
+  interruptedEventId: string | null;
+  pausedProgressMap: Record<string, PausedEventProgress>;
+  boardEnteredAtMs: number | null;
+  boardIdlePromptCount: number;
+  lastBoardIdlePromptAtMs: number | null;
+  firedDeadline10Min: boolean;
+  firedDeadline5Min: boolean;
+  celebratingEventId: string | null;
+  celebratingDurationMs: number;
+  celebratingEndsAtMs: number | null;
+  undoSnapshot: UndoSnapshot | null;
+  departedAtMs: number | null;
+  earnedCompletionStar: boolean;
+  earnedOnTimeStar: boolean;
+  storyUnlocked: boolean;
+  storyPlayCount: number;
+  assignedStoryIndex: number;
+}
+
+export interface ScheduleOverrideConfig {
+  respectChinaHolidays: boolean;
+  manualRestDates: string[]; // 'YYYY-MM-DD'
+  manualSchoolDates: string[]; // 'YYYY-MM-DD'
+  vacationRange: { startDate: string; endDate: string } | null;
+}
+
+export interface WishItem {
+  id: string;
+  title: string;
+  targetStars: number;
+  redeemedCount: number;
+  lastRedeemedAt: string | null;
+}
+
+export interface ChildProfile {
+  childNickname: string;
+  bunnyName: string;
+  visualStyle: 'plush_dollhouse' | 'storybook_watercolor' | 'flat_cutout';
+  hasCompletedOnboarding: boolean;
+  hasConfirmedSoundTest: boolean;
+  nicknameAudioId: string | null;
+}
+
+export interface StarLedger {
+  totalEarnedStars: number;
+  availableStars: number;
+  completedDaysCount: number;
+  onTimeDaysCount: number;
+  history: Array<{
+    dateKey: string;
+    completionStar: boolean;
+    onTimeStar: boolean;
+    departedClock: string;
+  }>;
+}
+
+export type ScreenPhase =
+  | 'morning_wake_ready'
+  | 'morning_active'
+  | 'daytime_dormant'
+  | 'afternoon_story_ready'
+  | 'evening_or_rest_dormant';
+
+export type VoiceCue =
+  | { kind: 'event_prompt'; eventId: string; slot: PromptSlot; prependNickname: boolean }
+  | { kind: 'system_cue'; cueKey: 'board_idle_ask' | 'deadline_10m' | 'deadline_5m' | 'tight_schedule_cheer' | 'overtime_gentle' | 'toilet_8m_check' | 'depart_ontime' | 'depart_late'; prependNickname: boolean };
+
+export interface BufferValidationResult {
+  windowMinutes: number;
+  requiredPlannedMinutes: number;
+  requiredMinFloorMinutes: number;
+  bufferMinutes: number;
+  isValid: boolean;
+  hasEnoughBuffer: boolean;
+  warningMessage: string | null;
+}
