@@ -2,9 +2,9 @@
   --stage-warm-left: #e5d2ba;
   --stage-warm-mid: #f2e4d1;
   --stage-warm-right: #f7ecdd;
-  --glass-island-bg: rgba(255, 251, 245, 0.86);
-  --glass-capsule-bg: rgba(255, 250, 243, 0.85);
-  --glass-border: rgba(255, 255, 255, 0.76);
+  --glass-island-bg: rgba(255, 251, 245, 0.88);
+  --glass-capsule-bg: rgba(255, 250, 243, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.78);
   --text-primary: #46362e;
   --text-secondary: #7b6659;
   --text-soft: #968174;
@@ -46,7 +46,6 @@ body,
 
 /* =========================================================
    FULL-BLEED PLUSH STUDIO THEATER SHELL (方案一)
-   Zero admin top bars, zero wireframe white boxes!
    ========================================================= */
 .theater-shell {
   position: relative;
@@ -61,7 +60,7 @@ body,
   --text-primary: #f3effa;
   --text-secondary: #cbc5dc;
   --text-soft: #a39db8;
-  --glass-island-bg: rgba(30, 34, 54, 0.84);
+  --glass-island-bg: rgba(26, 30, 48, 0.86);
   --glass-capsule-bg: rgba(34, 38, 60, 0.84);
   --glass-border: rgba(255, 255, 255, 0.14);
   color: var(--text-primary);
@@ -92,16 +91,6 @@ body,
   overflow: hidden;
   -webkit-mask-image: linear-gradient(90deg, #000000 76%, transparent 100%);
   mask-image: linear-gradient(90deg, #000000 76%, transparent 100%);
-}
-
-@media (orientation: portrait) {
-  .plush-photo-frame {
-    left: 0;
-    width: 100%;
-    height: 56%;
-    -webkit-mask-image: linear-gradient(180deg, #000000 75%, transparent 100%);
-    mask-image: linear-gradient(180deg, #000000 75%, transparent 100%);
-  }
 }
 
 @keyframes plushSceneFadeIn {
@@ -145,18 +134,36 @@ body,
   background: radial-gradient(circle at 82% 18%, rgba(62, 68, 108, 0.28) 0%, transparent 62%);
 }
 
+/* Floating Home Toast */
+.floating-home-toast {
+  position: fixed;
+  top: max(68px, calc(env(safe-area-inset-top) + 58px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  background: rgba(45, 112, 68, 0.94);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 9px 18px;
+  border-radius: 999px;
+  box-shadow: 0 10px 24px rgba(32, 68, 44, 0.28);
+  max-width: 90dvw;
+  text-align: center;
+}
+
 /* =========================================================
-   FLOATING TOP CAPSULES (Lightweight, Warm Frosted Glass)
+   FLOATING TOP CAPSULES
    ========================================================= */
 .floating-top-hud {
   position: absolute;
-  top: max(16px, env(safe-area-inset-top));
-  left: max(20px, env(safe-area-inset-left));
-  right: max(20px, env(safe-area-inset-right));
+  top: max(14px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  right: max(18px, env(safe-area-inset-right));
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   z-index: 3;
   pointer-events: none;
 }
@@ -165,28 +172,58 @@ body,
   pointer-events: auto;
 }
 
+.hud-left-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+
 .hud-capsule {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
-  padding: 8px 16px;
+  gap: 9px;
+  padding: 7px 14px;
   border-radius: 999px;
   background: var(--glass-capsule-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--glass-border);
   box-shadow: 0 8px 24px rgba(72, 50, 32, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   color: var(--text-primary);
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.hud-clock-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-deadline-label,
+.hud-companion-label {
+  color: var(--text-secondary);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-tight-tag {
+  font-size: 11.5px;
+  color: #b56a24;
+  font-weight: 800;
 }
 
 .hud-bus-track {
-  width: 96px;
+  width: 84px;
   height: 8px;
   border-radius: 999px;
   background: rgba(138, 108, 84, 0.18);
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .hud-bus-fill {
@@ -198,34 +235,42 @@ body,
 .hud-right-cluster {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .star-capsule {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 14px;
+  padding: 7px 13px;
   border-radius: 999px;
-  background: rgba(255, 249, 235, 0.88);
+  background: rgba(255, 249, 235, 0.9);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 242, 206, 0.9);
+  border: 1px solid rgba(255, 236, 186, 0.95);
   box-shadow: 0 6px 18px rgba(74, 52, 34, 0.1);
   color: #7d5616;
   font-weight: 900;
-  font-size: 14.5px;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.star-capsule:active {
+  transform: scale(0.96);
 }
 
 .is-night .star-capsule {
-  background: rgba(46, 48, 72, 0.86);
-  border-color: rgba(255, 224, 150, 0.22);
+  background: rgba(46, 48, 72, 0.88);
+  border-color: rgba(255, 224, 150, 0.24);
   color: #f6d57e;
 }
 
 .lock-orb-btn {
   height: 36px;
-  padding: 0 13px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
   background: var(--glass-capsule-bg);
@@ -236,23 +281,79 @@ body,
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(72, 50, 32, 0.08);
+  white-space: nowrap;
+  flex-shrink: 0;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.lock-orb-btn.is-holding {
+  transform: scale(0.96);
+  border-color: #e67691;
+  background: rgba(255, 242, 246, 0.96);
+  color: #b84260;
+}
+
+.lock-ring-wrap {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lock-hold-svg {
+  position: absolute;
+  inset: -2px;
+  width: 26px;
+  height: 26px;
+  transform: rotate(-90deg);
+}
+
+.lock-hold-track {
+  fill: none;
+  stroke: rgba(180, 148, 128, 0.25);
+  stroke-width: 2.5;
+}
+
+.lock-hold-progress {
+  fill: none;
+  stroke: #de6885;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-dasharray: 66;
+  stroke-dashoffset: 66;
+}
+
+.lock-orb-btn.is-holding .lock-hold-progress {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1.8s linear;
 }
 
 .rehearsal-capsule {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(255, 241, 212, 0.94);
+  gap: 5px;
+  background: rgba(255, 241, 212, 0.95);
   color: #8f5710;
   border: 1px solid #f0cb88;
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   box-shadow: 0 6px 16px rgba(120, 78, 20, 0.12);
+  white-space: nowrap;
+}
+
+.rehearsal-title {
+  white-space: nowrap;
 }
 
 .rehearsal-chip-btn {
@@ -260,10 +361,17 @@ body,
   background: #f0b84d;
   color: #3f2806;
   font-weight: 800;
-  font-size: 12px;
-  padding: 4px 9px;
+  font-size: 11.5px;
+  padding: 4px 8px;
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.rehearsal-chip-btn.exit-btn {
+  background: #de6885;
+  color: #ffffff;
 }
 
 /* Optional Home Real Reference Photo Floating Polaroid on Left Stage */
@@ -300,16 +408,16 @@ body,
 }
 
 /* =========================================================
-   RIGHT FROSTED CREAM FLOATING ISLAND (41% Width on Landscape)
+   RIGHT FROSTED CREAM FLOATING ISLAND
    ========================================================= */
 .frosted-island {
   position: absolute;
-  top: 72px;
-  right: max(22px, env(safe-area-inset-right));
-  bottom: max(20px, env(safe-area-inset-bottom));
+  top: 70px;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
   width: min(42%, 470px);
   border-radius: 32px;
-  padding: 22px 24px;
+  padding: 20px 22px;
   background: var(--glass-island-bg);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
@@ -320,6 +428,9 @@ body,
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 2;
 }
 
@@ -329,34 +440,115 @@ body,
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
-@media (orientation: portrait) {
-  .frosted-island {
-    top: auto;
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
-    width: auto;
-    height: 50%;
-    padding: 18px;
-  }
+.hero-icon-badge {
+  width: 66px;
+  height: 66px;
+  border-radius: 22px;
+  background: rgba(255, 245, 224, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 2px 6px rgba(212, 162, 74, 0.16);
+  flex-shrink: 0;
 }
 
-/* Soft Fabric Switch Tags at Top of Running Island */
+.island-hero-title {
+  margin: 4px 0 2px;
+  font-size: 27px;
+  font-weight: 900;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.board-heading {
+  margin: 0 0 3px;
+  font-size: 23px;
+  font-weight: 900;
+  color: var(--text-primary);
+}
+
+/* Bedside Night Clock Display (Night Dormant Screen) */
+.bedside-clock-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.bedside-clock-digits {
+  font-size: clamp(54px, 8.5dvh, 84px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #f8ebd4;
+  text-shadow: 0 4px 24px rgba(248, 222, 166, 0.22);
+}
+
+.bedside-clock-date {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #c2bdd8;
+  letter-spacing: 0.6px;
+}
+
+.rehearsal-result-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 236, 194, 0.95);
+  border: 1px solid #ebc374;
+  color: #8f5710;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+.story-reward-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 241, 206, 0.92);
+  color: #9c6414;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.dormant-footer-note {
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: rgba(246, 237, 226, 0.72);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+/* Soft Fabric Switch Tags at Top of Running Island (Max 2 uncluttered pills) */
 .soft-switch-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.soft-switch-spacer {
+  height: 4px;
+  flex-shrink: 0;
 }
 
 .soft-fabric-tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 7px 12px;
+  padding: 7px 13px;
   border-radius: 14px;
   border: 1px solid rgba(214, 194, 174, 0.6);
-  background: rgba(243, 231, 217, 0.62);
+  background: rgba(243, 231, 217, 0.65);
   color: #634e41;
   font-size: 13px;
   font-weight: 800;
@@ -365,9 +557,15 @@ body,
 }
 
 .soft-fabric-tag.toilet-tag {
-  background: rgba(206, 234, 246, 0.68);
-  border-color: rgba(158, 206, 228, 0.7);
+  background: rgba(206, 234, 246, 0.72);
+  border-color: rgba(158, 206, 228, 0.75);
   color: #2d647e;
+}
+
+.soft-fabric-tag.back-board-tag {
+  background: rgba(245, 238, 230, 0.72);
+  border-color: rgba(210, 194, 178, 0.6);
+  color: #7c675b;
 }
 
 /* Quilted Soft Silicone Countdown Dial */
@@ -376,91 +574,109 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 9px;
   text-align: center;
   margin: auto 0;
+  min-height: 0;
 }
 
 .quilted-dial-svg-wrap {
   position: relative;
-  width: min(25dvh, 210px);
-  height: min(25dvh, 210px);
+  width: min(26dvh, 204px);
+  height: min(26dvh, 204px);
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .dial-inner-content {
   position: absolute;
-  inset: 22px;
+  inset: 20px;
   border-radius: 50%;
-  background: rgba(255, 253, 249, 0.94);
+  background: rgba(255, 253, 249, 0.95);
   box-shadow: inset 0 3px 10px rgba(124, 92, 66, 0.09);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 8px;
   gap: 2px;
+  overflow: hidden;
+}
+
+.dial-icon-holder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .dial-title {
-  font-size: 25px;
+  font-size: 22px;
   font-weight: 900;
   color: #46362e;
   line-height: 1.15;
-  margin-top: 2px;
+  margin-top: 1px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dial-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   color: #8c7668;
+  line-height: 1.2;
 }
 
 .companion-caption {
-  font-size: 16.5px;
+  font-size: 15.5px;
   font-weight: 800;
-  line-height: 1.48;
+  line-height: 1.46;
   color: var(--text-primary);
   max-width: 360px;
+  text-wrap: balance;
 }
 
 .checklist-callout {
-  padding: 8px 14px;
-  border-radius: 14px;
+  padding: 7px 13px;
+  border-radius: 13px;
   background: rgba(255, 240, 212, 0.78);
   border: 1px solid rgba(236, 204, 150, 0.8);
   color: #795018;
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 800;
 }
 
 /* Tactile 3D Soft Silicone Primary Push Button */
 .tactile-silicone-btn {
   width: 100%;
-  min-height: 76px;
+  min-height: 70px;
   border: none;
-  border-radius: 26px;
+  border-radius: 24px;
   background: linear-gradient(180deg, var(--sage-top) 0%, var(--sage-bottom) 100%);
   box-shadow:
-    0 7px 0 var(--sage-lip),
-    0 14px 28px rgba(72, 156, 102, 0.3),
+    0 6px 0 var(--sage-lip),
+    0 12px 24px rgba(72, 156, 102, 0.28),
     inset 0 2px 1px rgba(255, 255, 255, 0.48);
   color: #ffffff;
-  font-size: 25px;
+  font-size: 23px;
   font-weight: 900;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.5px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 9px;
+  padding: 10px 16px;
+  flex-shrink: 0;
   transition: transform 0.08s ease, box-shadow 0.08s ease;
 }
 
 .tactile-silicone-btn:active {
-  transform: translateY(5px);
+  transform: translateY(4px);
   box-shadow:
     0 2px 0 var(--sage-lip),
     0 6px 14px rgba(72, 156, 102, 0.24),
@@ -470,8 +686,8 @@ body,
 .tactile-silicone-btn.rose-btn {
   background: linear-gradient(180deg, var(--rose-top) 0%, var(--rose-bottom) 100%);
   box-shadow:
-    0 7px 0 var(--rose-lip),
-    0 14px 28px rgba(218, 98, 128, 0.3),
+    0 6px 0 var(--rose-lip),
+    0 12px 24px rgba(218, 98, 128, 0.28),
     inset 0 2px 1px rgba(255, 255, 255, 0.48);
 }
 
@@ -481,13 +697,29 @@ body,
     0 6px 14px rgba(218, 98, 128, 0.24);
 }
 
+.celebrate-pill-banner {
+  min-height: 70px;
+  border-radius: 24px;
+  background: rgba(235, 249, 239, 0.96);
+  border: 2px solid #b4e2c2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 900;
+  color: #2e7d4b;
+  flex-shrink: 0;
+}
+
 /* Soft Cushioned Task Cards on Board Page */
 .soft-board-list {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   overflow-y: auto;
   padding-right: 2px;
+  min-height: 0;
 }
 
 .soft-task-pillow {
@@ -495,30 +727,39 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 10px 13px;
   border-radius: 20px;
-  background: rgba(255, 253, 250, 0.92);
+  background: rgba(255, 253, 250, 0.94);
   border: 1.5px solid rgba(234, 216, 198, 0.95);
   box-shadow: 0 4px 12px rgba(120, 88, 62, 0.06);
 }
 
 .soft-task-pillow.is-done {
-  opacity: 0.55;
-  background: rgba(237, 247, 239, 0.8);
-  border-color: rgba(190, 224, 198, 0.9);
+  background: rgba(235, 249, 239, 0.9);
+  border-color: rgba(132, 206, 155, 0.9);
+  box-shadow: none;
+}
+
+.soft-task-pillow.is-skipped {
+  background: rgba(255, 246, 232, 0.85);
+  border-color: rgba(234, 195, 144, 0.9);
   box-shadow: none;
 }
 
 .soft-task-pillow.is-locked {
-  opacity: 0.52;
+  opacity: 0.64;
+  background: rgba(244, 238, 232, 0.72);
   border-style: dashed;
+  border-color: rgba(196, 180, 166, 0.9);
+  box-shadow: none;
 }
 
 .pillow-main-btn {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   border: none;
   background: transparent;
   padding: 0;
@@ -528,9 +769,9 @@ body,
 }
 
 .pillow-icon-well {
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
   background: #fdf3e7;
   display: flex;
   align-items: center;
@@ -539,7 +780,7 @@ body,
 }
 
 .pillow-title {
-  font-size: 17.5px;
+  font-size: 16.5px;
   font-weight: 900;
   color: #46362e;
 }
@@ -551,6 +792,36 @@ body,
   margin-top: 2px;
 }
 
+.board-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.board-status-badge.done-badge {
+  background: #dff6e6;
+  color: #277944;
+  border: 1px solid #9bd8ae;
+}
+
+.board-status-badge.skipped-badge {
+  background: #ffefd6;
+  color: #a66016;
+  border: 1px solid #ecc086;
+}
+
+.board-status-badge.locked-badge {
+  background: rgba(226, 215, 204, 0.8);
+  color: #6d5c52;
+  border: 1px solid #cfc0b2;
+}
+
 .pillow-quick-done-btn {
   flex-shrink: 0;
   white-space: nowrap;
@@ -559,8 +830,8 @@ body,
   color: #388352;
   font-weight: 800;
   font-size: 12.5px;
-  padding: 8px 12px;
-  border-radius: 13px;
+  padding: 7px 11px;
+  border-radius: 12px;
   cursor: pointer;
 }
 
@@ -573,13 +844,14 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 13px;
-  border-radius: 15px;
+  padding: 8px 12px;
+  border-radius: 14px;
   background: #fff3dc;
   border: 1px solid #efd097;
   color: #7c5112;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
+  flex-shrink: 0;
 }
 
 .undo-pill-btn {
@@ -587,14 +859,38 @@ body,
   background: #e59938;
   color: #ffffff;
   font-weight: 800;
-  font-size: 12.5px;
-  padding: 5px 11px;
+  font-size: 12px;
+  padding: 5px 10px;
   border-radius: 10px;
   cursor: pointer;
   white-space: nowrap;
 }
 
-/* Modals (Onboarding, Emergency Bar, Adult Math Gate, Parent Settings) */
+/* Kid-Friendly Wish Progress Popup */
+.wish-progress-card {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #fffaf3;
+  border: 1.5px solid #eee0d0;
+}
+
+.wish-bar-track {
+  width: 100%;
+  height: 11px;
+  border-radius: 999px;
+  background: #f1e5d6;
+  overflow: hidden;
+}
+
+.wish-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+/* =========================================================
+   MODALS (Onboarding, Emergency, Math Gate, Parent Settings)
+   ========================================================= */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -604,43 +900,103 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 14px;
   z-index: 50;
 }
 
 .modal-box {
-  width: min(760px, 94dvw);
+  width: min(760px, 95dvw);
   max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: #fffcf8;
   color: #46362e;
-  border-radius: 28px;
-  padding: 24px 28px;
+  border-radius: 26px;
+  padding: 22px 24px;
   border: 1.5px solid #eeddd0;
   box-shadow: 0 24px 56px rgba(42, 28, 18, 0.24);
+}
+
+.modal-box.admin-modal {
+  width: min(820px, 95dvw);
+  min-height: min(580px, 84dvh);
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.modal-header .btn-secondary {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.modal-sticky-toast {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: #e6f7eb;
+  border: 1.5px solid #96d4a8;
+  color: #25683c;
+  padding: 9px 14px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  font-weight: 800;
+  font-size: 13.5px;
+  box-shadow: 0 6px 16px rgba(38, 102, 58, 0.14);
+}
+
+.inline-error-banner {
+  background: #fff0ee;
+  border: 1.5px solid #ebb2aa;
+  color: #b43b31;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.modal-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.admin-time-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+
+.custom-edit-panel {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f8f1eb;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .form-row {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .form-input {
-  padding: 10px 13px;
-  border-radius: 13px;
+  padding: 9px 12px;
+  border-radius: 12px;
   border: 1.5px solid #e4d3c5;
   background: #ffffff;
   color: #46362e;
-  font-size: 16px;
+  font-size: 15px;
+  max-width: 100%;
 }
 
 .btn-secondary {
@@ -648,10 +1004,22 @@ body,
   background: #fbf3ea;
   color: #57443b;
   font-weight: 800;
-  font-size: 14px;
-  padding: 9px 15px;
-  border-radius: 13px;
+  font-size: 13.5px;
+  padding: 8px 14px;
+  border-radius: 12px;
   cursor: pointer;
+}
+
+.btn-secondary.is-playing-chip {
+  background: #e2f6e8;
+  border-color: #69be85;
+  color: #226a3b;
+}
+
+.btn-secondary.is-selected-chip {
+  border-color: #e67691;
+  background: #fff2f6;
+  color: #a63d58;
 }
 
 .btn-primary-sm {
@@ -659,19 +1027,63 @@ body,
   background: linear-gradient(180deg, #ef869f 0%, #de6885 100%);
   color: #ffffff;
   font-weight: 800;
-  font-size: 14px;
-  padding: 9px 16px;
-  border-radius: 13px;
+  font-size: 13.5px;
+  padding: 8px 15px;
+  border-radius: 12px;
   cursor: pointer;
+}
+
+.btn-mini {
+  border: 1px solid #dec9b8;
+  background: #f9f2ea;
+  color: #5d4a40;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-mini:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-mini.danger {
+  border-color: #ebb7b1;
+  background: #fff2f0;
+  color: #b43c32;
+}
+
+.date-chip {
+  border: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.date-chip.rest {
+  background: #fff0d8;
+  color: #9b5b14;
+}
+
+.date-chip.school {
+  background: #e2f5e8;
+  color: #297343;
 }
 
 .tabs-bar {
   display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 6px;
+  margin-bottom: 14px;
   border-bottom: 1.5px solid #efe2d6;
   padding-bottom: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tab-btn {
@@ -679,12 +1091,325 @@ body,
   background: #f6ede4;
   color: #725d53;
   font-weight: 800;
-  padding: 8px 14px;
+  font-size: 13.5px;
+  padding: 8px 13px;
   border-radius: 12px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tab-btn.active {
   background: #e67691;
   color: #ffffff;
+}
+
+/* =========================================================
+   RESPONSIVE: PORTRAIT (iPhone, iPhone SE, iPad Portrait)
+   ========================================================= */
+@media (orientation: portrait) {
+  .plush-photo-frame {
+    left: 0;
+    width: 100%;
+    height: 46%;
+    -webkit-mask-image: linear-gradient(180deg, #000000 72%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000000 72%, transparent 100%);
+  }
+
+  .frosted-island {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    height: 55%;
+    padding: 15px 16px;
+    border-radius: 26px;
+    gap: 8px;
+  }
+
+  .floating-ref-polaroid {
+    left: 12px;
+    bottom: auto;
+    top: 66px;
+    width: 96px;
+    padding: 5px 5px 18px;
+  }
+
+  .floating-ref-polaroid img {
+    height: 70px;
+  }
+}
+
+@media (max-width: 640px) {
+  .floating-top-hud {
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+
+  .hud-capsule {
+    padding: 5px 9px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .hud-bus-track {
+    display: none;
+  }
+
+  .star-capsule {
+    padding: 5px 10px;
+    font-size: 12.5px;
+    gap: 4px;
+  }
+
+  .lock-orb-btn {
+    height: 32px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  .rehearsal-capsule {
+    padding: 4px 8px;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .rehearsal-chip-btn {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  .modal-box {
+    padding: 16px 15px;
+    border-radius: 22px;
+  }
+
+  .modal-box.admin-modal {
+    min-height: 0;
+  }
+
+  .modal-grid-2,
+  .admin-time-grid,
+  .custom-edit-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Small-screen Portrait (e.g. iPhone SE 375x667) */
+@media (orientation: portrait) and (max-height: 720px) {
+  .plush-photo-frame {
+    height: 40%;
+  }
+
+  .frosted-island {
+    height: 61%;
+    padding: 12px 14px;
+    gap: 6px;
+  }
+
+  .quilted-dial-center {
+    gap: 6px;
+  }
+
+  .quilted-dial-svg-wrap {
+    width: 146px;
+    height: 146px;
+  }
+
+  .dial-inner-content {
+    inset: 15px;
+    padding: 6px;
+  }
+
+  .dial-icon-holder svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .dial-title {
+    font-size: 18px;
+  }
+
+  .dial-sub {
+    font-size: 11px;
+  }
+
+  .companion-caption {
+    font-size: 13.5px;
+    line-height: 1.38;
+  }
+
+  .island-hero-title {
+    font-size: 22px;
+  }
+
+  .board-heading {
+    font-size: 19px;
+  }
+
+  .bedside-clock-digits {
+    font-size: 48px;
+  }
+
+  .tactile-silicone-btn,
+  .celebrate-pill-banner {
+    min-height: 54px;
+    font-size: 19px;
+    border-radius: 20px;
+  }
+}
+
+/* =========================================================
+   RESPONSIVE: SHORT LANDSCAPE (Phone Landscape e.g. 667x375)
+   ========================================================= */
+@media (orientation: landscape) and (max-height: 500px) {
+  .floating-top-hud {
+    top: 8px;
+    left: 12px;
+    right: 12px;
+    gap: 6px;
+  }
+
+  .hud-capsule {
+    padding: 4px 10px;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+
+  .hud-bus-track {
+    width: 48px;
+    height: 6px;
+  }
+
+  .star-capsule {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  .lock-orb-btn {
+    height: 29px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .rehearsal-capsule {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  .rehearsal-chip-btn {
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+
+  .frosted-island {
+    top: 46px;
+    right: 10px;
+    bottom: 8px;
+    width: min(48%, 380px);
+    padding: 10px 14px;
+    border-radius: 22px;
+    gap: 5px;
+  }
+
+  .soft-fabric-tag {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+
+  .quilted-dial-center {
+    gap: 5px;
+  }
+
+  .quilted-dial-svg-wrap {
+    width: 118px;
+    height: 118px;
+  }
+
+  .dial-inner-content {
+    inset: 12px;
+    padding: 4px;
+    gap: 1px;
+  }
+
+  .dial-icon-holder svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .dial-title {
+    font-size: 15.5px;
+  }
+
+  .dial-sub {
+    font-size: 10px;
+  }
+
+  .companion-caption {
+    font-size: 12.5px;
+    line-height: 1.32;
+  }
+
+  .hero-icon-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+
+  .island-hero-title {
+    font-size: 19px;
+  }
+
+  .board-heading {
+    font-size: 17px;
+  }
+
+  .bedside-clock-digits {
+    font-size: 44px;
+  }
+
+  .bedside-clock-date {
+    margin-top: 3px;
+    font-size: 12px;
+  }
+
+  .tactile-silicone-btn,
+  .celebrate-pill-banner {
+    min-height: 46px;
+    font-size: 17px;
+    border-radius: 17px;
+    box-shadow:
+      0 4px 0 var(--sage-lip),
+      0 8px 16px rgba(72, 156, 102, 0.24),
+      inset 0 2px 1px rgba(255, 255, 255, 0.45);
+  }
+
+  .tactile-silicone-btn.rose-btn {
+    box-shadow:
+      0 4px 0 var(--rose-lip),
+      0 8px 16px rgba(218, 98, 128, 0.24),
+      inset 0 2px 1px rgba(255, 255, 255, 0.45);
+  }
+
+  .soft-task-pillow {
+    padding: 7px 10px;
+    border-radius: 15px;
+  }
+
+  .pillow-icon-well {
+    width: 32px;
+    height: 32px;
+  }
+
+  .pillow-title {
+    font-size: 14.5px;
+  }
+
+  .modal-box.admin-modal {
+    min-height: 0;
+  }
 }

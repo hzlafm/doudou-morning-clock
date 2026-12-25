@@ -7,20 +7,61 @@ const restDates = new Set([
 ]);
 const schoolDates = new Set(['2026-01-04','2026-02-14','2026-02-28','2026-05-09','2026-09-20','2026-10-10','2027-01-31','2027-02-14','2027-05-08','2027-09-26','2027-10-09']);
 
-export function isSchoolDay(dateKey:string, override:ScheduleOverrideConfig):{isSchoolDay:boolean;reason:string;calendarExpiredWarning:boolean} {
-  const year = Number(dateKey.slice(0,4)); const calendarExpiredWarning = year > SUPPORTED_CALENDAR_MAX_YEAR;
-  if (override.manualSchoolDates.includes(dateKey)) return {isSchoolDay:true,reason:'家长设为上学日',calendarExpiredWarning};
-  if (override.manualRestDates.includes(dateKey)) return {isSchoolDay:false,reason:'家长设为休息日',calendarExpiredWarning};
-  const range=override.vacationRange;
-  if (range && range.startDate<=dateKey && dateKey<=range.endDate) return {isSchoolDay:false,reason:'假期免打扰',calendarExpiredWarning};
-  if (override.respectChinaHolidays) {
-    if(restDates.has(dateKey)) return {isSchoolDay:false,reason:'法定节假日',calendarExpiredWarning};
-    if(schoolDates.has(dateKey)) return {isSchoolDay:true,reason:'调休补班日',calendarExpiredWarning};
+export function isSchoolDay(
+  dateKey: string,
+  override: ScheduleOverrideConfig
+): { isSchoolDay: boolean; reason: string; calendarExpiredWarning: boolean } {
+  const year = Number(dateKey.slice(0, 4));
+  const calendarExpiredWarning = year > SUPPORTED_CALENDAR_MAX_YEAR;
+  if (override.manualSchoolDates.includes(dateKey)) {
+    return { isSchoolDay: true, reason: '家长设为上学日', calendarExpiredWarning };
   }
-  const day=new Date(`${dateKey}T12:00:00`).getDay();
-  return {isSchoolDay:day!==0&&day!==6,reason:day===0||day===6?'周末':'工作日',calendarExpiredWarning};
+  if (override.manualRestDates.includes(dateKey)) {
+    return { isSchoolDay: false, reason: '家长设为休息日', calendarExpiredWarning };
+  }
+  const range = override.vacationRange;
+  if (range && range.startDate && range.endDate && range.startDate <= range.endDate && range.startDate <= dateKey && dateKey <= range.endDate) {
+    return { isSchoolDay: false, reason: '假期免打扰', calendarExpiredWarning };
+  }
+  if (override.respectChinaHolidays) {
+    if (restDates.has(dateKey)) return { isSchoolDay: false, reason: '法定节假日', calendarExpiredWarning };
+    if (schoolDates.has(dateKey)) return { isSchoolDay: true, reason: '调休补班日', calendarExpiredWarning };
+  }
+  const day = new Date(`${dateKey}T12:00:00`).getDay();
+  return { isSchoolDay: day !== 0 && day !== 6, reason: day === 0 || day === 6 ? '周末' : '工作日', calendarExpiredWarning };
 }
-export function formatDateKey(date:Date):string { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
-export function getTomorrowDateKey(now:Date):string { const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1); return formatDateKey(tomorrow); }
-export function parseClockOnDate(dateKey:string,clock:string):number { const [year,month,day]=dateKey.split('-').map(Number); const [hour,minute]=clock.split(':').map(Number); return new Date(year,month-1,day,hour,minute,0,0).getTime(); }
-export function getDeadlineEndMs(dateKey:string,deadlineClock:string):number { return parseClockOnDate(dateKey,deadlineClock)+59_999; }
+
+export function getNaturalSchoolDay(
+  dateKey: string,
+  override: ScheduleOverrideConfig
+): { isSchoolDay: boolean; reason: string; calendarExpiredWarning: boolean } {
+  return isSchoolDay(dateKey, {
+    ...override,
+    manualRestDates: [],
+    manualSchoolDates: [],
+  });
+}
+
+export function formatDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function getTomorrowDateKey(now: Date): string {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return formatDateKey(tomorrow);
+}
+
+export function formatChineseDateLabel(date: Date): string {
+  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${weekdays[date.getDay()]}`;
+}
+
+export function parseClockOnDate(dateKey: string, clock: string): number {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const [hour, minute] = clock.split(':').map(Number);
+  return new Date(year, month - 1, day, hour, minute, 0, 0).getTime();
+}
+
+export function getDeadlineEndMs(dateKey: string, deadlineClock: string): number {
+  return parseClockOnDate(dateKey, deadlineClock) + 59_999;
+}

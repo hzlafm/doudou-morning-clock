@@ -9,7 +9,7 @@ import type {
   VoiceCue,
 } from './types';
 import { getDeadlineEndMs, isSchoolDay, parseClockOnDate } from './holidayCalendar';
-import { computeEffectiveEventDurationMs } from './timeEngine';
+import { computeEffectiveEventDurationMs, isFlowItemEnabled } from './timeEngine';
 
 export type Transition = {
   state: DailySessionState;
@@ -34,7 +34,9 @@ const systemCue = (
     | 'toilet_8m_check'
     | 'depart_ontime'
     | 'depart_late'
-): VoiceCue => ({ kind: 'system_cue', cueKey, prependNickname: true });
+    | 'resume_chime',
+  prependNickname = true
+): VoiceCue => ({ kind: 'system_cue', cueKey, prependNickname });
 
 const required = (event: EventDefinition | undefined) => event?.role === 'required';
 
@@ -48,6 +50,23 @@ function board(state: DailySessionState, nowMs: number): DailySessionState {
     lastBoardIdlePromptAtMs: null,
     celebratingEventId: null,
     celebratingEndsAtMs: null,
+  };
+}
+
+function snapshotPausedProgress(active: ActiveRunningEvent, nowMs: number): PausedEventProgress {
+  const elapsed =
+    active.priorElapsedMs +
+    (active.isPausedByParent && active.pausedAtMs !== null ? active.pausedAtMs : nowMs) -
+    active.startedAtMs;
+  return {
+    eventId: active.eventId,
+    effectiveDurationMs: active.effectiveDurationMs,
+    wasCompressed: active.wasCompressed,
+    addedManualMs: active.addedManualMs,
+    accumulatedElapsedMs: Math.max(0, elapsed),
+    firedStageMid: active.firedStageMid,
+    firedLastMin: active.firedLastMin,
+    overtimePromptCount: active.overtimePromptCount,
   };
 }
 
@@ -71,7 +90,7 @@ function startEvent(
       priorElapsedMs: paused.accumulatedElapsedMs,
       effectiveDurationMs: paused.effectiveDurationMs,
       wasCompressed: paused.wasCompressed,
-      addedManualMs: 0,
+      addedManualMs: paused.addedManualMs ?? 0,
       isPausedByParent: false,
       pausedAtMs: null,
       firedStageMid: paused.firedStageMid,
@@ -113,7 +132,10 @@ function startEvent(
     boardIdlePromptCount: 0,
     lastBoardIdlePromptAtMs: null,
   };
-  const cues: VoiceCue[] = [eventCue(eventId, 'start')];
+  // When resuming an interrupted task (e.g. back from toilet), play only a soft chime instead of repeating full opening speech
+  const cues: VoiceCue[] = paused
+    ? [systemCue('resume_chime', false)]
+    : [eventCue(eventId, 'start')];
   if (active.wasCompressed && !paused) {
     cues.push(systemCue('tight_schedule_cheer'));
   }
@@ -143,7 +165,7 @@ function finishCelebration(
 
 export function createInitialDailySession(dateKey: string, isRehearsal = false): DailySessionState {
   let hash = 0;
-  for (const character of dateKey) hash = ((hash * 31 + character.charCodeAt(0)) | 0);
+  for (const character of dateKey) hash = (hash * 31 + character.charCodeAt(0)) | 0;
   return {
     dateKey,
     isRehearsal,
@@ -165,6 +187,8 @@ export function createInitialDailySession(dateKey: string, isRehearsal = false):
     celebratingEndsAtMs: null,
     undoSnapshot: null,
     departedAtMs: null,
+    wasAbortedByParent: false,
+    rehearsalOnTime: false,
     earnedCompletionStar: false,
     earnedOnTimeStar: false,
     storyUnlocked: false,
@@ -188,6 +212,10 @@ export function resolveScreenPhase(
   }
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   if (session.status === 'finished') {
+    // Rehearsal always lands on daytime_dormant result preview even when run at night
+    if (session.isRehearsal) {
+      return 'daytime_dormant';
+    }
     if (
       clock >= flow.storyWindowStartClock &&
       clock <= flow.storyWindowEndClock &&
@@ -218,9 +246,24 @@ export function startMorningSession(
 ): Transition {
   if (state.status !== 'idle') return { state, cues: [] };
   const opened = { ...state, openedAtMs: nowMs };
-  const first = flow.items.find((i) => i.position === 'fixed_first');
+  const first = flow.items.find((i) => isFlowItemEnabled(i) && i.position === 'fixed_first');
   if (!first) return { state: board(opened, nowMs), cues: [] };
   return startEvent(opened, first.eventId, flow, eventsMap, nowMs);
+}
+
+export function returnToBoard(state: DailySessionState, nowMs: number): DailySessionState {
+  if (state.status !== 'running_event' || !state.activeEvent) {
+    return state;
+  }
+  const active = state.activeEvent;
+  const progress = snapshotPausedProgress(active, nowMs);
+  return board(
+    {
+      ...state,
+      pausedProgressMap: { ...state.pausedProgressMap, [active.eventId]: progress },
+    },
+    nowMs
+  );
 }
 
 export function selectEventFromBoard(
@@ -230,7 +273,7 @@ export function selectEventFromBoard(
   eventsMap: Record<string, EventDefinition>,
   nowMs: number
 ): Transition {
-  const item = flow.items.find((i) => i.eventId === eventId);
+  const item = flow.items.find((i) => isFlowItemEnabled(i) && i.eventId === eventId);
   const def = eventsMap[eventId];
   if (!item || !def) return { state, cues: [] };
   if (
@@ -242,19 +285,7 @@ export function selectEventFromBoard(
   let next = { ...state };
   if (state.status === 'running_event' && state.activeEvent && state.activeEvent.eventId !== eventId) {
     const active = state.activeEvent;
-    const elapsed =
-      active.priorElapsedMs +
-      (active.isPausedByParent && active.pausedAtMs !== null ? active.pausedAtMs : nowMs) -
-      active.startedAtMs;
-    const progress: PausedEventProgress = {
-      eventId: active.eventId,
-      effectiveDurationMs: active.effectiveDurationMs,
-      wasCompressed: active.wasCompressed,
-      accumulatedElapsedMs: Math.max(0, elapsed),
-      firedStageMid: active.firedStageMid,
-      firedLastMin: active.firedLastMin,
-      overtimePromptCount: active.overtimePromptCount,
-    };
+    const progress = snapshotPausedProgress(active, nowMs);
     next = {
       ...next,
       pausedProgressMap: { ...next.pausedProgressMap, [active.eventId]: progress },
@@ -267,6 +298,7 @@ export function selectEventFromBoard(
     item.position === 'fixed_last' &&
     flow.items.some(
       (i) =>
+        isFlowItemEnabled(i) &&
         i.position !== 'fixed_last' &&
         required(eventsMap[i.eventId]) &&
         !next.completedRequiredIds.includes(i.eventId) &&
@@ -292,9 +324,10 @@ export function completeEvent(
     return { state, cues: [] };
   }
   if (
-    flow.items.find((i) => i.eventId === eventId)?.position === 'fixed_last' &&
+    flow.items.find((i) => isFlowItemEnabled(i) && i.eventId === eventId)?.position === 'fixed_last' &&
     flow.items.some(
       (i) =>
+        isFlowItemEnabled(i) &&
         i.position !== 'fixed_last' &&
         required(eventsMap[i.eventId]) &&
         !state.completedRequiredIds.includes(i.eventId) &&
@@ -322,7 +355,7 @@ export function completeEvent(
       : state.onDemandRunCount;
   const cleanedPaused = { ...state.pausedProgressMap };
   delete cleanedPaused[eventId];
-  const isLast = flow.items.find((i) => i.eventId === eventId)?.position === 'fixed_last';
+  const isLast = flow.items.find((i) => isFlowItemEnabled(i) && i.eventId === eventId)?.position === 'fixed_last';
   const durationMs = isLast ? 3000 : def.id === 'toilet' ? 3000 : 2000;
   const next: DailySessionState = {
     ...state,
@@ -347,9 +380,12 @@ export function completeEvent(
     const real: DailySessionState = {
       ...next,
       departedAtMs: nowMs,
+      wasAbortedByParent: false,
+      rehearsalOnTime: state.isRehearsal && isBeforeDeadline,
       earnedCompletionStar: earnedCompletion,
       earnedOnTimeStar: earnedOnTime,
-      storyUnlocked: earnedOnTime,
+      // In rehearsal, unlock preview story when departing on time without awarding real stars
+      storyUnlocked: isBeforeDeadline,
     };
     cues.push(systemCue(isBeforeDeadline ? 'depart_ontime' : 'depart_late'));
     return {
@@ -370,7 +406,7 @@ export function tickSession(
   let next = { ...state };
   const cues: VoiceCue[] = [];
   if (next.status === 'celebrating' && next.celebratingEndsAtMs !== null && nowMs >= next.celebratingEndsAtMs) {
-    if (flow.items.find((i) => i.eventId === next.celebratingEventId)?.position === 'fixed_last') {
+    if (flow.items.find((i) => isFlowItemEnabled(i) && i.eventId === next.celebratingEventId)?.position === 'fixed_last') {
       next = {
         ...next,
         status: 'finished',
@@ -472,6 +508,8 @@ export function undoLastCompletion(state: DailySessionState, nowMs: number): Dai
     celebratingEventId: null,
     celebratingEndsAtMs: null,
     departedAtMs: null,
+    wasAbortedByParent: false,
+    rehearsalOnTime: false,
     earnedCompletionStar: false,
     earnedOnTimeStar: false,
     storyUnlocked: false,
@@ -481,7 +519,13 @@ export function undoLastCompletion(state: DailySessionState, nowMs: number): Dai
 export function parentAddTwoMinutes(state: DailySessionState, nowMs: number): DailySessionState {
   void nowMs;
   return state.activeEvent
-    ? { ...state, activeEvent: { ...state.activeEvent, addedManualMs: state.activeEvent.addedManualMs + 120_000 } }
+    ? {
+        ...state,
+        activeEvent: {
+          ...state.activeEvent,
+          addedManualMs: state.activeEvent.addedManualMs + 120_000,
+        },
+      }
     : state;
 }
 
@@ -509,7 +553,7 @@ export function parentSkipEvent(
   flow: FlowDefinition,
   nowMs: number
 ): DailySessionState {
-  const item = flow.items.find((i) => i.eventId === eventId);
+  const item = flow.items.find((i) => isFlowItemEnabled(i) && i.eventId === eventId);
   if (!item) return state;
   if (!state.completedRequiredIds.includes(eventId) && !state.parentSkippedRequiredIds.includes(eventId)) {
     return {
@@ -548,6 +592,11 @@ export function parentAbortSession(state: DailySessionState): DailySessionState 
     celebratingEventId: null,
     celebratingEndsAtMs: null,
     departedAtMs: null,
+    wasAbortedByParent: true,
+    rehearsalOnTime: false,
+    earnedCompletionStar: false,
+    earnedOnTimeStar: false,
+    storyUnlocked: false,
   };
 }
 

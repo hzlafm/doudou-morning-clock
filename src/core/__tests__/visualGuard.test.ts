@@ -17,7 +17,7 @@ const SCENES_DIR = path.join(ROOT_DIR, 'public/scenes');
 const RAW_EMOJI_REGEX =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
 
-describe('方案一柔光玩偶剧场视觉守卫检查', () => {
+describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
   it('19 张全套柔光玩偶实拍场景图全部存在且为非空有效 WebP 文件', () => {
     for (const fileName of ALL_REQUIRED_SCENE_FILES) {
       const fullPath = path.join(SCENES_DIR, fileName);
@@ -83,5 +83,28 @@ describe('方案一柔光玩偶剧场视觉守卫检查', () => {
     );
     expect(sceneComponent).toContain('<img');
     expect(sceneComponent).not.toContain('<svg');
+  });
+
+  it('守卫回归：自定义事件不借用换衣服语音、应用语言为中文、长按锁防系统菜单且录音自动保存', () => {
+    const adminCode = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/ParentAdminModal.tsx'),
+      'utf8'
+    );
+    expect(adminCode, '自定义事件禁止硬编码借用 dress_start 语音').not.toContain("startKey: 'dress_start'");
+    expect(adminCode, '自定义事件禁止硬编码借用 dress_done 语音').not.toContain("doneKey: 'dress_done'");
+
+    const viteCfg = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
+    expect(viteCfg, 'PWA manifest 必须显式标注中文语言 zh-CN').toContain("lang: 'zh-CN'");
+
+    const recorderCode = fs.readFileSync(path.join(ROOT_DIR, 'src/hooks/useVoiceRecorder.ts'), 'utf8');
+    expect(recorderCode, '录音必须在 startRecording 内绑定 onstop 以确保到点自动保存并释放麦克风').toContain(
+      'recorder.onstop ='
+    );
+
+    const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
+    expect(cssCode, '长按家长锁必须禁用平板系统长按菜单').toContain('-webkit-touch-callout: none');
+    expect(cssCode, '必须包含手机矮横屏响应式断点防止倒计时圈和底部按钮溢出').toContain(
+      '(orientation: landscape) and (max-height: 500px)'
+    );
   });
 });

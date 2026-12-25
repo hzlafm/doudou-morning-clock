@@ -19,13 +19,18 @@ import {
   DEFAULT_WISHES,
 } from './core/defaults';
 import {
+  formatChineseDateLabel,
   formatDateKey,
   getDeadlineEndMs,
   getTomorrowDateKey,
   isSchoolDay,
   parseClockOnDate,
 } from './core/holidayCalendar';
-import { computeActiveCircleSnapshot, computeEffectiveEventDurationMs } from './core/timeEngine';
+import {
+  computeActiveCircleSnapshot,
+  computeEffectiveEventDurationMs,
+  isFlowItemEnabled,
+} from './core/timeEngine';
 import {
   completeEvent,
   createInitialDailySession,
@@ -36,6 +41,7 @@ import {
   parentTogglePause,
   recordStoryPlayed,
   resolveScreenPhase,
+  returnToBoard,
   selectEventFromBoard,
   startMorningSession,
   tickSession,
@@ -46,6 +52,8 @@ import { DoudouBunnyScene } from './art/DoudouBunnyScene';
 import type { SpecialSceneMode } from './art/sceneManifest';
 import {
   AudioStoryIcon,
+  BackBoardIcon,
+  BoardDoneCheckIcon,
   BusBadgeIcon,
   MinimalLockIcon,
   PlumpStarIcon,
@@ -100,16 +108,25 @@ function inferIconId(ev: Partial<EventDefinition>): EventIconId {
 }
 
 function normalizeEvents(list: EventDefinition[]): EventDefinition[] {
-  return list.map((ev) => ({
-    ...ev,
-    iconId: inferIconId(ev),
-  }));
+  return list.map((ev) => {
+    const prompts = { ...ev.prompts };
+    // Repair legacy saved custom events that mistakenly borrowed dress_start / dress_done
+    if (!ev.isBuiltIn) {
+      if (prompts.startKey === 'dress_start') delete prompts.startKey;
+      if (prompts.doneKey === 'dress_done') delete prompts.doneKey;
+    }
+    return {
+      ...ev,
+      iconId: inferIconId(ev),
+      prompts,
+    };
+  });
 }
 
 function normalizeProfile(raw: Partial<ChildProfile>): ChildProfile {
   return {
-    childNickname: raw.childNickname || DEFAULT_PROFILE.childNickname,
-    bunnyName: raw.bunnyName || DEFAULT_PROFILE.bunnyName,
+    childNickname: raw.childNickname?.trim() || DEFAULT_PROFILE.childNickname,
+    bunnyName: '豆豆兔',
     hasCompletedOnboarding: Boolean(raw.hasCompletedOnboarding),
     hasConfirmedSoundTest: Boolean(raw.hasConfirmedSoundTest),
     nicknameAudioId: raw.nicknameAudioId ?? null,
@@ -134,12 +151,17 @@ export const App: React.FC = () => {
 
   const [wallNowMs, setWallNowMs] = useState<number>(() => Date.now());
   const [showEmergencyBar, setShowEmergencyBar] = useState(false);
-  const [mathGatePurpose, setMathGatePurpose] = useState<'admin' | 'tomorrow_rest' | null>(null);
+  const [showWishProgress, setShowWishProgress] = useState(false);
+  const [mathGatePurpose, setMathGatePurpose] = useState<'admin' | 'tomorrow_toggle' | null>(null);
   const [mathChallenge, setMathChallenge] = useState<MathChallenge>(() => createMathChallenge());
+  const [mathError, setMathError] = useState<string | null>(null);
   const [showAdminModal, setShowAdminModal] = useState(false);
-  const [isPlayingStory, setIsPlayingStory] = useState(false);
+  const [activeStoryKey, setActiveStoryKey] = useState<string | null>(null);
+  const [isHoldingLock, setIsHoldingLock] = useState(false);
+  const [homeToast, setHomeToast] = useState<string | null>(null);
 
   const longPressTimerRef = useRef<number | null>(null);
+  const homeToastTimerRef = useRef<number | null>(null);
 
   const isRehearsalActive = rehearsalSession !== null && rehearsalVirtualNowMs !== null;
   const effectiveNowMs = isRehearsalActive ? rehearsalVirtualNowMs : wallNowMs;
@@ -151,8 +173,30 @@ export const App: React.FC = () => {
     [events]
   );
 
+  const enabledFlowItems = useMemo(
+    () => flow.items.filter(isFlowItemEnabled),
+    [flow.items]
+  );
+
   const screenPhase = resolveScreenPhase(effectiveNowDate, activeSession, flow, schedule);
   const wakeLock = useScreenWakeLock(screenPhase === 'morning_active');
+  const displayNickname = profile.childNickname.trim() || '宝贝';
+
+  const flashHome = (msg: string) => {
+    setHomeToast(msg);
+    if (homeToastTimerRef.current) clearTimeout(homeToastTimerRef.current);
+    homeToastTimerRef.current = window.setTimeout(() => setHomeToast(null), 2600);
+  };
+
+  useEffect(() => {
+    const unsub = soundPlayer.subscribe((st) => {
+      setActiveStoryKey(st.activeStoryKey);
+    });
+    return () => {
+      unsub();
+      if (homeToastTimerRef.current) clearTimeout(homeToastTimerRef.current);
+    };
+  }, []);
 
   // Load persisted bundle from IndexedDB on boot
   useEffect(() => {
@@ -192,9 +236,9 @@ export const App: React.FC = () => {
     void saveKv('bundle', bundle);
   }, [loaded, profile, events, flow, schedule, ledger, wishes, session]);
 
-  const applyTransition = (tr: Transition, rehearsal: boolean) => {
+  const applyTransition = (tr: Transition, rehearsal: boolean, interruptPrevious = false) => {
     if (tr.cues.length > 0) {
-      soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+      soundPlayer.enqueueCues(tr.cues, profile, eventsMap, { interruptPrevious });
     }
     if (rehearsal) {
       setRehearsalSession(tr.state);
@@ -278,8 +322,19 @@ export const App: React.FC = () => {
 
   const tomorrowKey = getTomorrowDateKey(effectiveNowDate);
   const tomorrowStatus = isSchoolDay(tomorrowKey, schedule);
+  const isTomorrowManualRest = schedule.manualRestDates.includes(tomorrowKey);
+  const isTomorrowManualSchool = schedule.manualSchoolDates.includes(tomorrowKey);
 
-  const allNonLastRequiredDone = flow.items.every((i) => {
+  // Smart tomorrow toggle label matching tomorrow's REAL effective status
+  const tomorrowToggleLabel = tomorrowStatus.isSchoolDay
+    ? isTomorrowManualSchool
+      ? '取消明天临时上学'
+      : '明天休息一天'
+    : isTomorrowManualRest
+    ? '恢复明天上学早起'
+    : '设明天为临时上学日';
+
+  const allNonLastRequiredDone = enabledFlowItems.every((i) => {
     if (i.position === 'fixed_last') return true;
     const ev = eventsMap[i.eventId];
     if (!ev || ev.role !== 'required') return true;
@@ -291,7 +346,7 @@ export const App: React.FC = () => {
 
   const tightWarningForParent = useMemo(() => {
     if (screenPhase !== 'morning_active') return false;
-    const firstPending = flow.items.find((i) => {
+    const firstPending = enabledFlowItems.find((i) => {
       const ev = eventsMap[i.eventId];
       return (
         ev?.role === 'required' &&
@@ -309,7 +364,7 @@ export const App: React.FC = () => {
       completedRequiredIds: activeSession.completedRequiredIds,
       parentSkippedRequiredIds: activeSession.parentSkippedRequiredIds,
     }).tightBeyondFloor;
-  }, [screenPhase, flow, eventsMap, activeSession, effectiveNowMs]);
+  }, [screenPhase, enabledFlowItems, flow, eventsMap, activeSession, effectiveNowMs]);
 
   if (!loaded) {
     return null;
@@ -318,22 +373,30 @@ export const App: React.FC = () => {
   const handleStartMorning = () => {
     soundPlayer.unlockAudioOnUserGesture();
     const tr = startMorningSession(activeSession, flow, eventsMap, effectiveNowMs);
-    applyTransition(tr, isRehearsalActive);
+    applyTransition(tr, isRehearsalActive, true);
   };
 
   const handleSelectEvent = (eventId: string) => {
     soundPlayer.unlockAudioOnUserGesture();
     const tr = selectEventFromBoard(activeSession, eventId, flow, eventsMap, effectiveNowMs);
-    applyTransition(tr, isRehearsalActive);
+    applyTransition(tr, isRehearsalActive, true);
+  };
+
+  const handleReturnToBoard = () => {
+    soundPlayer.stopCurrent();
+    const next = returnToBoard(activeSession, effectiveNowMs);
+    if (isRehearsalActive) setRehearsalSession(next);
+    else setSession(next);
   };
 
   const handleCompleteEvent = (eventId: string, mode: 'from_circle' | 'quick_swipe') => {
     soundPlayer.unlockAudioOnUserGesture();
     const tr = completeEvent(activeSession, eventId, mode, flow, eventsMap, effectiveNowMs);
-    applyTransition(tr, isRehearsalActive);
+    applyTransition(tr, isRehearsalActive, true);
   };
 
   const handleUndo = () => {
+    soundPlayer.stopCurrent();
     const wasLastDeparted = activeSession.departedAtMs !== null && !isRehearsalActive;
     const prevCompletion = activeSession.earnedCompletionStar;
     const prevOnTime = activeSession.earnedOnTimeStar;
@@ -356,30 +419,32 @@ export const App: React.FC = () => {
   };
 
   const startLongPress = () => {
+    if (screenPhase !== 'morning_active') return;
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    setIsHoldingLock(true);
     longPressTimerRef.current = window.setTimeout(() => {
-      if (screenPhase === 'morning_active') {
-        setShowEmergencyBar(true);
-      } else {
-        setMathChallenge(createMathChallenge());
-        setMathGatePurpose('admin');
-      }
+      setIsHoldingLock(false);
+      longPressTimerRef.current = null;
+      setShowEmergencyBar(true);
     }, 1800);
   };
 
   const cancelLongPress = () => {
+    setIsHoldingLock(false);
     if (longPressTimerRef.current) {
       clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
   };
 
-  const openAdultGate = (purpose: 'admin' | 'tomorrow_rest') => {
+  const openAdultGate = (purpose: 'admin' | 'tomorrow_toggle') => {
     setMathChallenge(createMathChallenge());
+    setMathError(null);
     setMathGatePurpose(purpose);
   };
 
   const handleStartRehearsal = () => {
+    soundPlayer.stopCurrent();
     soundPlayer.unlockAudioOnUserGesture();
     const todayKey = formatDateKey(new Date());
     const simStartMs = parseClockOnDate(todayKey, flow.startClock);
@@ -387,7 +452,13 @@ export const App: React.FC = () => {
     const tr = startMorningSession(simSession, flow, eventsMap, simStartMs);
     setRehearsalVirtualNowMs(simStartMs);
     setRehearsalSession(tr.state);
-    soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+    soundPlayer.enqueueCues(tr.cues, profile, eventsMap, { interruptPrevious: true });
+  };
+
+  const handleExitRehearsal = () => {
+    soundPlayer.stopCurrent();
+    setRehearsalSession(null);
+    setRehearsalVirtualNowMs(null);
   };
 
   const handleFastForwardRehearsal = (minutes: number) => {
@@ -401,15 +472,16 @@ export const App: React.FC = () => {
     }
   };
 
-  const handlePlayAfternoonStory = async () => {
-    if (isPlayingStory) return;
-    const story = ADVENTURE_STORIES[activeSession.assignedStoryIndex] ?? ADVENTURE_STORIES[0];
-    setIsPlayingStory(true);
-    await soundPlayer.playStoryTrack(story.audioKey, () => {
-      setIsPlayingStory(false);
-      if (isRehearsalActive) {
-        setRehearsalSession((prev) => (prev ? recordStoryPlayed(prev) : null));
-      } else {
+  const currentStory = ADVENTURE_STORIES[activeSession.assignedStoryIndex] ?? ADVENTURE_STORIES[0];
+  const isPlayingCurrentStory = activeStoryKey === currentStory.audioKey;
+
+  const handleToggleAfternoonStory = async () => {
+    if (isPlayingCurrentStory) {
+      soundPlayer.stopCurrent();
+      return;
+    }
+    await soundPlayer.playStoryTrack(currentStory.audioKey, () => {
+      if (!isRehearsalActive) {
         setSession((prev) => recordStoryPlayed(prev));
       }
     });
@@ -417,7 +489,6 @@ export const App: React.FC = () => {
 
   const undoAvailable =
     activeSession.undoSnapshot !== null && effectiveNowMs <= activeSession.undoSnapshot.expiresAtMs;
-  const currentStory = ADVENTURE_STORIES[activeSession.assignedStoryIndex] ?? ADVENTURE_STORIES[0];
 
   // Compute running event data once so full-bleed backdrop and right island stay perfectly synced
   const isRunningOrCelebrating =
@@ -428,6 +499,9 @@ export const App: React.FC = () => {
     ? activeSession.celebratingEventId
     : activeSession.activeEvent?.eventId;
   const currentEventDef = currentEventId ? eventsMap[currentEventId] : undefined;
+  const currentFlowItem = currentEventId
+    ? enabledFlowItems.find((i) => i.eventId === currentEventId)
+    : undefined;
 
   const runningSnap =
     isRunningOrCelebrating && !isCelebrating && activeSession.activeEvent && currentEventDef
@@ -444,13 +518,12 @@ export const App: React.FC = () => {
         }
       : null;
 
-  const isLastDeparture =
-    Boolean(currentEventDef) &&
-    flow.items.find((i) => i.eventId === currentEventDef?.id)?.position === 'fixed_last';
+  const isLastDeparture = Boolean(currentFlowItem && currentFlowItem.position === 'fixed_last');
   const isLateDeparture =
     isLastDeparture &&
     activeSession.departedAtMs !== null &&
-    activeSession.departedAtMs > getDeadlineEndMs(activeSession.dateKey, flow.deadlineClock);
+    (activeSession.departedAtMs > getDeadlineEndMs(activeSession.dateKey, flow.deadlineClock) ||
+      activeSession.parentSkippedRequiredIds.length > 0);
 
   // Resolve full-bleed plush stage props for the current screen phase
   let specialSceneMode: SpecialSceneMode | undefined;
@@ -459,29 +532,29 @@ export const App: React.FC = () => {
   } else if (screenPhase === 'morning_active' && activeSession.status === 'board') {
     specialSceneMode = 'board_waiting';
   } else if (screenPhase === 'daytime_dormant') {
-    specialSceneMode = activeSession.storyUnlocked ? 'daytime_school_dormant' : 'home_rest_late';
+    if (activeSession.wasAbortedByParent) {
+      specialSceneMode = 'home_rest_late';
+    } else {
+      specialSceneMode = activeSession.storyUnlocked ? 'daytime_school_dormant' : 'home_rest_late';
+    }
   } else if (screenPhase === 'afternoon_story_ready') {
     specialSceneMode = 'afternoon_story';
   } else if (screenPhase === 'evening_or_rest_dormant') {
     specialSceneMode = isNightHours ? 'night_sleep' : 'home_rest_late';
   }
 
-  const switchableItems =
-    isRunningOrCelebrating && !isCelebrating && currentEventDef
-      ? flow.items.filter((i) => {
-          const ev = eventsMap[i.eventId];
-          if (!ev || ev.id === currentEventDef.id) return false;
-          if (i.position === 'fixed_last' && !allNonLastRequiredDone) return false;
-          if (
-            ev.role === 'required' &&
-            (activeSession.completedRequiredIds.includes(ev.id) ||
-              activeSession.parentSkippedRequiredIds.includes(ev.id))
-          ) {
-            return false;
-          }
-          return true;
-        })
-      : [];
+  // Keep running-task header super calm & uncluttered:
+  // - On fixed_first (wakeup): NO quick switch pills (child must finish waking up first!)
+  // - On other steps: ONLY "去上厕所" (if enabled & not already in toilet) + subtle "换别的做" back-to-board pill
+  const isFirstFixedStep = currentFlowItem?.position === 'fixed_first';
+  const toiletItemEnabled = enabledFlowItems.some((i) => i.eventId === 'toilet') && Boolean(eventsMap.toilet);
+  const canQuickToilet =
+    isRunningOrCelebrating &&
+    !isCelebrating &&
+    !isFirstFixedStep &&
+    currentEventDef?.id !== 'toilet' &&
+    toiletItemEnabled;
+  const canReturnToBoard = isRunningOrCelebrating && !isCelebrating && !isFirstFixedStep;
 
   return (
     <div className={`theater-shell ${isNightShell ? 'is-night' : ''}`}>
@@ -503,17 +576,20 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Subtle Floating Home Toast */}
+      {homeToast && <div className="floating-home-toast">{homeToast}</div>}
+
       {/* Floating Minimal Glass Top HUD */}
       <header className="floating-top-hud">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="hud-left-cluster">
           <div className="hud-capsule">
-            <BusBadgeIcon size={20} />
-            <span>{clockStr}</span>
+            <BusBadgeIcon size={19} />
+            <span className="hud-clock-num">{clockStr}</span>
             {screenPhase === 'morning_active' ? (
               <>
-                <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>
+                <span className="hud-deadline-label">
                   {remainToDeadlineMin > 0
-                    ? `离 ${flow.deadlineClock} 出发还有 ${remainToDeadlineMin} 分`
+                    ? `${flow.deadlineClock} 出发 · 剩 ${remainToDeadlineMin} 分`
                     : `已过 ${flow.deadlineClock} · 做完出发`}
                 </span>
                 <div className="hud-bus-track" aria-hidden="true">
@@ -531,21 +607,17 @@ export const App: React.FC = () => {
                   />
                 </div>
                 {tightWarningForParent && (
-                  <span style={{ fontSize: 12, color: '#b56a24', fontWeight: 800 }}>
-                    时间紧 · 长按锁可调
-                  </span>
+                  <span className="hud-tight-tag">时间紧 · 长按锁</span>
                 )}
               </>
             ) : (
-              <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>
-                {profile.bunnyName}陪{profile.childNickname}
-              </span>
+              <span className="hud-companion-label">豆豆兔陪{displayNickname}</span>
             )}
           </div>
 
           {isRehearsalActive && (
             <div className="rehearsal-capsule">
-              <span>彩排演练中</span>
+              <span className="rehearsal-title">彩排</span>
               <button
                 type="button"
                 className="rehearsal-chip-btn"
@@ -562,13 +634,8 @@ export const App: React.FC = () => {
               </button>
               <button
                 type="button"
-                className="rehearsal-chip-btn"
-                style={{ background: '#de6885', color: '#fff' }}
-                onClick={() => {
-                  soundPlayer.stopCurrent();
-                  setRehearsalSession(null);
-                  setRehearsalVirtualNowMs(null);
-                }}
+                className="rehearsal-chip-btn exit-btn"
+                onClick={handleExitRehearsal}
               >
                 退出
               </button>
@@ -577,25 +644,41 @@ export const App: React.FC = () => {
         </div>
 
         <div className="hud-right-cluster">
-          <div className="star-capsule" aria-label={`当前共有 ${ledger.availableStars} 颗星星`}>
-            <PlumpStarIcon size={18} />
-            <span>{ledger.availableStars}</span>
-          </div>
           <button
             type="button"
-            className="lock-orb-btn"
+            className="star-capsule"
+            onClick={() => setShowWishProgress(true)}
+            aria-label={`当前共有 ${ledger.availableStars} 颗星星，点击查看周末愿望进度`}
+            title="点这里看看离周末愿望还差几颗星"
+          >
+            <PlumpStarIcon size={17} />
+            <span>{ledger.availableStars}</span>
+          </button>
+          <button
+            type="button"
+            className={`lock-orb-btn ${isHoldingLock ? 'is-holding' : ''}`}
             onPointerDown={startLongPress}
             onPointerUp={cancelLongPress}
             onPointerLeave={cancelLongPress}
+            onPointerCancel={cancelLongPress}
+            onContextMenu={(e) => e.preventDefault()}
             onClick={() => {
               if (screenPhase !== 'morning_active') {
                 openAdultGate('admin');
               }
             }}
-            title="早起进行中长按 2 秒弹出家长应急条"
+            title="早起进行中按住 2 秒弹出家长应急条"
           >
-            <MinimalLockIcon size={15} />
-            <span>{screenPhase === 'morning_active' ? '长按2秒' : '家长'}</span>
+            <span className="lock-ring-wrap" aria-hidden="true">
+              {screenPhase === 'morning_active' && (
+                <svg className="lock-hold-svg" viewBox="0 0 26 26">
+                  <circle className="lock-hold-track" cx="13" cy="13" r="10.5" />
+                  <circle className="lock-hold-progress" cx="13" cy="13" r="10.5" />
+                </svg>
+              )}
+              <MinimalLockIcon size={14} />
+            </span>
+            <span>{screenPhase === 'morning_active' ? (isHoldingLock ? '按住中…' : '长按2秒') : '家长'}</span>
           </button>
         </div>
       </header>
@@ -606,38 +689,25 @@ export const App: React.FC = () => {
         {screenPhase === 'morning_wake_ready' && (
           <>
             <div className="quilted-dial-center">
-              <div
-                style={{
-                  width: 72,
-                  height: 72,
-                  borderRadius: 24,
-                  background: 'rgba(255, 245, 224, 0.92)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: 'inset 0 2px 6px rgba(212, 162, 74, 0.16)',
-                }}
-              >
-                <SoftEventIcon iconId="sun_wake" size={44} />
+              <div className="hero-icon-badge">
+                <SoftEventIcon iconId="sun_wake" size={40} />
               </div>
-              <h1 style={{ margin: '6px 0 2px', fontSize: 30, fontWeight: 900, color: 'var(--text-primary)' }}>
-                早上好，{profile.childNickname}
-              </h1>
+              <h1 className="island-hero-title">早上好，{displayNickname}</h1>
               <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
-                {profile.bunnyName}还在小被窝里揉眼睛呢，走过来拍拍大按钮叫醒它，一起赶 {flow.deadlineClock} 的幼儿园校车吧。
+                豆豆兔还在小被窝里揉眼睛呢，走过来拍拍大按钮叫醒它，一起赶 {flow.deadlineClock} 的幼儿园校车吧。
               </p>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button
                 type="button"
                 className="tactile-silicone-btn rose-btn"
                 onClick={handleStartMorning}
               >
-                <SoftEventIcon iconId="sun_wake" size={28} />
-                <span>叫醒{profile.bunnyName}开局</span>
+                <SoftEventIcon iconId="sun_wake" size={26} />
+                <span>叫醒豆豆兔开局</span>
               </button>
-              <div style={{ fontSize: 12.5, color: 'var(--text-soft)', textAlign: 'center', fontWeight: 700 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-soft)', textAlign: 'center', fontWeight: 700 }}>
                 若未听到声音，请检查平板侧边静音键并调大音量
               </div>
             </div>
@@ -647,17 +717,15 @@ export const App: React.FC = () => {
         {/* CASE 2A: Active Morning -> Board Page */}
         {screenPhase === 'morning_active' && activeSession.status === 'board' && (
           <>
-            <div style={{ marginBottom: 10 }}>
-              <h1 style={{ margin: '0 0 4px', fontSize: 25, fontWeight: 900, color: 'var(--text-primary)' }}>
-                接下来先做哪一件？
-              </h1>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 700 }}>
-                点卡片陪{profile.bunnyName}一起做，顺手做完的点右边「已做好」
+            <div style={{ marginBottom: 8 }}>
+              <h1 className="board-heading">接下来先做哪一件？</h1>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                点卡片陪豆豆兔一起做，顺手做完的点右边「已做好」
               </div>
             </div>
 
             {undoAvailable && (
-              <div className="undo-cushion" style={{ marginBottom: 10 }}>
+              <div className="undo-cushion" style={{ marginBottom: 8 }}>
                 <span>刚刚消掉了一项，点错了吗？</span>
                 <button type="button" className="undo-pill-btn" onClick={handleUndo}>
                   点错了撤回
@@ -666,13 +734,14 @@ export const App: React.FC = () => {
             )}
 
             <div className="soft-board-list" style={{ flex: 1 }}>
-              {flow.items.map((item) => {
+              {enabledFlowItems.map((item) => {
                 const ev = eventsMap[item.eventId];
                 if (!ev) return null;
-                const isDone =
-                  ev.role === 'required' &&
-                  (activeSession.completedRequiredIds.includes(ev.id) ||
-                    activeSession.parentSkippedRequiredIds.includes(ev.id));
+                const isCompleted =
+                  ev.role === 'required' && activeSession.completedRequiredIds.includes(ev.id);
+                const isSkipped =
+                  ev.role === 'required' && activeSession.parentSkippedRequiredIds.includes(ev.id);
+                const isDone = isCompleted || isSkipped;
                 const isLockedLast = item.position === 'fixed_last' && !allNonLastRequiredDone;
                 const pausedInfo = activeSession.pausedProgressMap[ev.id];
                 const onDemandCount = activeSession.onDemandRunCount[ev.id] ?? 0;
@@ -680,7 +749,9 @@ export const App: React.FC = () => {
                 return (
                   <div
                     key={ev.id}
-                    className={`soft-task-pillow ${isDone ? 'is-done' : ''} ${isLockedLast ? 'is-locked' : ''}`}
+                    className={`soft-task-pillow ${isCompleted ? 'is-done' : ''} ${
+                      isSkipped ? 'is-skipped' : ''
+                    } ${isLockedLast ? 'is-locked' : ''}`}
                   >
                     <button
                       type="button"
@@ -689,13 +760,15 @@ export const App: React.FC = () => {
                       onClick={() => handleSelectEvent(ev.id)}
                     >
                       <div className="pillow-icon-well">
-                        <SoftEventIcon iconId={ev.iconId} size={26} />
+                        <SoftEventIcon iconId={ev.iconId} size={25} />
                       </div>
-                      <div>
+                      <div style={{ minWidth: 0 }}>
                         <div className="pillow-title">{ev.title}</div>
                         <div className="pillow-sub">
-                          {isDone
-                            ? '已完成'
+                          {isCompleted
+                            ? '做完啦'
+                            : isSkipped
+                            ? '今天已由家长跳过'
                             : isLockedLast
                             ? '前面做完后解锁出发'
                             : pausedInfo
@@ -706,6 +779,26 @@ export const App: React.FC = () => {
                         </div>
                       </div>
                     </button>
+
+                    {isCompleted && (
+                      <div className="board-status-badge done-badge" aria-label="已完成">
+                        <BoardDoneCheckIcon size={20} />
+                        <span>已完成</span>
+                      </div>
+                    )}
+
+                    {isSkipped && (
+                      <div className="board-status-badge skipped-badge" aria-label="已跳过">
+                        <span>已跳过</span>
+                      </div>
+                    )}
+
+                    {!isDone && isLockedLast && (
+                      <div className="board-status-badge locked-badge" aria-label="未解锁">
+                        <MinimalLockIcon size={14} />
+                        <span>未解锁</span>
+                      </div>
+                    )}
 
                     {!isDone && !isLockedLast && ev.role === 'required' && (
                       <button
@@ -736,12 +829,13 @@ export const App: React.FC = () => {
               ? 'var(--amber-ring)'
               : 'var(--sage-bottom)';
 
+          const isGentleNoRush = currentEventDef.audioMode === 'gentle_no_rush';
           const remainMinsCeil = Math.max(1, Math.ceil(runningSnap.remainingMs / 60_000));
           const dialSubText = isCelebrating
             ? '这一步完成啦'
             : activeSession.activeEvent?.isPausedByParent
             ? '家长已暂停'
-            : currentEventDef.role === 'on_demand'
+            : isGentleNoRush
             ? '慢慢来 · 不催促'
             : runningSnap.isOvertime
             ? '可以准备收尾啦'
@@ -749,33 +843,42 @@ export const App: React.FC = () => {
 
           const stageCaption = isCelebrating
             ? currentEventDef.prompts.doneText
+            : isGentleNoRush
+            ? runningSnap.elapsedMs >= 480_000
+              ? '需要爸爸妈妈帮忙吗？上完记得冲水把小手洗干净哦～'
+              : currentEventDef.stageCaptions[runningSnap.stageIndex] ?? currentEventDef.prompts.startText
             : runningSnap.isOvertime
             ? '计划时间到啦，做好就来拍拍大按钮收尾吧～'
             : currentEventDef.stageCaptions[runningSnap.stageIndex] ?? currentEventDef.prompts.startText;
 
           return (
             <>
-              {/* Quiet Fabric Switch Tags (Zero Animation on Switch) */}
-              {!isCelebrating && switchableItems.length > 0 ? (
+              {/* Calm Top Action Row: Hidden on wakeup; at most "去上厕所" + subtle "换别的做" on other tasks */}
+              {!isCelebrating && (canQuickToilet || canReturnToBoard) ? (
                 <div className="soft-switch-row">
-                  {switchableItems.map((it) => {
-                    const ev = eventsMap[it.eventId];
-                    if (!ev) return null;
-                    return (
-                      <button
-                        key={ev.id}
-                        type="button"
-                        className={`soft-fabric-tag ${ev.role === 'on_demand' ? 'toilet-tag' : ''}`}
-                        onClick={() => handleSelectEvent(ev.id)}
-                      >
-                        <SoftEventIcon iconId={ev.iconId} size={17} />
-                        <span>{ev.role === 'on_demand' ? `去${ev.title}` : `先${ev.title}`}</span>
-                      </button>
-                    );
-                  })}
+                  {canQuickToilet && (
+                    <button
+                      type="button"
+                      className="soft-fabric-tag toilet-tag"
+                      onClick={() => handleSelectEvent('toilet')}
+                    >
+                      <SoftEventIcon iconId="waterdrop_toilet" size={16} />
+                      <span>去上厕所</span>
+                    </button>
+                  )}
+                  {canReturnToBoard && (
+                    <button
+                      type="button"
+                      className="soft-fabric-tag back-board-tag"
+                      onClick={handleReturnToBoard}
+                    >
+                      <BackBoardIcon size={15} />
+                      <span>换别的做</span>
+                    </button>
+                  )}
                 </div>
               ) : (
-                <div />
+                <div className="soft-switch-spacer" />
               )}
 
               {/* Quilted Silicone Progress Dial & Stage Caption */}
@@ -810,7 +913,9 @@ export const App: React.FC = () => {
                     )}
                   </svg>
                   <div className="dial-inner-content">
-                    <SoftEventIcon iconId={currentEventDef.iconId} size={32} />
+                    <div className="dial-icon-holder">
+                      <SoftEventIcon iconId={currentEventDef.iconId} size={30} />
+                    </div>
                     <div className="dial-title">{currentEventDef.title}</div>
                     <div className="dial-sub">{dialSubText}</div>
                   </div>
@@ -824,7 +929,7 @@ export const App: React.FC = () => {
               </div>
 
               {/* Bottom Tactile Silicone Primary Push Button */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {undoAvailable && (
                   <div className="undo-cushion">
                     <span>刚刚拍完了，点错了吗？</span>
@@ -840,26 +945,12 @@ export const App: React.FC = () => {
                     className="tactile-silicone-btn"
                     onClick={() => handleCompleteEvent(currentEventDef.id, 'from_circle')}
                   >
-                    <SoftCheckCircleIcon size={28} />
+                    <SoftCheckCircleIcon size={26} />
                     <span>{currentEventDef.actionButtonLabel}</span>
                   </button>
                 ) : (
-                  <div
-                    style={{
-                      minHeight: 76,
-                      borderRadius: 26,
-                      background: 'rgba(235, 249, 239, 0.96)',
-                      border: '2px solid #b4e2c2',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 8,
-                      fontSize: 23,
-                      fontWeight: 900,
-                      color: '#2e7d4b',
-                    }}
-                  >
-                    <PlumpStarIcon size={26} />
+                  <div className="celebrate-pill-banner">
+                    <PlumpStarIcon size={24} />
                     <span>做得真棒！</span>
                   </div>
                 )}
@@ -868,50 +959,81 @@ export const App: React.FC = () => {
           );
         })()}
 
-        {/* CASE 3: Daytime Dormant (At Kindergarten, Anti-Addiction Lock) */}
+        {/* CASE 3: Daytime Dormant OR Rehearsal Result Preview OR Parent Aborted */}
         {screenPhase === 'daytime_dormant' && (
           <>
             <div className="quilted-dial-center">
-              <div
-                style={{
-                  width: 68,
-                  height: 68,
-                  borderRadius: 22,
-                  background: 'rgba(255, 246, 226, 0.92)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <BusBadgeIcon size={38} />
+              {activeSession.isRehearsal && (
+                <div className="rehearsal-result-badge">本次为彩排演练 · 不计入真实星星</div>
+              )}
+
+              <div className="hero-icon-badge">
+                <BusBadgeIcon size={36} />
               </div>
-              <h1 style={{ margin: '6px 0 4px', fontSize: 27, fontWeight: 900 }}>
-                {activeSession.storyUnlocked
-                  ? `${profile.bunnyName}也去上幼儿园啦`
-                  : `${profile.bunnyName}今天在家安静看书`}
-              </h1>
-              <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
-                {activeSession.storyUnlocked
-                  ? activeSession.storyPlayCount >= 2
-                    ? '今天的森林幼儿园探险故事听完啦，明天早上准时出发还有新故事哦！'
-                    : `今天早上准时出发拿到了 2 颗星星！下午放学后（${flow.storyWindowStartClock}～${flow.storyWindowEndClock}）回来听${profile.bunnyName}讲今天的探险见闻吧。`
-                  : '今天早上已经完成早起任务拿到 1 颗鼓励星，明天我们早一点一起赶校车去探险！'}
-              </p>
+
+              {activeSession.wasAbortedByParent ? (
+                <>
+                  <h1 className="island-hero-title">今天早起流程已提前结束</h1>
+                  <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    家长已提前结束今天的早起任务（本次未计入星星），明天我们再轻松出发吧。
+                  </p>
+                </>
+              ) : activeSession.isRehearsal ? (
+                activeSession.storyUnlocked ? (
+                  <>
+                    <h1 className="island-hero-title">彩排准时出发成功！</h1>
+                    <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                      正式早起准时出门会拿到 2 颗星星，并解锁下午《{currentStory.title}》探险故事。现在就可以直接试听彩排预览：
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h1 className="island-hero-title">彩排完成 · 晚了一点点</h1>
+                    <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                      正式早起若超过 {flow.deadlineClock} 或有跳过步骤，会获得 1 颗完成鼓励星，豆豆兔在家安静看书休息。
+                    </p>
+                  </>
+                )
+              ) : activeSession.storyUnlocked ? (
+                <>
+                  <h1 className="island-hero-title">豆豆兔也去上幼儿园啦</h1>
+                  <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    {activeSession.storyPlayCount >= 2
+                      ? '今天的森林幼儿园探险故事听完啦，明天早上准时出发还有新故事哦！'
+                      : `今天早上准时出发拿到了 2 颗星星！下午放学后（${flow.storyWindowStartClock}～${flow.storyWindowEndClock}）回来听豆豆兔讲今天的探险见闻吧。`}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="island-hero-title">豆豆兔今天在家安静看书</h1>
+                  <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    今天早上已经完成早起任务拿到 1 颗鼓励星，明天我们早一点一起赶校车去探险！
+                  </p>
+                </>
+              )}
             </div>
 
-            <div
-              style={{
-                padding: '12px 16px',
-                borderRadius: 18,
-                background: 'rgba(246, 237, 226, 0.72)',
-                textAlign: 'center',
-                fontSize: 13.5,
-                fontWeight: 800,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              白天休息时段，屏幕保持安静护眼
-            </div>
+            {activeSession.isRehearsal ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {activeSession.storyUnlocked && (
+                  <button
+                    type="button"
+                    className="tactile-silicone-btn rose-btn"
+                    onClick={() => void handleToggleAfternoonStory()}
+                  >
+                    <AudioStoryIcon size={24} />
+                    <span style={{ fontSize: 19 }}>
+                      {isPlayingCurrentStory ? '停止试听彩排故事' : '试听 30 秒探险故事（彩排预览）'}
+                    </span>
+                  </button>
+                )}
+                <button type="button" className="btn-secondary" onClick={handleExitRehearsal}>
+                  结束彩排，返回主屏
+                </button>
+              </div>
+            ) : (
+              <div className="dormant-footer-note">白天休息时段，屏幕保持安静护眼</div>
+            )}
           </>
         )}
 
@@ -919,25 +1041,11 @@ export const App: React.FC = () => {
         {screenPhase === 'afternoon_story_ready' && (
           <>
             <div className="quilted-dial-center">
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '6px 14px',
-                  borderRadius: 999,
-                  background: 'rgba(255, 241, 206, 0.9)',
-                  color: '#9c6414',
-                  fontSize: 13.5,
-                  fontWeight: 900,
-                }}
-              >
+              <div className="story-reward-badge">
                 <PlumpStarIcon size={16} />
                 <span>今日准时出发奖励 · 森林幼儿园来信</span>
               </div>
-              <h1 style={{ margin: '8px 0 4px', fontSize: 28, fontWeight: 900 }}>
-                《{currentStory.title}》
-              </h1>
+              <h1 className="island-hero-title">《{currentStory.title}》</h1>
               <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
                 只用小耳朵听就好啦（还可听 {2 - activeSession.storyPlayCount} 次，听完自动休眠护眼）。
               </p>
@@ -946,21 +1054,26 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="tactile-silicone-btn rose-btn"
-              disabled={isPlayingStory}
-              onClick={() => void handlePlayAfternoonStory()}
+              onClick={() => void handleToggleAfternoonStory()}
             >
               <AudioStoryIcon size={26} />
-              <span>{isPlayingStory ? '正在讲探险故事…' : '听今天 30 秒探险故事'}</span>
+              <span>{isPlayingCurrentStory ? '正在讲探险故事…（点此停止）' : '听今天 30 秒探险故事'}</span>
             </button>
           </>
         )}
 
-        {/* CASE 5: Evening / Holiday / Weekend Dormant */}
+        {/* CASE 5: Evening / Holiday / Weekend Dormant (True Bedside Clock at Night!) */}
         {screenPhase === 'evening_or_rest_dormant' && (
           <>
             <div className="quilted-dial-center">
-              <h1 style={{ margin: '0 0 6px', fontSize: 27, fontWeight: 900 }}>
-                {isNightHours ? `嘘，${profile.bunnyName}安心睡着啦` : '今天休息不上学'}
+              {isNightHours && (
+                <div className="bedside-clock-block" aria-label={`当前时间 ${clockStr}`}>
+                  <div className="bedside-clock-digits">{clockStr}</div>
+                  <div className="bedside-clock-date">{formatChineseDateLabel(effectiveNowDate)}</div>
+                </div>
+              )}
+              <h1 className="island-hero-title">
+                {isNightHours ? '嘘，豆豆兔安心睡着啦' : '今天休息不上学'}
               </h1>
               <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
                 明天（{tomorrowKey}）：
@@ -975,11 +1088,9 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="btn-secondary"
-                onClick={() => openAdultGate('tomorrow_rest')}
+                onClick={() => openAdultGate('tomorrow_toggle')}
               >
-                {schedule.manualRestDates.includes(tomorrowKey)
-                  ? '恢复明天上学早起'
-                  : '明天休息一天'}
+                {tomorrowToggleLabel}
               </button>
               <button
                 type="button"
@@ -1006,10 +1117,68 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Kid-Friendly Wish Progress Popup (Tap top-right Star Capsule) */}
+      {showWishProgress && (
+        <div className="modal-backdrop" onClick={() => setShowWishProgress(false)}>
+          <div className="modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <PlumpStarIcon size={24} />
+                <h3 style={{ margin: 0 }}>{displayNickname}的周末小愿望</h3>
+              </div>
+              <button type="button" className="btn-secondary" onClick={() => setShowWishProgress(false)}>
+                关闭
+              </button>
+            </div>
+
+            <div style={{ marginBottom: 14, fontSize: 15, fontWeight: 800, color: '#7b581c' }}>
+              目前已经攒到 <strong style={{ fontSize: 22, color: '#c87e12' }}>{ledger.availableStars}</strong> 颗星星啦！（累计完成 {ledger.completedDaysCount} 天）
+            </div>
+
+            {wishes.length === 0 ? (
+              <div style={{ padding: 14, borderRadius: 14, background: '#faf4ee', color: '#7c6a63', fontSize: 14 }}>
+                爸爸妈妈可以在家长后台添加周末家庭愿望哦。
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {wishes.map((w) => {
+                  const pct = Math.min(100, Math.round((ledger.availableStars / Math.max(1, w.targetStars)) * 100));
+                  const remain = Math.max(0, w.targetStars - ledger.availableStars);
+                  return (
+                    <div key={w.id} className="wish-progress-card">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                        <span style={{ fontWeight: 900, fontSize: 16 }}>{w.title}</span>
+                        <span style={{ fontWeight: 800, fontSize: 13, color: remain === 0 ? '#2f824e' : '#9c681c', whiteSpace: 'nowrap' }}>
+                          {Math.min(ledger.availableStars, w.targetStars)} / {w.targetStars} 颗星
+                        </span>
+                      </div>
+                      <div className="wish-bar-track">
+                        <div
+                          className="wish-bar-fill"
+                          style={{
+                            width: `${pct}%`,
+                            background: remain === 0 ? '#56ad74' : '#f0b649',
+                          }}
+                        />
+                      </div>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: remain === 0 ? '#2f824e' : '#8a756d', marginTop: 6 }}>
+                        {remain === 0
+                          ? '星星攒够啦！周末可以找爸爸妈妈一起兑现～'
+                          : `再攒 ${remain} 颗星星就能兑现这个愿望啦`}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Quick 2-Second Parent Emergency Bar during active morning */}
       {showEmergencyBar && (
         <div className="modal-backdrop" onClick={() => setShowEmergencyBar(false)}>
-          <div className="modal-box" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-box" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 style={{ margin: 0 }}>家长早间快捷应急</h3>
               <button type="button" className="btn-secondary" onClick={() => setShowEmergencyBar(false)}>
@@ -1027,6 +1196,7 @@ export const App: React.FC = () => {
                       if (isRehearsalActive) setRehearsalSession(next);
                       else setSession(next);
                       setShowEmergencyBar(false);
+                      flashHome('已为当前任务延长 2 分钟（中途上厕所也会保留）');
                     }}
                   >
                     当前事件 +2 分钟
@@ -1049,6 +1219,7 @@ export const App: React.FC = () => {
                       <button
                         type="button"
                         className="btn-secondary"
+                        style={{ borderColor: '#e8b684', color: '#9c5215' }}
                         onClick={() => {
                           const next = parentSkipEvent(
                             activeSession,
@@ -1059,9 +1230,10 @@ export const App: React.FC = () => {
                           if (isRehearsalActive) setRehearsalSession(next);
                           else setSession(next);
                           setShowEmergencyBar(false);
+                          flashHome('已跳过该任务（稍后仍可在本面板恢复）');
                         }}
                       >
-                        跳过当前事件（如早点带路上吃）
+                        跳过当前事件（本次只得完成星，不解锁准点星与故事）
                       </button>
                     )}
                 </>
@@ -1069,7 +1241,7 @@ export const App: React.FC = () => {
 
               {activeSession.completedRequiredIds.map((cid) => (
                 <button
-                  key={cid}
+                  key={`done-${cid}`}
                   type="button"
                   className="btn-secondary"
                   onClick={() => {
@@ -1077,9 +1249,28 @@ export const App: React.FC = () => {
                     if (isRehearsalActive) setRehearsalSession(next);
                     else setSession(next);
                     setShowEmergencyBar(false);
+                    flashHome(`已恢复「${eventsMap[cid]?.title ?? cid}」回任务列表`);
                   }}
                 >
-                  恢复误消：{eventsMap[cid]?.title ?? cid}
+                  恢复已完成：{eventsMap[cid]?.title ?? cid}
+                </button>
+              ))}
+
+              {activeSession.parentSkippedRequiredIds.map((sid) => (
+                <button
+                  key={`skip-${sid}`}
+                  type="button"
+                  className="btn-secondary"
+                  style={{ borderColor: '#e8b684', color: '#9c5215' }}
+                  onClick={() => {
+                    const next = parentRestoreCompletedEvent(activeSession, sid, effectiveNowMs);
+                    if (isRehearsalActive) setRehearsalSession(next);
+                    else setSession(next);
+                    setShowEmergencyBar(false);
+                    flashHome(`已撤销跳过，恢复「${eventsMap[sid]?.title ?? sid}」`);
+                  }}
+                >
+                  恢复已跳过：{eventsMap[sid]?.title ?? sid}
                 </button>
               ))}
 
@@ -1094,7 +1285,7 @@ export const App: React.FC = () => {
                   setShowEmergencyBar(false);
                 }}
               >
-                提前结束今日流程
+                提前结束今日流程（本次不计星）
               </button>
 
               <button
@@ -1117,12 +1308,17 @@ export const App: React.FC = () => {
         <div className="modal-backdrop" onClick={() => setMathGatePurpose(null)}>
           <div className="modal-box" style={{ maxWidth: 420, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>家长确认</h3>
-            <p style={{ color: '#7c6a63', fontSize: 14 }}>
+            <p style={{ color: '#7c6a63', fontSize: 14, marginBottom: 8 }}>
               请点选正确结果（防止小朋友误改设置）：
             </p>
-            <div style={{ fontSize: 30, fontWeight: 900, margin: '14px 0 18px' }}>
+            <div style={{ fontSize: 30, fontWeight: 900, margin: '10px 0 14px' }}>
               {mathChallenge.a} + {mathChallenge.b} = ?
             </div>
+            {mathError && (
+              <div className="inline-error-banner" style={{ marginBottom: 12 }}>
+                {mathError}
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
               {mathChallenge.options.map((opt) => (
                 <button
@@ -1134,19 +1330,38 @@ export const App: React.FC = () => {
                     if (opt === mathChallenge.answer) {
                       const purpose = mathGatePurpose;
                       setMathGatePurpose(null);
+                      setMathError(null);
                       if (purpose === 'admin') {
                         setShowAdminModal(true);
-                      } else if (purpose === 'tomorrow_rest') {
-                        const isRest = schedule.manualRestDates.includes(tomorrowKey);
-                        setSchedule({
-                          ...schedule,
-                          manualRestDates: isRest
-                            ? schedule.manualRestDates.filter((d) => d !== tomorrowKey)
-                            : [...schedule.manualRestDates, tomorrowKey],
-                          manualSchoolDates: schedule.manualSchoolDates.filter((d) => d !== tomorrowKey),
-                        });
+                      } else if (purpose === 'tomorrow_toggle') {
+                        const cleanRest = schedule.manualRestDates.filter((d) => d !== tomorrowKey);
+                        const cleanSchool = schedule.manualSchoolDates.filter((d) => d !== tomorrowKey);
+                        if (tomorrowStatus.isSchoolDay) {
+                          if (isTomorrowManualSchool) {
+                            setSchedule({ ...schedule, manualRestDates: cleanRest, manualSchoolDates: cleanSchool });
+                            flashHome(`已取消明天（${tomorrowKey}）临时上学`);
+                          } else {
+                            setSchedule({
+                              ...schedule,
+                              manualRestDates: [...cleanRest, tomorrowKey].sort(),
+                              manualSchoolDates: cleanSchool,
+                            });
+                            flashHome(`已设置明天（${tomorrowKey}）休息一天，跳过早起`);
+                          }
+                        } else if (isTomorrowManualRest) {
+                          setSchedule({ ...schedule, manualRestDates: cleanRest, manualSchoolDates: cleanSchool });
+                          flashHome(`已恢复明天（${tomorrowKey}）正常上学早起`);
+                        } else {
+                          setSchedule({
+                            ...schedule,
+                            manualRestDates: cleanRest,
+                            manualSchoolDates: [...cleanSchool, tomorrowKey].sort(),
+                          });
+                          flashHome(`已设明天（${tomorrowKey}）为临时上学日`);
+                        }
                       }
                     } else {
+                      setMathError('答错啦，换一道再算算看～');
                       setMathChallenge(createMathChallenge());
                     }
                   }}
@@ -1172,7 +1387,7 @@ export const App: React.FC = () => {
             dailySession: session,
           }}
           now={effectiveNowDate}
-          onSaveProfile={setProfile}
+          onSaveProfile={(p) => setProfile({ ...p, bunnyName: '豆豆兔' })}
           onSaveEventsAndFlow={(nextEvents, nextFlow) => {
             setEvents(nextEvents);
             setFlow(nextFlow);

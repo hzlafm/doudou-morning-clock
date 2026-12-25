@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function useVoiceRecorder(maxDurationMs = 15000) {
   const [isRecording, setIsRecording] = useState(false);
@@ -6,8 +6,34 @@ export function useVoiceRecorder(maxDurationMs = 15000) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
+  const finishedRef = useRef<boolean>(false);
+  const manualResolverRef = useRef<((blob: Blob | null) => void) | null>(null);
 
-  const startRecording = async (): Promise<boolean> => {
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      const rec = recorderRef.current;
+      if (rec) {
+        try {
+          if (rec.state !== 'inactive') {
+            rec.onstop = null;
+            rec.stop();
+          }
+        } catch {
+          // Ignore unmount stop error
+        }
+        rec.stream.getTracks().forEach((t) => t.stop());
+        recorderRef.current = null;
+      }
+    };
+  }, []);
+
+  const startRecording = async (
+    onRecorded?: (blob: Blob | null, autoStopped: boolean) => void | Promise<void>
+  ): Promise<boolean> => {
     setErrorMsg(null);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setErrorMsg('当前浏览器不支持麦克风录音');
@@ -20,16 +46,45 @@ export function useVoiceRecorder(maxDurationMs = 15000) {
         mimeCandidates.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
       const recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
       chunksRef.current = [];
+      finishedRef.current = false;
+      manualResolverRef.current = null;
+      let stoppedByTimer = false;
+
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) {
           chunksRef.current.push(e.data);
         }
       };
+
+      recorder.onstop = () => {
+        if (finishedRef.current) return;
+        finishedRef.current = true;
+        if (timerRef.current) {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        const mime = recorder.mimeType || chosenMime || 'audio/mp4';
+        const blob = chunksRef.current.length > 0 ? new Blob(chunksRef.current, { type: mime }) : null;
+        recorder.stream.getTracks().forEach((t) => t.stop());
+        recorderRef.current = null;
+        setIsRecording(false);
+
+        const resolver = manualResolverRef.current;
+        manualResolverRef.current = null;
+        if (resolver) {
+          resolver(blob);
+        }
+        if (onRecorded) {
+          void onRecorded(blob, stoppedByTimer);
+        }
+      };
+
       recorderRef.current = recorder;
       recorder.start();
       setIsRecording(true);
       timerRef.current = window.setTimeout(() => {
         if (recorderRef.current && recorderRef.current.state === 'recording') {
+          stoppedByTimer = true;
           recorderRef.current.stop();
         }
       }, maxDurationMs);
@@ -47,25 +102,23 @@ export function useVoiceRecorder(maxDurationMs = 15000) {
         timerRef.current = null;
       }
       const recorder = recorderRef.current;
-      if (!recorder) {
+      if (!recorder || finishedRef.current) {
         setIsRecording(false);
         resolve(null);
         return;
       }
-      const finish = () => {
+      if (recorder.state === 'inactive') {
         const mime = recorder.mimeType || 'audio/mp4';
         const blob = chunksRef.current.length > 0 ? new Blob(chunksRef.current, { type: mime }) : null;
         recorder.stream.getTracks().forEach((t) => t.stop());
         recorderRef.current = null;
+        finishedRef.current = true;
         setIsRecording(false);
         resolve(blob);
-      };
-      if (recorder.state === 'inactive') {
-        finish();
-      } else {
-        recorder.onstop = finish;
-        recorder.stop();
+        return;
       }
+      manualResolverRef.current = resolve;
+      recorder.stop();
     });
   };
 

@@ -12,6 +12,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['audio/*.mp3', 'scenes/*.png', 'scenes/*.webp', 'icons/*.png'],
       manifest: {
+        lang: 'zh-CN',
         name: '豆豆兔早安座钟',
         short_name: '豆豆兔座钟',
         description: '同频小兔子早起闯关习惯座钟（纯本地离线版）',

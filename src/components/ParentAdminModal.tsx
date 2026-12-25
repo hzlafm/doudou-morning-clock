@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
   ChildProfile,
   EventDefinition,
@@ -9,9 +9,9 @@ import type {
   StarLedger,
   WishItem,
 } from '../core/types';
-import { validateFlowBuffer } from '../core/timeEngine';
+import { isFlowItemEnabled, validateFlowBuffer } from '../core/timeEngine';
 import { ADVENTURE_STORIES } from '../core/defaults';
-import { getTomorrowDateKey } from '../core/holidayCalendar';
+import { formatDateKey, getTomorrowDateKey } from '../core/holidayCalendar';
 import {
   compressAndStripPhotoExif,
   deleteAudioBlob,
@@ -37,6 +37,12 @@ interface ParentAdminModalProps {
   onClose: () => void;
 }
 
+function clockToMins(clock: string): number {
+  const [h, m] = clock.split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return NaN;
+  return h * 60 + m;
+}
+
 export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   bundle,
   now,
@@ -56,39 +62,137 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   const [wishes, setWishes] = useState<WishItem[]>(bundle.wishes);
   const [ledger, setLedger] = useState<StarLedger>(bundle.ledger);
   const [storageKb, setStorageKb] = useState<number>(0);
-  const [recordingTarget, setRecordingTarget] = useState<string | null>(null);
-  const [statusToast, setStatusToast] = useState<string | null>(null);
+
+  // Draft validation states
+  const [startClockDraft, setStartClockDraft] = useState(bundle.flow.startClock);
+  const [deadlineClockDraft, setDeadlineClockDraft] = useState(bundle.flow.deadlineClock);
+  const [timeError, setTimeError] = useState<string | null>(null);
+
+  const [vacStartDraft, setVacStartDraft] = useState(bundle.schedule.vacationRange?.startDate ?? '');
+  const [vacEndDraft, setVacEndDraft] = useState(bundle.schedule.vacationRange?.endDate ?? '');
+  const [vacationError, setVacationError] = useState<string | null>(null);
+  const [customDateDraft, setCustomDateDraft] = useState(() => getTomorrowDateKey(now));
+
+  // Custom event creation & editing
   const [newEventTitle, setNewEventTitle] = useState('');
+  const [newEventBtnLabel, setNewEventBtnLabel] = useState('');
   const [newEventMin, setNewEventMin] = useState(3);
   const [newEventScene, setNewEventScene] = useState<SceneId>('wardrobe_dress');
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editBtnLabel, setEditBtnLabel] = useState('');
+  const [editScene, setEditScene] = useState<SceneId>('wardrobe_dress');
 
-  const recorder = useVoiceRecorder(15000);
+  // Wishes creation
+  const [newWishTitle, setNewWishTitle] = useState('');
+  const [newWishStars, setNewWishStars] = useState(8);
+
+  // Story preview & audio state
+  const [selectedStoryIdx, setSelectedStoryIdx] = useState(0);
+  const [activeStoryKey, setActiveStoryKey] = useState<string | null>(null);
+
+  // Recorders & toast
+  const [recordingTarget, setRecordingTarget] = useState<string | null>(null);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const slotRecorder = useVoiceRecorder(15000);
+  const nicknameRecorder = useVoiceRecorder(3500);
+
+  // Keep refs to latest events/flow/profile so auto-stop callbacks never use stale state
+  const eventsRef = useRef(events);
+  const flowRef = useRef(flow);
+  const profileRef = useRef(profile);
+  eventsRef.current = events;
+  flowRef.current = flow;
+  profileRef.current = profile;
 
   useEffect(() => {
     void estimateStorageUsageKb().then(setStorageKb);
+    const unsub = soundPlayer.subscribe((st) => {
+      setActiveStoryKey(st.activeStoryKey);
+    });
+    return () => {
+      unsub();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      soundPlayer.stopCurrent();
+    };
   }, []);
-
-  const eventsMap = Object.fromEntries(events.map((e) => [e.id, e]));
-  const bufferCheck = validateFlowBuffer(flow, eventsMap);
-  const tomorrowKey = getTomorrowDateKey(now);
-  const isTomorrowManualRest = schedule.manualRestDates.includes(tomorrowKey);
-  const isTomorrowManualSchool = schedule.manualSchoolDates.includes(tomorrowKey);
 
   const flash = (msg: string) => {
     setStatusToast(msg);
-    window.setTimeout(() => setStatusToast(null), 2600);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setStatusToast(null), 2800);
   };
 
+  const handleCloseClean = () => {
+    soundPlayer.stopCurrent();
+    onClose();
+  };
+
+  const eventsMap = Object.fromEntries(events.map((e) => [e.id, e]));
+  const bufferCheck = validateFlowBuffer(flow, eventsMap);
+  const todayKey = formatDateKey(now);
+  const tomorrowKey = getTomorrowDateKey(now);
+  const isTodayManualRest = schedule.manualRestDates.includes(todayKey);
+  const isTomorrowManualRest = schedule.manualRestDates.includes(tomorrowKey);
+  const isTomorrowManualSchool = schedule.manualSchoolDates.includes(tomorrowKey);
+
   const handleUpdateEventField = (id: string, patch: Partial<EventDefinition>) => {
-    const next = events.map((ev) => (ev.id === id ? { ...ev, ...patch } : ev));
+    const next = eventsRef.current.map((ev) => (ev.id === id ? { ...ev, ...patch } : ev));
     setEvents(next);
-    onSaveEventsAndFlow(next, flow);
+    onSaveEventsAndFlow(next, flowRef.current);
   };
 
   const handleUpdateFlowField = (patch: Partial<FlowDefinition>) => {
-    const nextFlow = { ...flow, ...patch };
+    const nextFlow = { ...flowRef.current, ...patch };
     setFlow(nextFlow);
-    onSaveEventsAndFlow(events, nextFlow);
+    onSaveEventsAndFlow(eventsRef.current, nextFlow);
+  };
+
+  const handleClockChange = (kind: 'start' | 'deadline', value: string) => {
+    const nextStart = kind === 'start' ? value : startClockDraft;
+    const nextDeadline = kind === 'deadline' ? value : deadlineClockDraft;
+    if (kind === 'start') setStartClockDraft(value);
+    else setDeadlineClockDraft(value);
+
+    const diff = clockToMins(nextDeadline) - clockToMins(nextStart);
+    if (!Number.isFinite(diff) || diff <= 0) {
+      setTimeError('开局时间必须早于最晚出门死线，请重新调整（当前未保存该无效时间）');
+      return;
+    }
+    setTimeError(null);
+    handleUpdateFlowField({ startClock: nextStart, deadlineClock: nextDeadline });
+  };
+
+  const handleToggleItemEnabled = (eventId: string) => {
+    const nextItems = flow.items.map((item) =>
+      item.eventId === eventId ? { ...item, enabled: !isFlowItemEnabled(item) } : item
+    );
+    const toggled = nextItems.find((i) => i.eventId === eventId);
+    handleUpdateFlowField({ items: nextItems });
+    const title = eventsMap[eventId]?.title ?? eventId;
+    flash(toggled && isFlowItemEnabled(toggled) ? `已重新启用「${title}」` : `已从早起流程隐藏「${title}」`);
+  };
+
+  const handleMoveMiddleItem = (eventId: string, direction: -1 | 1) => {
+    const middleIndices = flow.items
+      .map((item, idx) => ({ item, idx }))
+      .filter((entry) => entry.item.position === 'flexible_middle');
+    const posInMiddle = middleIndices.findIndex((entry) => entry.item.eventId === eventId);
+    const swapPos = posInMiddle + direction;
+    if (posInMiddle < 0 || swapPos < 0 || swapPos >= middleIndices.length) return;
+
+    const nextItems = [...flow.items];
+    const idxA = middleIndices[posInMiddle].idx;
+    const idxB = middleIndices[swapPos].idx;
+    const tmp = nextItems[idxA];
+    nextItems[idxA] = nextItems[idxB];
+    nextItems[idxB] = tmp;
+    handleUpdateFlowField({
+      items: nextItems.map((it, order) => ({ ...it, order })),
+    });
+    flash('已调整早起任务顺序');
   };
 
   const handlePhotoUpload = async (eventId: string, file: File | undefined) => {
@@ -105,24 +209,34 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
   const handleRecordSlot = async (eventId: string, slot: PromptSlot) => {
     const key = `${eventId}_${slot}`;
-    if (recorder.isRecording && recordingTarget === key) {
-      const blob = await recorder.stopRecording();
-      setRecordingTarget(null);
+    if (slotRecorder.isRecording && recordingTarget === key) {
+      await slotRecorder.stopRecording();
+      return;
+    }
+    if (slotRecorder.isRecording) {
+      await slotRecorder.stopRecording();
+    }
+    soundPlayer.stopCurrent();
+    setRecordingTarget(key);
+    const ok = await slotRecorder.startRecording(async (blob, autoStopped) => {
+      setRecordingTarget((cur) => (cur === key ? null : cur));
       if (blob) {
         const blobId = `custom_${key}`;
         await saveAudioBlob(blobId, blob);
-        const target = events.find((e) => e.id === eventId);
+        const target = eventsRef.current.find((e) => e.id === eventId);
         if (target) {
           handleUpdateEventField(eventId, {
             customAudioIds: { ...(target.customAudioIds ?? {}), [slot]: blobId },
           });
         }
         setStorageKb(await estimateStorageUsageKb());
-        flash('爸妈专属语音已保存');
+        flash(autoStopped ? '已满 15 秒上限，爸妈语音已自动保存' : '爸妈专属语音已保存');
+      } else {
+        flash('未录到有效声音，请重试');
       }
-    } else {
-      setRecordingTarget(key);
-      await recorder.startRecording();
+    });
+    if (!ok) {
+      setRecordingTarget(null);
     }
   };
 
@@ -130,11 +244,13 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     const target = events.find((e) => e.id === eventId);
     const blobId = target?.customAudioIds?.[slot];
     if (blobId) {
+      soundPlayer.stopCurrent();
       await deleteAudioBlob(blobId);
       const nextCustom = { ...(target?.customAudioIds ?? {}) };
       delete nextCustom[slot];
       handleUpdateEventField(eventId, { customAudioIds: nextCustom });
-      flash('已恢复预置温和女声');
+      setStorageKb(await estimateStorageUsageKb());
+      flash(target.isBuiltIn ? '已恢复预置温和女声' : '已删除自定义语音（将播柔和提示音）');
     }
   };
 
@@ -142,10 +258,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     const title = newEventTitle.trim();
     if (!title) return;
     const id = `custom_${Date.now()}`;
+    const btnLabel = newEventBtnLabel.trim() || `${title}完成啦`;
     const newEv: EventDefinition = {
       id,
       title,
-      actionButtonLabel: `我${title}好啦`,
+      actionButtonLabel: btnLabel,
       iconId: 'sparkle_custom',
       sceneId: newEventScene,
       role: 'required',
@@ -153,10 +270,9 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       plannedMin: Math.max(1, newEventMin),
       minFloorMin: Math.max(1, Math.min(newEventMin, 2)),
       stageCount: 2,
-      stageCaptions: [`${profile.bunnyName}正在陪你${title}…`, `快要完成${title}啦～`],
+      stageCaptions: [`豆豆兔正在陪你${title}…`, `快要完成${title}啦～`],
       prompts: {
-        startKey: 'dress_start',
-        doneKey: 'dress_done',
+        // Custom events intentionally have no built-in prepackaged key so they play gentle chimes unless recorded
         startText: `现在我们开始${title}吧`,
         doneText: `${title}完成得真棒！`,
       },
@@ -170,6 +286,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       eventId: id,
       position: 'flexible_middle',
       order: insertAt,
+      enabled: true,
     });
     const nextFlow = {
       ...flow,
@@ -179,10 +296,38 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     setFlow(nextFlow);
     onSaveEventsAndFlow(nextEvents, nextFlow);
     setNewEventTitle('');
-    flash(`已把「${title}」加入早起流程，可给它录一句专属提醒`);
+    setNewEventBtnLabel('');
+    flash(`已把「${title}」加入早起流程（不录音时播放轻柔提示音）`);
+  };
+
+  const startEditCustomEvent = (ev: EventDefinition) => {
+    setEditingEventId(ev.id);
+    setEditTitle(ev.title);
+    setEditBtnLabel(ev.actionButtonLabel);
+    setEditScene(ev.sceneId);
+  };
+
+  const saveEditCustomEvent = (eventId: string) => {
+    const title = editTitle.trim();
+    if (!title) return;
+    const btnLabel = editBtnLabel.trim() || `${title}完成啦`;
+    handleUpdateEventField(eventId, {
+      title,
+      actionButtonLabel: btnLabel,
+      sceneId: editScene,
+      stageCaptions: [`豆豆兔正在陪你${title}…`, `快要完成${title}啦～`],
+      prompts: {
+        ...eventsMap[eventId]?.prompts,
+        startText: `现在我们开始${title}吧`,
+        doneText: `${title}完成得真棒！`,
+      },
+    });
+    setEditingEventId(null);
+    flash(`已保存「${title}」的修改`);
   };
 
   const handleRemoveCustomEvent = (eventId: string) => {
+    const title = eventsMap[eventId]?.title ?? '';
     const nextEvents = events.filter((e) => e.id !== eventId);
     const nextFlow = {
       ...flow,
@@ -191,27 +336,110 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     setEvents(nextEvents);
     setFlow(nextFlow);
     onSaveEventsAndFlow(nextEvents, nextFlow);
+    if (editingEventId === eventId) setEditingEventId(null);
+    flash(`已删除自定义事件「${title}」`);
   };
 
-  const toggleTomorrowRest = () => {
-    const nextRest = isTomorrowManualRest
-      ? schedule.manualRestDates.filter((d) => d !== tomorrowKey)
-      : [...schedule.manualRestDates, tomorrowKey];
-    const nextSchool = schedule.manualSchoolDates.filter((d) => d !== tomorrowKey);
+  // Schedule handlers
+  const setDateOverride = (dateKey: string, mode: 'rest' | 'school' | 'clear') => {
+    const nextRest = schedule.manualRestDates.filter((d) => d !== dateKey);
+    const nextSchool = schedule.manualSchoolDates.filter((d) => d !== dateKey);
+    if (mode === 'rest') nextRest.push(dateKey);
+    if (mode === 'school') nextSchool.push(dateKey);
+    nextRest.sort();
+    nextSchool.sort();
     const next = { ...schedule, manualRestDates: nextRest, manualSchoolDates: nextSchool };
     setSchedule(next);
     onSaveSchedule(next);
-    flash(isTomorrowManualRest ? '已恢复明天正常作息' : `已设置明天（${tomorrowKey}）休息一天跳过早起`);
+    if (mode === 'rest') flash(`已设 ${dateKey} 为休息日（跳过早起）`);
+    else if (mode === 'school') flash(`已设 ${dateKey} 为临时上学日`);
+    else flash(`已取消 ${dateKey} 的特殊日程标记`);
+  };
+
+  const toggleTodayRest = () => {
+    setDateOverride(todayKey, isTodayManualRest ? 'clear' : 'rest');
+  };
+
+  const toggleTomorrowRest = () => {
+    setDateOverride(tomorrowKey, isTomorrowManualRest ? 'clear' : 'rest');
   };
 
   const toggleTomorrowMakeupSchool = () => {
-    const nextSchool = isTomorrowManualSchool
-      ? schedule.manualSchoolDates.filter((d) => d !== tomorrowKey)
-      : [...schedule.manualSchoolDates, tomorrowKey];
-    const nextRest = schedule.manualRestDates.filter((d) => d !== tomorrowKey);
-    const next = { ...schedule, manualSchoolDates: nextSchool, manualRestDates: nextRest };
-    setSchedule(next);
-    onSaveSchedule(next);
+    setDateOverride(tomorrowKey, isTomorrowManualSchool ? 'clear' : 'school');
+  };
+
+  const handleVacationChange = (kind: 'start' | 'end', value: string) => {
+    let nextStart = kind === 'start' ? value : vacStartDraft;
+    let nextEnd = kind === 'end' ? value : vacEndDraft;
+    if (kind === 'start' && value && !nextEnd) {
+      nextEnd = value;
+    }
+    if (kind === 'end' && value && !nextStart) {
+      nextStart = value;
+    }
+    setVacStartDraft(nextStart);
+    setVacEndDraft(nextEnd);
+
+    if (!nextStart && !nextEnd) {
+      setVacationError(null);
+      const next = { ...schedule, vacationRange: null };
+      setSchedule(next);
+      onSaveSchedule(next);
+      return;
+    }
+    if (nextStart && nextEnd && nextStart > nextEnd) {
+      setVacationError('开始日期不能晚于结束日期，请重新选择（当前未保存该无效区间）');
+      return;
+    }
+    setVacationError(null);
+    if (nextStart && nextEnd) {
+      const next = { ...schedule, vacationRange: { startDate: nextStart, endDate: nextEnd } };
+      setSchedule(next);
+      onSaveSchedule(next);
+      flash(`已保存假期免打扰：${nextStart} 至 ${nextEnd}`);
+    }
+  };
+
+  // Wishes & Stars handlers
+  const handleAdjustStars = (delta: number) => {
+    const nextAvailable = Math.max(0, ledger.availableStars + delta);
+    const actualDelta = nextAvailable - ledger.availableStars;
+    if (actualDelta === 0) return;
+    const nextLedger: StarLedger = {
+      ...ledger,
+      availableStars: nextAvailable,
+      totalEarnedStars: actualDelta > 0 ? ledger.totalEarnedStars + actualDelta : ledger.totalEarnedStars,
+    };
+    setLedger(nextLedger);
+    onSaveWishesAndLedger(wishes, nextLedger);
+    flash(actualDelta > 0 ? `已手动补发 ${actualDelta} 颗星星` : `已手动调整减少 ${Math.abs(actualDelta)} 颗星星`);
+  };
+
+  const handleAddWish = () => {
+    const title = newWishTitle.trim();
+    if (!title) return;
+    const nextWishes: WishItem[] = [
+      ...wishes,
+      {
+        id: `wish_${Date.now()}`,
+        title,
+        targetStars: Math.max(1, newWishStars || 6),
+        redeemedCount: 0,
+        lastRedeemedAt: null,
+      },
+    ];
+    setWishes(nextWishes);
+    onSaveWishesAndLedger(nextWishes, ledger);
+    setNewWishTitle('');
+    flash(`已添加周末愿望「${title}」`);
+  };
+
+  const handleDeleteWish = (wishId: string) => {
+    const target = wishes.find((w) => w.id === wishId);
+    const nextWishes = wishes.filter((w) => w.id !== wishId);
+    setWishes(nextWishes);
+    onSaveWishesAndLedger(nextWishes, ledger);
+    flash(`已删除愿望「${target?.title ?? ''}」`);
   };
 
   const handleRedeemWish = (wishId: string) => {
@@ -232,9 +460,47 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     flash(`已核销兑现「${wish.title}」！`);
   };
 
+  // Nickname recording in Backup tab
+  const handleRecordNicknameInAdmin = async () => {
+    if (nicknameRecorder.isRecording) {
+      await nicknameRecorder.stopRecording();
+      return;
+    }
+    soundPlayer.stopCurrent();
+    await nicknameRecorder.startRecording(async (blob, autoStopped) => {
+      if (blob) {
+        const id = 'nickname_call_v1';
+        await saveAudioBlob(id, blob);
+        const nextProfile = { ...profileRef.current, nicknameAudioId: id };
+        setProfile(nextProfile);
+        onSaveProfile(nextProfile);
+        setStorageKb(await estimateStorageUsageKb());
+        flash(autoStopped ? '已到时间上限，小名呼唤录音已自动保存' : '小名呼唤录音已保存');
+      } else {
+        flash('未录到有效声音，请重试');
+      }
+    });
+  };
+
+  const handleDeleteNicknameAudioInAdmin = async () => {
+    if (!profile.nicknameAudioId) return;
+    soundPlayer.stopCurrent();
+    await deleteAudioBlob(profile.nicknameAudioId);
+    const nextProfile = { ...profile, nicknameAudioId: null };
+    setProfile(nextProfile);
+    onSaveProfile(nextProfile);
+    setStorageKb(await estimateStorageUsageKb());
+    flash('已删除小名呼唤录音');
+  };
+
+  // Export & Import backup (refreshes ALL local modal states immediately!)
   const handleExportBackup = async () => {
     const json = await exportBackupPayload({
-      profile,
+      profile: {
+        ...profile,
+        childNickname: profile.childNickname.trim() || '宝贝',
+        bunnyName: '豆豆兔',
+      },
       events,
       flow,
       schedule,
@@ -257,41 +523,56 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     try {
       const text = await file.text();
       const restored = await importBackupPayload(text);
-      onImportBundle(restored);
-      flash('家庭备份已完整恢复！');
+      const normalizedProfile: ChildProfile = {
+        ...restored.profile,
+        childNickname: restored.profile.childNickname?.trim() || '宝贝',
+        bunnyName: '豆豆兔',
+      };
+      const normalizedBundle: AppPersistedBundle = {
+        ...restored,
+        profile: normalizedProfile,
+      };
+      // Sync ALL modal local states immediately so edits never overwrite restored data
+      setProfile(normalizedProfile);
+      setEvents(restored.events);
+      setFlow(restored.flow);
+      setSchedule(restored.schedule);
+      setWishes(restored.wishes);
+      setLedger(restored.ledger);
+      setStartClockDraft(restored.flow.startClock);
+      setDeadlineClockDraft(restored.flow.deadlineClock);
+      setTimeError(null);
+      setVacStartDraft(restored.schedule.vacationRange?.startDate ?? '');
+      setVacEndDraft(restored.schedule.vacationRange?.endDate ?? '');
+      setVacationError(null);
+
+      onImportBundle(normalizedBundle);
+      setStorageKb(await estimateStorageUsageKb());
+      flash('家庭备份已完整恢复并同步刷新当前界面！');
     } catch {
       flash('备份文件读取失败，请确认文件正确');
     }
   };
 
+  const middleItems = flow.items.filter((i) => i.position === 'flexible_middle');
+  const selectedStory = ADVENTURE_STORIES[selectedStoryIdx] ?? ADVENTURE_STORIES[0];
+  const playingStoryObj = activeStoryKey
+    ? ADVENTURE_STORIES.find((st) => st.audioKey === activeStoryKey) ?? null
+    : null;
+
   return (
     <div className="modal-backdrop">
-      <div className="modal-box">
+      <div className="modal-box admin-modal">
         <div className="modal-header">
           <h3 style={{ margin: 0 }}>家长设置后台（纯本机离线存储）</h3>
-          <button type="button" className="btn-secondary" onClick={onClose}>
+          <button type="button" className="btn-secondary" onClick={handleCloseClean}>
             关闭返回
           </button>
         </div>
 
-        {statusToast && (
-          <div
-            style={{
-              background: '#eaf8ee',
-              border: '1px solid #a9dcb8',
-              color: '#2d7044',
-              padding: '8px 14px',
-              borderRadius: 12,
-              marginBottom: 12,
-              fontWeight: 800,
-              fontSize: 14,
-            }}
-          >
-            {statusToast}
-          </div>
-        )}
+        {statusToast && <div className="modal-sticky-toast">{statusToast}</div>}
 
-        <div className="tabs-bar">
+        <div className="tabs-bar admin-tabs-bar">
           <button type="button" className={`tab-btn ${tab === 'flow' ? 'active' : ''}`} onClick={() => setTab('flow')}>
             早起流程与事件库
           </button>
@@ -300,34 +581,35 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             className={`tab-btn ${tab === 'schedule' ? 'active' : ''}`}
             onClick={() => setTab('schedule')}
           >
-            请假与节假日免打扰
+            请假与节假日
           </button>
           <button type="button" className={`tab-btn ${tab === 'wishes' ? 'active' : ''}`} onClick={() => setTab('wishes')}>
-            星星与周末愿望池 ({ledger.availableStars})
+            星星与愿望 ({ledger.availableStars})
           </button>
           <button
             type="button"
             className={`tab-btn ${tab === 'rehearsal' ? 'active' : ''}`}
             onClick={() => setTab('rehearsal')}
           >
-            试跑彩排与故事试听
+            彩排与故事试听
           </button>
           <button type="button" className={`tab-btn ${tab === 'backup' ? 'active' : ''}`} onClick={() => setTab('backup')}>
-            昵称与本地备份
+            昵称与备份
           </button>
         </div>
 
+        {/* TAB 1: FLOW & EVENTS */}
         {tab === 'flow' && (
           <div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
+            <div className="admin-time-grid" style={{ marginBottom: 12 }}>
               <div>
                 <label style={{ fontSize: 13, fontWeight: 800 }}>开局时间</label>
                 <input
                   type="time"
                   className="form-input"
                   style={{ width: '100%', marginTop: 4 }}
-                  value={flow.startClock}
-                  onChange={(e) => handleUpdateFlowField({ startClock: e.target.value })}
+                  value={startClockDraft}
+                  onChange={(e) => handleClockChange('start', e.target.value)}
                 />
               </div>
               <div>
@@ -336,12 +618,12 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                   type="time"
                   className="form-input"
                   style={{ width: '100%', marginTop: 4 }}
-                  value={flow.deadlineClock}
-                  onChange={(e) => handleUpdateFlowField({ deadlineClock: e.target.value })}
+                  value={deadlineClockDraft}
+                  onChange={(e) => handleClockChange('deadline', e.target.value)}
                 />
               </div>
               <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 800, cursor: 'pointer', paddingBottom: 8 }}>
                   <input
                     type="checkbox"
                     checked={flow.liteReminderMode}
@@ -351,6 +633,12 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 </label>
               </div>
             </div>
+
+            {timeError && (
+              <div className="inline-error-banner" style={{ marginBottom: 12 }}>
+                {timeError}
+              </div>
+            )}
 
             <div
               style={{
@@ -364,7 +652,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 color: bufferCheck.hasEnoughBuffer ? '#317347' : '#a85716',
               }}
             >
-              总窗口 {bufferCheck.windowMinutes} 分钟 · 必消事件合计 {bufferCheck.requiredPlannedMinutes} 分钟 · 天然机动余量{' '}
+              总窗口 {bufferCheck.windowMinutes} 分钟 · 已启用必消事件合计 {bufferCheck.requiredPlannedMinutes} 分钟 · 天然机动余量{' '}
               {bufferCheck.bufferMinutes} 分钟（优先吸收走动与如厕耗时）
               {bufferCheck.warningMessage && <div style={{ marginTop: 4 }}>提示：{bufferCheck.warningMessage}</div>}
             </div>
@@ -373,6 +661,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               {flow.items.map((item) => {
                 const ev = eventsMap[item.eventId];
                 if (!ev) return null;
+                const enabled = isFlowItemEnabled(item);
+                const isMiddle = item.position === 'flexible_middle';
+                const midIdx = isMiddle ? middleItems.findIndex((m) => m.eventId === item.eventId) : -1;
+                const isEditing = editingEventId === ev.id;
+
                 return (
                   <div
                     key={ev.id}
@@ -380,18 +673,27 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                       border: '1.5px solid #eadad0',
                       borderRadius: 18,
                       padding: '12px 14px',
-                      background: '#fffaf6',
+                      background: enabled ? '#fffaf6' : '#f4eee9',
+                      opacity: enabled ? 1 : 0.65,
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 16 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 16, flexWrap: 'wrap' }}>
                         <SoftEventIcon iconId={ev.iconId} size={24} />
                         <span>{ev.title}</span>
                         <span style={{ fontSize: 12, color: '#8a756d', fontWeight: 700 }}>
-                          ({ev.role === 'on_demand' ? '按需可重复·不占必消总长' : item.position === 'fixed_first' ? '固定首步' : item.position === 'fixed_last' ? '固定收尾' : '自由顺序必消'})
+                          ({!enabled
+                            ? '已隐藏 · 不参与流程'
+                            : ev.role === 'on_demand'
+                            ? '按需可重复·不占必消总长'
+                            : item.position === 'fixed_first'
+                            ? '固定首步'
+                            : item.position === 'fixed_last'
+                            ? '固定收尾'
+                            : '自由顺序必消'})
                         </span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <label style={{ fontSize: 13, fontWeight: 700 }}>
                           预计
                           <input
@@ -428,100 +730,259 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                             分
                           </label>
                         )}
+                        {isMiddle && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-mini"
+                              disabled={midIdx <= 0}
+                              onClick={() => handleMoveMiddleItem(ev.id, -1)}
+                              title="上移顺序"
+                            >
+                              上移
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-mini"
+                              disabled={midIdx < 0 || midIdx >= middleItems.length - 1}
+                              onClick={() => handleMoveMiddleItem(ev.id, 1)}
+                              title="下移顺序"
+                            >
+                              下移
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-mini"
+                              onClick={() => handleToggleItemEnabled(ev.id)}
+                            >
+                              {enabled ? '隐藏' : '重新启用'}
+                            </button>
+                          </>
+                        )}
                         {!ev.isBuiltIn && (
-                          <button type="button" className="btn-secondary" onClick={() => handleRemoveCustomEvent(ev.id)}>
-                            删除
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="btn-mini"
+                              onClick={() => (isEditing ? setEditingEventId(null) : startEditCustomEvent(ev))}
+                            >
+                              {isEditing ? '取消' : '编辑'}
+                            </button>
+                            <button type="button" className="btn-mini danger" onClick={() => handleRemoveCustomEvent(ev.id)}>
+                              删除
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={() => void handleRecordSlot(ev.id, 'start')}
-                      >
-                        {recorder.isRecording && recordingTarget === `${ev.id}_start`
-                          ? '录音中…点此停止'
-                          : ev.customAudioIds?.start
-                          ? '重录开场原声'
-                          : '录爸妈开场语音'}
-                      </button>
-                      {ev.customAudioIds?.start && (
-                        <button type="button" className="btn-secondary" onClick={() => void handleClearSlotAudio(ev.id, 'start')}>
-                          恢复女声
-                        </button>
-                      )}
-
-                      <label className="btn-secondary" style={{ display: 'inline-block' }}>
-                        {ev.referencePhotoDataUrl ? '更换实拍对照图' : '添加家里实拍对照图'}
+                    {isEditing && !ev.isBuiltIn && (
+                      <div className="custom-edit-panel">
                         <input
-                          type="file"
-                          accept="image/*"
-                          style={{ display: 'none' }}
-                          onChange={(e) => void handlePhotoUpload(ev.id, e.target.files?.[0])}
+                          className="form-input"
+                          placeholder="事件名称"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
                         />
-                      </label>
-                      {ev.referencePhotoDataUrl && (
+                        <input
+                          className="form-input"
+                          placeholder="完成按钮文案（如：梳好小辫子啦）"
+                          value={editBtnLabel}
+                          onChange={(e) => setEditBtnLabel(e.target.value)}
+                        />
+                        <select
+                          className="form-input"
+                          value={editScene}
+                          onChange={(e) => setEditScene(e.target.value as SceneId)}
+                        >
+                          <option value="wardrobe_dress">衣柜镜前场景</option>
+                          <option value="sink_wash">洗漱台场景</option>
+                          <option value="table_breakfast">餐桌场景</option>
+                          <option value="door_shoes">玄关鞋柜场景</option>
+                        </select>
+                        <button type="button" className="btn-primary-sm" onClick={() => saveEditCustomEvent(ev.id)}>
+                          保存修改
+                        </button>
+                      </div>
+                    )}
+
+                    {enabled && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           className="btn-secondary"
-                          onClick={() => handleUpdateEventField(ev.id, { referencePhotoDataUrl: undefined })}
+                          onClick={() => void handleRecordSlot(ev.id, 'start')}
                         >
-                          移除照片
+                          {slotRecorder.isRecording && recordingTarget === `${ev.id}_start`
+                            ? '录音中…点此停止'
+                            : ev.customAudioIds?.start
+                            ? '重录开场原声'
+                            : '录爸妈开场语音'}
                         </button>
-                      )}
-                    </div>
+                        {ev.customAudioIds?.start && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => void soundPlayer.playSavedBlob(ev.customAudioIds!.start!)}
+                            >
+                              试听原声
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => void handleClearSlotAudio(ev.id, 'start')}
+                            >
+                              {ev.isBuiltIn ? '恢复女声' : '删录音'}
+                            </button>
+                          </>
+                        )}
+
+                        <label className="btn-secondary" style={{ display: 'inline-block' }}>
+                          {ev.referencePhotoDataUrl ? '更换实拍对照图' : '添加家里实拍对照图'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            style={{ display: 'none' }}
+                            onChange={(e) => void handlePhotoUpload(ev.id, e.target.files?.[0])}
+                          />
+                        </label>
+                        {ev.referencePhotoDataUrl && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => handleUpdateEventField(ev.id, { referencePhotoDataUrl: undefined })}
+                          >
+                            移除照片
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
 
-            <div style={{ marginTop: 16, padding: 14, borderRadius: 18, background: '#f8f1eb', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
-                className="form-input"
-                placeholder="新增自定义早起事件（如：梳小辫子）"
-                value={newEventTitle}
-                onChange={(e) => setNewEventTitle(e.target.value)}
-                style={{ flex: 1, minWidth: 180 }}
-              />
-              <input
-                type="number"
-                min={1}
-                max={20}
-                className="form-input"
-                value={newEventMin}
-                onChange={(e) => setNewEventMin(Number(e.target.value) || 3)}
-                style={{ width: 76 }}
-              />
-              <span style={{ fontSize: 13, fontWeight: 700 }}>分钟</span>
-              <select
-                className="form-input"
-                value={newEventScene}
-                onChange={(e) => setNewEventScene(e.target.value as SceneId)}
-              >
-                <option value="wardrobe_dress">衣柜镜前场景</option>
-                <option value="sink_wash">洗漱台场景</option>
-                <option value="table_breakfast">餐桌场景</option>
-                <option value="door_shoes">玄关鞋柜场景</option>
-              </select>
-              <button type="button" className="btn-primary-sm" onClick={handleAddCustomEvent}>
-                加入流程
-              </button>
+            {slotRecorder.errorMsg && (
+              <div className="inline-error-banner" style={{ marginTop: 10 }}>
+                {slotRecorder.errorMsg}
+              </div>
+            )}
+
+            <div style={{ marginTop: 16, padding: 14, borderRadius: 18, background: '#f8f1eb', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontWeight: 900, fontSize: 14 }}>新增自定义早起事件（未录音时播放柔和提示音，绝不串播其他任务语音）</div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  className="form-input"
+                  placeholder="事件名（如：梳小辫子）"
+                  value={newEventTitle}
+                  onChange={(e) => setNewEventTitle(e.target.value)}
+                  style={{ flex: 1, minWidth: 150 }}
+                />
+                <input
+                  className="form-input"
+                  placeholder="完成按钮字（可选，默认：XX完成啦）"
+                  value={newEventBtnLabel}
+                  onChange={(e) => setNewEventBtnLabel(e.target.value)}
+                  style={{ flex: 1, minWidth: 180 }}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  className="form-input"
+                  value={newEventMin}
+                  onChange={(e) => setNewEventMin(Number(e.target.value) || 3)}
+                  style={{ width: 76 }}
+                />
+                <span style={{ fontSize: 13, fontWeight: 700 }}>分钟</span>
+                <select
+                  className="form-input"
+                  value={newEventScene}
+                  onChange={(e) => setNewEventScene(e.target.value as SceneId)}
+                >
+                  <option value="wardrobe_dress">衣柜镜前场景</option>
+                  <option value="sink_wash">洗漱台场景</option>
+                  <option value="table_breakfast">餐桌场景</option>
+                  <option value="door_shoes">玄关鞋柜场景</option>
+                </select>
+                <button type="button" className="btn-primary-sm" onClick={handleAddCustomEvent}>
+                  加入流程
+                </button>
+              </div>
             </div>
           </div>
         )}
 
+        {/* TAB 2: SCHEDULE & HOLIDAYS */}
         {tab === 'schedule' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button type="button" className="btn-primary-sm" onClick={toggleTomorrowRest}>
-                {isTomorrowManualRest ? `取消明天（${tomorrowKey}）休息` : `明天（${tomorrowKey}）休息一天（跳过早起）`}
+              <button type="button" className="btn-primary-sm" onClick={toggleTodayRest}>
+                {isTodayManualRest ? `取消今天（${todayKey}）休息` : `今天（${todayKey}）临时请假休息`}
+              </button>
+              <button type="button" className="btn-secondary" onClick={toggleTomorrowRest}>
+                {isTomorrowManualRest ? `取消明天（${tomorrowKey}）休息` : `明天（${tomorrowKey}）休息一天`}
               </button>
               <button type="button" className="btn-secondary" onClick={toggleTomorrowMakeupSchool}>
                 {isTomorrowManualSchool ? '取消明天临时上学' : `设明天（${tomorrowKey}）为临时上学日`}
               </button>
+            </div>
+
+            <div style={{ padding: 14, borderRadius: 18, background: '#fffaf5', border: '1px solid #ead8c9' }}>
+              <div style={{ fontWeight: 900, marginBottom: 8 }}>按日历提前指定某一天休息或上学</div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={customDateDraft}
+                  onChange={(e) => setCustomDateDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!customDateDraft}
+                  onClick={() => customDateDraft && setDateOverride(customDateDraft, 'rest')}
+                >
+                  设为休息日
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!customDateDraft}
+                  onClick={() => customDateDraft && setDateOverride(customDateDraft, 'school')}
+                >
+                  设为上学日
+                </button>
+              </div>
+              {(schedule.manualRestDates.length > 0 || schedule.manualSchoolDates.length > 0) && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                  {schedule.manualRestDates.map((d) => (
+                    <button
+                      key={`r-${d}`}
+                      type="button"
+                      className="date-chip rest"
+                      onClick={() => setDateOverride(d, 'clear')}
+                      title="点此移除"
+                    >
+                      {d} 休息 ×
+                    </button>
+                  ))}
+                  {schedule.manualSchoolDates.map((d) => (
+                    <button
+                      key={`s-${d}`}
+                      type="button"
+                      className="date-chip school"
+                      onClick={() => setDateOverride(d, 'clear')}
+                      title="点此移除"
+                    >
+                      {d} 上学 ×
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800 }}>
@@ -543,55 +1004,68 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 <input
                   type="date"
                   className="form-input"
-                  value={schedule.vacationRange?.startDate ?? ''}
-                  onChange={(e) => {
-                    const start = e.target.value;
-                    const end = schedule.vacationRange?.endDate || start;
-                    const next = { ...schedule, vacationRange: start ? { startDate: start, endDate: end } : null };
-                    setSchedule(next);
-                    onSaveSchedule(next);
-                  }}
+                  value={vacStartDraft}
+                  onChange={(e) => handleVacationChange('start', e.target.value)}
                 />
                 <span>至</span>
                 <input
                   type="date"
                   className="form-input"
-                  value={schedule.vacationRange?.endDate ?? ''}
-                  onChange={(e) => {
-                    const end = e.target.value;
-                    const start = schedule.vacationRange?.startDate || end;
-                    const next = { ...schedule, vacationRange: end ? { startDate: start, endDate: end } : null };
-                    setSchedule(next);
-                    onSaveSchedule(next);
-                  }}
+                  value={vacEndDraft}
+                  onChange={(e) => handleVacationChange('end', e.target.value)}
                 />
-                {schedule.vacationRange && (
+                {(schedule.vacationRange || vacStartDraft || vacEndDraft) && (
                   <button
                     type="button"
                     className="btn-secondary"
                     onClick={() => {
+                      setVacStartDraft('');
+                      setVacEndDraft('');
+                      setVacationError(null);
                       const next = { ...schedule, vacationRange: null };
                       setSchedule(next);
                       onSaveSchedule(next);
+                      flash('已清除假期免打扰区间');
                     }}
                   >
                     清除假期区间
                   </button>
                 )}
               </div>
+              {vacationError && (
+                <div className="inline-error-banner" style={{ marginTop: 10 }}>
+                  {vacationError}
+                </div>
+              )}
             </div>
           </div>
         )}
 
+        {/* TAB 3: WISHES & STARS */}
         {tab === 'wishes' && (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14, fontSize: 15, fontWeight: 800 }}>
-              <span>当前可用星星：</span>
-              <PlumpStarIcon size={20} />
-              <span style={{ color: '#c87e12', fontSize: 20 }}>{ledger.availableStars}</span>
-              <span style={{ color: '#7d695e', fontSize: 13 }}>
-                （累计获得 {ledger.totalEarnedStars} 颗 · 准点出发 {ledger.onTimeDaysCount} 天，迟到或请假绝不扣星清零）
-              </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 800, flexWrap: 'wrap' }}>
+                <span>当前可用星星：</span>
+                <PlumpStarIcon size={20} />
+                <span style={{ color: '#c87e12', fontSize: 20 }}>{ledger.availableStars}</span>
+                <span style={{ color: '#7d695e', fontSize: 13 }}>
+                  （累计 {ledger.totalEarnedStars} 颗 · 准点 {ledger.onTimeDaysCount} 天，迟到请假绝不扣星）
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="btn-mini" onClick={() => handleAdjustStars(1)}>
+                  手动 +1 颗星
+                </button>
+                <button
+                  type="button"
+                  className="btn-mini"
+                  disabled={ledger.availableStars <= 0}
+                  onClick={() => handleAdjustStars(-1)}
+                >
+                  手动 -1 颗星
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -602,14 +1076,15 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 10,
-                    padding: '12px 14px',
+                    gap: 8,
+                    padding: '10px 12px',
                     borderRadius: 18,
                     background: '#fffaf5',
                     border: '1.5px solid #eadad0',
+                    flexWrap: 'wrap',
                   }}
                 >
-                  <div style={{ flex: 1, display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <div style={{ flex: 1, minWidth: 200, display: 'flex', gap: 8, alignItems: 'center' }}>
                     <input
                       className="form-input"
                       style={{ flex: 1 }}
@@ -625,7 +1100,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                       min={1}
                       max={100}
                       className="form-input"
-                      style={{ width: 72 }}
+                      style={{ width: 68 }}
                       value={w.targetStars}
                       onChange={(e) => {
                         const next = wishes.map((item, i) =>
@@ -635,34 +1110,97 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                         onSaveWishesAndLedger(next, ledger);
                       }}
                     />
-                    <span style={{ fontSize: 13, fontWeight: 800 }}>颗星</span>
+                    <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap' }}>颗星</span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-primary-sm"
-                    disabled={ledger.availableStars < w.targetStars}
-                    style={{ opacity: ledger.availableStars >= w.targetStars ? 1 : 0.45 }}
-                    onClick={() => handleRedeemWish(w.id)}
-                  >
-                    核销兑现 {w.redeemedCount > 0 ? `(已兑${w.redeemedCount}次)` : ''}
-                  </button>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn-primary-sm"
+                      disabled={ledger.availableStars < w.targetStars}
+                      style={{ opacity: ledger.availableStars >= w.targetStars ? 1 : 0.45 }}
+                      onClick={() => handleRedeemWish(w.id)}
+                    >
+                      核销兑现 {w.redeemedCount > 0 ? `(已兑${w.redeemedCount}次)` : ''}
+                    </button>
+                    <button type="button" className="btn-mini danger" onClick={() => handleDeleteWish(w.id)}>
+                      删除
+                    </button>
+                  </div>
                 </div>
               ))}
+            </div>
+
+            <div style={{ padding: 12, borderRadius: 16, background: '#f8f1eb', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                className="form-input"
+                style={{ flex: 1, minWidth: 180 }}
+                placeholder="新增周末家庭愿望（如：去动物园看长颈鹿）"
+                value={newWishTitle}
+                onChange={(e) => setNewWishTitle(e.target.value)}
+              />
+              <input
+                type="number"
+                min={1}
+                max={100}
+                className="form-input"
+                style={{ width: 70 }}
+                value={newWishStars}
+                onChange={(e) => setNewWishStars(Math.max(1, Number(e.target.value) || 6))}
+              />
+              <span style={{ fontSize: 13, fontWeight: 800 }}>颗星</span>
+              <button type="button" className="btn-primary-sm" onClick={handleAddWish}>
+                新增愿望
+              </button>
+            </div>
+
+            <div style={{ padding: 14, borderRadius: 18, background: '#faf5ef', border: '1px solid #ead8c9' }}>
+              <div style={{ fontWeight: 900, fontSize: 14, marginBottom: 8 }}>最近早起星星打卡记录</div>
+              {ledger.history.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#8a756d' }}>
+                  还没有打卡记录，完成第一次早起流程后会自动记录在这里。
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 150, overflowY: 'auto' }}>
+                  {ledger.history.map((item) => (
+                    <div
+                      key={item.dateKey}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        padding: '6px 10px',
+                        borderRadius: 10,
+                        background: '#ffffff',
+                      }}
+                    >
+                      <span>
+                        {item.dateKey} · {item.departedClock} 出发
+                      </span>
+                      <span style={{ color: item.onTimeStar ? '#2d7d4b' : '#9c681c' }}>
+                        {item.onTimeStar ? '+2 颗星（完成 + 准时）' : '+1 颗星（完成鼓励）'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
 
+        {/* TAB 4: REHEARSAL & STORIES */}
         {tab === 'rehearsal' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ padding: 16, borderRadius: 18, background: '#fff7e8', border: '1.5px solid #efd39e' }}>
               <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 6 }}>随时试跑彩排模式（不计入真实打卡与星星）</div>
               <p style={{ margin: '0 0 12px', fontSize: 14, color: '#6e5c54', lineHeight: 1.55 }}>
-                平时非早起时段屏幕保持静态休眠防沉迷。点下方按钮可立即开启一次完整早起演练（顶部带「快进 +1 分钟 / +3 分钟」按钮方便快速查看豆豆兔分阶段穿短裤、套开衫、刷牙擦脸、喝粥吃包子与自动收紧效果，也可在睡前带女儿彩排 1 分钟）。
+                平时非早起时段屏幕保持静态休眠护眼。点下方按钮可立即开启一次完整早起演练（顶部带「+1分 / +3分」快进按钮，准点完成后还能直接彩排预览下午 30 秒探险故事）。
               </p>
               <button
                 type="button"
                 className="btn-primary-sm"
                 onClick={() => {
+                  soundPlayer.stopCurrent();
                   onStartRehearsal();
                   onClose();
                 }}
@@ -672,53 +1210,127 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             </div>
 
             <div style={{ padding: 16, borderRadius: 18, background: '#f5faf7', border: '1.5px solid #cbe4d4' }}>
-              <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 8 }}>
-                内置 20 篇离线森林幼儿园探险故事试听
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                <div style={{ fontWeight: 900, fontSize: 15 }}>
+                  内置 20 篇离线森林幼儿园探险故事试听
+                </div>
+                {playingStoryObj && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 13, fontWeight: 800, color: '#2b784a' }}>
+                      正在播放：《{playingStoryObj.title}》
+                    </span>
+                    <button type="button" className="btn-mini danger" onClick={() => soundPlayer.stopCurrent()}>
+                      停止播放
+                    </button>
+                  </div>
+                )}
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxHeight: 170, overflowY: 'auto' }}>
-                {ADVENTURE_STORIES.map((st) => (
-                  <button
-                    key={st.audioKey}
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => void soundPlayer.playStoryTrack(st.audioKey)}
-                  >
-                    第{st.index + 1}篇 · {st.title}
-                  </button>
-                ))}
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxHeight: 145, overflowY: 'auto', marginBottom: 12 }}>
+                {ADVENTURE_STORIES.map((st) => {
+                  const isPlayingThis = activeStoryKey === st.audioKey;
+                  const isSelected = selectedStoryIdx === st.index;
+                  return (
+                    <button
+                      key={st.audioKey}
+                      type="button"
+                      className={`btn-secondary ${isPlayingThis ? 'is-playing-chip' : isSelected ? 'is-selected-chip' : ''}`}
+                      onClick={() => {
+                        setSelectedStoryIdx(st.index);
+                        if (isPlayingThis) {
+                          soundPlayer.stopCurrent();
+                        } else {
+                          void soundPlayer.playStoryTrack(st.audioKey);
+                        }
+                      }}
+                    >
+                      {isPlayingThis ? '播放中 · ' : ''}第{st.index + 1}篇 · {st.title}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ padding: '11px 14px', borderRadius: 14, background: '#ffffff', border: '1px solid #d5e8dc' }}>
+                <div style={{ fontWeight: 900, fontSize: 14, color: '#2f5f43', marginBottom: 4 }}>
+                  第 {selectedStory.index + 1} 篇《{selectedStory.title}》故事全文
+                </div>
+                <div style={{ fontSize: 13.5, lineHeight: 1.65, color: '#554740' }}>
+                  {selectedStory.transcript}
+                </div>
               </div>
             </div>
           </div>
         )}
 
+        {/* TAB 5: NICKNAME & BACKUP */}
         {tab === 'backup' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ padding: 14, borderRadius: 18, background: '#fffaf5', border: '1px solid #ead8c9', display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
-                <label style={{ fontSize: 13, fontWeight: 800 }}>孩子小名</label>
+                <label style={{ fontSize: 13, fontWeight: 800 }}>女儿小名（不能为空，用于界面亲切问候）</label>
                 <input
                   className="form-input"
                   style={{ width: '100%', marginTop: 4 }}
                   value={profile.childNickname}
                   onChange={(e) => {
-                    const next = { ...profile, childNickname: e.target.value };
+                    const next = { ...profile, childNickname: e.target.value, bunnyName: '豆豆兔' };
                     setProfile(next);
                     onSaveProfile(next);
                   }}
+                  onBlur={() => {
+                    if (!profile.childNickname.trim()) {
+                      const next = { ...profile, childNickname: '宝贝', bunnyName: '豆豆兔' };
+                      setProfile(next);
+                      onSaveProfile(next);
+                      flash('小名不能为空，已恢复默认称呼「宝贝」');
+                    }
+                  }}
+                  placeholder="例如：朵朵"
                 />
+                <div style={{ fontSize: 12.5, color: '#8a756d', marginTop: 6 }}>
+                  陪伴玩偶固定为「豆豆兔」，与内置 48 段离线温柔女声及 20 篇故事称呼保持一致。
+                </div>
               </div>
-              <div>
-                <label style={{ fontSize: 13, fontWeight: 800 }}>小兔子名字</label>
-                <input
-                  className="form-input"
-                  style={{ width: '100%', marginTop: 4 }}
-                  value={profile.bunnyName}
-                  onChange={(e) => {
-                    const next = { ...profile, bunnyName: e.target.value };
-                    setProfile(next);
-                    onSaveProfile(next);
-                  }}
-                />
+
+              <div style={{ borderTop: '1px solid #efe2d6', paddingTop: 12 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 800, marginBottom: 8 }}>
+                  2 秒小名呼唤录音（每次提醒前自动用爸妈原声亲切喊她）
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn-secondary" onClick={() => void handleRecordNicknameInAdmin()}>
+                    {nicknameRecorder.isRecording
+                      ? '正在录音… 点此结束'
+                      : profile.nicknameAudioId
+                      ? '重新录一声小名'
+                      : '录一声小名（2 秒）'}
+                  </button>
+                  {profile.nicknameAudioId && !nicknameRecorder.isRecording && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => void soundPlayer.playSavedBlob(profile.nicknameAudioId!)}
+                      >
+                        试听小名
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => void handleDeleteNicknameAudioInAdmin()}
+                      >
+                        删除录音
+                      </button>
+                    </>
+                  )}
+                  <span style={{ fontSize: 13, fontWeight: 700, color: profile.nicknameAudioId ? '#388352' : '#8a756d' }}>
+                    {profile.nicknameAudioId ? '已录好专属呼唤' : '尚未录制小名声音'}
+                  </span>
+                </div>
+                {nicknameRecorder.errorMsg && (
+                  <div className="inline-error-banner" style={{ marginTop: 8 }}>
+                    {nicknameRecorder.errorMsg}
+                  </div>
+                )}
               </div>
             </div>
 

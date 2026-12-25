@@ -22,10 +22,10 @@ export type EventIconId =
 export type PromptSlot = 'start' | 'mid' | 'lastMin' | 'done';
 
 export interface EventPrompts {
-  startKey: string;
+  startKey?: string;
   midKey?: string;
   lastMinKey?: string;
-  doneKey: string;
+  doneKey?: string;
   startText: string;
   midText?: string;
   lastMinText?: string;
@@ -57,6 +57,7 @@ export interface FlowItem {
   eventId: string;
   position: FlowPosition;
   order: number;
+  enabled?: boolean;
 }
 
 export interface FlowDefinition {
@@ -76,6 +77,7 @@ export interface PausedEventProgress {
   eventId: string;
   effectiveDurationMs: number;
   wasCompressed: boolean;
+  addedManualMs: number;
   accumulatedElapsedMs: number;
   firedStageMid: boolean;
   firedLastMin: boolean;
@@ -135,6 +137,8 @@ export interface DailySessionState {
   celebratingEndsAtMs: number | null;
   undoSnapshot: UndoSnapshot | null;
   departedAtMs: number | null;
+  wasAbortedByParent?: boolean;
+  rehearsalOnTime?: boolean;
   earnedCompletionStar: boolean;
   earnedOnTimeStar: boolean;
   storyUnlocked: boolean;
@@ -197,7 +201,8 @@ export type VoiceCue =
         | 'overtime_gentle'
         | 'toilet_8m_check'
         | 'depart_ontime'
-        | 'depart_late';
+        | 'depart_late'
+        | 'resume_chime';
       prependNickname: boolean;
     };
 
