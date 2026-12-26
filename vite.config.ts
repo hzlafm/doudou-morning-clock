@@ -10,7 +10,6 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['audio/*.mp3', 'scenes/*.png', 'scenes/*.webp', 'icons/*.png'],
       manifest: {
         lang: 'zh-CN',
         name: '豆豆兔早安座钟',

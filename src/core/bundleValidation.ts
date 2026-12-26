@@ -4,7 +4,9 @@ import {
   DEFAULT_PROFILE,
   DEFAULT_SCHEDULE_OVERRIDE,
   DEFAULT_STAR_LEDGER,
+  DEFAULT_VOICE_PACK_ID,
   DEFAULT_WISHES,
+  VOICE_PACKS,
 } from './defaults';
 import type {
   ChildProfile,
@@ -18,6 +20,7 @@ import type {
   ScheduleOverrideConfig,
   SessionStatus,
   StarLedger,
+  VoicePackId,
   WishItem,
 } from './types';
 import { isFlowItemEnabled } from './timeEngine';
@@ -62,6 +65,15 @@ const VALID_SESSION_STATUSES = new Set<SessionStatus>([
   'finished',
 ]);
 
+const VALID_VOICE_PACK_IDS = new Set<VoicePackId>(VOICE_PACKS.map((v) => v.id));
+
+export function normalizeVoicePackId(raw: unknown): VoicePackId {
+  if (typeof raw === 'string' && VALID_VOICE_PACK_IDS.has(raw as VoicePackId)) {
+    return raw as VoicePackId;
+  }
+  return DEFAULT_VOICE_PACK_ID;
+}
+
 const CLOCK_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -99,6 +111,7 @@ export function normalizeProfile(raw: Partial<ChildProfile>): ChildProfile {
     hasCompletedOnboarding: Boolean(raw.hasCompletedOnboarding),
     hasConfirmedSoundTest: Boolean(raw.hasConfirmedSoundTest),
     nicknameAudioId: typeof raw.nicknameAudioId === 'string' ? raw.nicknameAudioId : null,
+    voicePackId: normalizeVoicePackId(raw.voicePackId),
   };
 }
 

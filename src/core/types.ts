@@ -161,12 +161,21 @@ export interface WishItem {
   lastRedeemedAt: string | null;
 }
 
+export type VoicePackId = 'xiaoxiao' | 'xiaoyi' | 'yunxia' | 'yunxi';
+
+export interface VoicePackOption {
+  id: VoicePackId;
+  label: string;
+  description: string;
+}
+
 export interface ChildProfile {
   childNickname: string;
   bunnyName: string;
   hasCompletedOnboarding: boolean;
   hasConfirmedSoundTest: boolean;
   nicknameAudioId: string | null;
+  voicePackId: VoicePackId;
 }
 
 export interface StarLedger {

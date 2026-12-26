@@ -7,11 +7,12 @@ import type {
   SceneId,
   ScheduleOverrideConfig,
   StarLedger,
+  VoicePackId,
   WishItem,
 } from '../core/types';
 import { isFlowItemEnabled, validateFlowBuffer } from '../core/timeEngine';
 import { adjustStarLedger } from '../core/bundleValidation';
-import { ADVENTURE_STORIES } from '../core/defaults';
+import { ADVENTURE_STORIES, DEFAULT_VOICE_PACK_ID, VOICE_PACKS } from '../core/defaults';
 import { formatDateKey, getTomorrowDateKey } from '../core/holidayCalendar';
 import {
   compressAndStripPhotoExif,
@@ -91,6 +92,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   // Story preview & audio state
   const [selectedStoryIdx, setSelectedStoryIdx] = useState(0);
   const [activeStoryKey, setActiveStoryKey] = useState<string | null>(null);
+  const [previewingVoiceId, setPreviewingVoiceId] = useState<VoicePackId | null>(null);
 
   // Recorders & toast
   const [recordingTarget, setRecordingTarget] = useState<string | null>(null);
@@ -104,6 +106,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   const eventsRef = useRef(events);
   const flowRef = useRef(flow);
   const profileRef = useRef(profile);
+  const startingRehearsalRef = useRef(false);
   const lastValidWishTitlesRef = useRef<Record<string, string>>(
     Object.fromEntries(bundle.wishes.map((w) => [w.id, w.title.trim() || '周末小愿望']))
   );
@@ -115,11 +118,14 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     void estimateStorageUsageKb().then(setStorageKb);
     const unsub = soundPlayer.subscribe((st) => {
       setActiveStoryKey(st.activeStoryKey);
+      setPreviewingVoiceId(st.previewingVoiceId);
     });
     return () => {
       unsub();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      soundPlayer.stopCurrent();
+      if (!startingRehearsalRef.current) {
+        soundPlayer.stopCurrent();
+      }
     };
   }, []);
 
@@ -273,7 +279,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       delete nextCustom[slot];
       handleUpdateEventField(eventId, { customAudioIds: nextCustom });
       setStorageKb(await estimateStorageUsageKb());
-      flash(target.isBuiltIn ? '已恢复预置温和女声' : '已删除自定义语音（将播柔和提示音）');
+      flash(target.isBuiltIn ? '已恢复预置语音' : '已删除自定义语音（将播柔和提示音）');
     }
   };
 
@@ -488,6 +494,30 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     flash(`已核销兑现「${wish.title}」！`);
   };
 
+  const handleSelectVoicePack = (nextVoiceId: VoicePackId, options?: { replayStoryKey?: string }) => {
+    const currentVoice = profileRef.current.voicePackId || DEFAULT_VOICE_PACK_ID;
+    const label = VOICE_PACKS.find((v) => v.id === nextVoiceId)?.label ?? nextVoiceId;
+    if (currentVoice !== nextVoiceId) {
+      const nextProfile: ChildProfile = {
+        ...profileRef.current,
+        bunnyName: '豆豆兔',
+        voicePackId: nextVoiceId,
+      };
+      setProfile(nextProfile);
+      onSaveProfile(nextProfile);
+      flash(`已切换豆豆兔语音为「${label}」`);
+    }
+    if (options?.replayStoryKey) {
+      void soundPlayer.playStoryTrack(options.replayStoryKey, nextVoiceId);
+      return;
+    }
+    if (previewingVoiceId === nextVoiceId && currentVoice === nextVoiceId) {
+      soundPlayer.stopCurrent();
+      return;
+    }
+    void soundPlayer.playVoicePackPreview(nextVoiceId);
+  };
+
   // Nickname recording in Backup tab
   const handleRecordNicknameInAdmin = async () => {
     if (nicknameRecorder.isRecording) {
@@ -617,7 +647,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               彩排与故事试听
             </button>
             <button type="button" className={`tab-btn ${tab === 'backup' ? 'active' : ''}`} onClick={() => switchTab('backup')}>
-              昵称与备份
+              声音与备份
             </button>
           </div>
         </div>
@@ -868,7 +898,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                               className="btn-secondary"
                               onClick={() => void handleClearSlotAudio(ev.id, 'start')}
                             >
-                              {ev.isBuiltIn ? '恢复女声' : '删录音'}
+                              {ev.isBuiltIn ? '恢复预置语音' : '删录音'}
                             </button>
                           </>
                         )}
@@ -1253,6 +1283,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 type="button"
                 className="btn-primary-sm"
                 onClick={() => {
+                  startingRehearsalRef.current = true;
                   soundPlayer.stopCurrent();
                   onStartRehearsal();
                   onClose();
@@ -1279,6 +1310,27 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 )}
               </div>
 
+              <div className="voice-pack-pill-row" style={{ marginBottom: 10 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#4f6e5b' }}>当前音色：</span>
+                {VOICE_PACKS.map((vp) => {
+                  const isSelected = (profile.voicePackId || DEFAULT_VOICE_PACK_ID) === vp.id;
+                  return (
+                    <button
+                      key={vp.id}
+                      type="button"
+                      className={`voice-pack-pill ${isSelected ? 'is-active' : ''}`}
+                      onClick={() =>
+                        handleSelectVoicePack(vp.id, {
+                          replayStoryKey: activeStoryKey ?? undefined,
+                        })
+                      }
+                    >
+                      {vp.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxHeight: 145, overflowY: 'auto', marginBottom: 12 }}>
                 {ADVENTURE_STORIES.map((st) => {
                   const isPlayingThis = activeStoryKey === st.audioKey;
@@ -1293,7 +1345,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                         if (isPlayingThis) {
                           soundPlayer.stopCurrent();
                         } else {
-                          void soundPlayer.playStoryTrack(st.audioKey);
+                          void soundPlayer.playStoryTrack(st.audioKey, profile.voicePackId);
                         }
                       }}
                     >
@@ -1315,9 +1367,39 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
           </div>
         )}
 
-        {/* TAB 5: NICKNAME & BACKUP */}
+        {/* TAB 5: VOICE, NICKNAME & BACKUP */}
         {tab === 'backup' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ padding: 14, borderRadius: 18, background: '#fffaf5', border: '1px solid #ead8c9', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 14, fontWeight: 900 }}>
+                豆豆兔语音音色（4 套离线自然人声，点一下即切换并试听）
+              </div>
+              <div className="voice-pack-grid">
+                {VOICE_PACKS.map((vp) => {
+                  const isSelected = (profile.voicePackId || DEFAULT_VOICE_PACK_ID) === vp.id;
+                  const isPlaying = previewingVoiceId === vp.id;
+                  return (
+                    <button
+                      key={vp.id}
+                      type="button"
+                      className={`voice-pack-card ${isSelected ? 'is-active' : ''} ${
+                        isPlaying ? 'is-playing' : ''
+                      }`}
+                      onClick={() => handleSelectVoicePack(vp.id)}
+                    >
+                      <div className="voice-pack-card-head">
+                        <span className="voice-pack-card-title">{vp.label}</span>
+                        <span className="voice-pack-card-state">
+                          {isPlaying ? '试听中…' : isSelected ? '当前使用' : '点此切换'}
+                        </span>
+                      </div>
+                      <div className="voice-pack-card-desc">{vp.description}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div style={{ padding: 14, borderRadius: 18, background: '#fffaf5', border: '1px solid #ead8c9', display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
                 <label style={{ fontSize: 13, fontWeight: 800 }}>女儿小名（不能为空，用于界面亲切问候）</label>
@@ -1343,7 +1425,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                   placeholder="例如：朵朵"
                 />
                 <div style={{ fontSize: 12.5, color: '#8a756d', marginTop: 6 }}>
-                  陪伴玩偶固定为「豆豆兔」，与内置 48 段离线温柔女声及 20 篇故事称呼保持一致。
+                  陪伴玩偶固定为「豆豆兔」，与内置 4 套离线自然人声语音及 20 篇故事称呼保持一致。
                 </div>
               </div>
 

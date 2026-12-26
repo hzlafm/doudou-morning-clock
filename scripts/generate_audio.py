@@ -1,16 +1,46 @@
 #!/usr/bin/env python3
 """
-Pre-generate 100% offline warm Mandarin female voice MP3s (events + system reminders + 20 adventure stories).
-Uses edge-tts (zh-CN-XiaoxiaoNeural gentle preschool-teacher style) if available, with macOS 'say -v Tingting' + ffmpeg fallback.
+Pre-generate 100% offline natural Mandarin neural voice MP3 packs (4 voices x 48 clips = 192 files).
+Uses edge-tts neural voices exclusively (no robotic macOS 'say' fallback).
+
+Usage:
+  .venv/bin/python scripts/generate_audio.py
+  .venv/bin/python scripts/generate_audio.py --only xiaoxiao
+  .venv/bin/python scripts/generate_audio.py --force
 """
+import argparse
 import asyncio
-import os
-import subprocess
 import sys
 from pathlib import Path
 
-OUT_DIR = Path(__file__).resolve().parent.parent / "public" / "audio"
-OUT_DIR.mkdir(parents=True, exist_ok=True)
+OUT_ROOT = Path(__file__).resolve().parent.parent / "public" / "audio"
+
+VOICE_PACKS = {
+    "xiaoxiao": {
+        "label": "温柔女声",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+    },
+    "xiaoyi": {
+        "label": "活泼女声",
+        "voice": "zh-CN-XiaoyiNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+    },
+    "yunxia": {
+        "label": "可爱童声",
+        "voice": "zh-CN-YunxiaNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+    },
+    "yunxi": {
+        "label": "温暖男声",
+        "voice": "zh-CN-YunxiNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+    },
+}
 
 VOICE_LINES = {
     # Sound test
@@ -73,45 +103,93 @@ VOICE_LINES = {
 }
 
 
-async def generate_with_edge_tts():
+async def synth_one_with_retry(
+    sem: asyncio.Semaphore,
+    pack_id: str,
+    cfg: dict,
+    key: str,
+    text: str,
+    out_path: Path,
+    max_attempts: int = 6,
+):
     import edge_tts
 
-    sem = asyncio.Semaphore(5)
+    tmp_path = out_path.with_suffix(".mp3.tmp")
+    last_exc = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            async with sem:
+                comm = edge_tts.Communicate(
+                    text,
+                    voice=cfg["voice"],
+                    rate=cfg["rate"],
+                    pitch=cfg["pitch"],
+                )
+                await asyncio.wait_for(comm.save(str(tmp_path)), timeout=25)
+                if tmp_path.exists() and tmp_path.stat().st_size > 2000:
+                    tmp_path.replace(out_path)
+                    return
+                raise RuntimeError(f"Empty or truncated audio produced for {pack_id}/{key}")
+        except Exception as exc:
+            last_exc = exc
+            tmp_path.unlink(missing_ok=True)
+            backoff = min(8.0, 0.8 * attempt)
+            print(
+                f"  [retry {attempt}/{max_attempts}] {pack_id}/{key}: {type(exc).__name__} - sleeping {backoff:.1f}s",
+                flush=True,
+            )
+            await asyncio.sleep(backoff)
+    raise RuntimeError(f"Failed to synthesize {pack_id}/{key} after {max_attempts} attempts: {last_exc}")
 
-    async def synth_one(key: str, text: str):
-        out_path = OUT_DIR / f"{key}.mp3"
-        async with sem:
-            comm = edge_tts.Communicate(text, voice="zh-CN-XiaoxiaoNeural", rate="-6%", pitch="+4Hz")
-            await comm.save(str(out_path))
 
-    await asyncio.gather(*(synth_one(k, v) for k, v in VOICE_LINES.items()))
-
-
-def generate_with_macos_say():
-    for key, text in VOICE_LINES.items():
-        aiff_path = OUT_DIR / f"{key}.aiff"
-        mp3_path = OUT_DIR / f"{key}.mp3"
-        subprocess.run(["say", "-v", "Tingting", "-r", "168", "-o", str(aiff_path), text], check=True)
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(aiff_path), "-codec:a", "libmp3lame", "-b:a", "64k", str(mp3_path)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True,
+async def generate_packs(selected_packs: list, force: bool):
+    sem = asyncio.Semaphore(3)
+    total_generated = 0
+    for pack_id in selected_packs:
+        cfg = VOICE_PACKS[pack_id]
+        pack_dir = OUT_ROOT / pack_id
+        pack_dir.mkdir(parents=True, exist_ok=True)
+        tasks = []
+        for key, text in VOICE_LINES.items():
+            out_path = pack_dir / f"{key}.mp3"
+            if not force and out_path.exists() and out_path.stat().st_size > 2000:
+                continue
+            tasks.append(synth_one_with_retry(sem, pack_id, cfg, key, text, out_path))
+        print(
+            f"[{pack_id}] {cfg['label']} ({cfg['voice']}): synthesizing {len(tasks)}/{len(VOICE_LINES)} clips...",
+            flush=True,
         )
-        aiff_path.unlink(missing_ok=True)
+        if tasks:
+            await asyncio.gather(*tasks)
+            total_generated += len(tasks)
+        print(f"[{pack_id}] done ({len(VOICE_LINES)} files ready).", flush=True)
+    return total_generated
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Generate natural neural Mandarin voice packs via edge-tts.")
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        choices=list(VOICE_PACKS.keys()),
+        help="Only generate specified voice pack(s).",
+    )
+    parser.add_argument("--force", action="store_true", help="Re-synthesize existing valid files.")
+    args = parser.parse_args()
+
     try:
         import edge_tts  # noqa: F401
+    except ImportError:
+        print(
+            "ERROR: edge-tts is not installed in this Python environment.\n"
+            "Run with: .venv/bin/python scripts/generate_audio.py",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
-        print("Synthesizing offline Mandarin female audio pack with edge-tts (zh-CN-XiaoxiaoNeural)...")
-        asyncio.run(generate_with_edge_tts())
-        print(f"Generated {len(VOICE_LINES)} MP3 files via edge-tts.")
-    except Exception as exc:
-        print(f"edge-tts unavailable or failed ({exc}), falling back to macOS Tingting + ffmpeg...")
-        generate_with_macos_say()
-        print(f"Generated {len(VOICE_LINES)} MP3 files via macOS say.")
+    selected = args.only or list(VOICE_PACKS.keys())
+    generated = asyncio.run(generate_packs(selected, force=args.force))
+    print(f"All done! Newly generated {generated} neural MP3 files across {len(selected)} voice packs.")
 
 
 if __name__ == "__main__":

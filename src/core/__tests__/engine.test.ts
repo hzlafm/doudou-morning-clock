@@ -6,10 +6,13 @@ import {
   DEFAULT_PROFILE,
   DEFAULT_SCHEDULE_OVERRIDE,
   DEFAULT_STAR_LEDGER,
+  DEFAULT_VOICE_PACK_ID,
   DEFAULT_WISHES,
+  VOICE_PACKS,
 } from '../defaults';
 import {
   adjustStarLedger,
+  normalizeProfile,
   normalizeWishes,
   parseAndValidateBackupJson,
 } from '../bundleValidation';
@@ -541,6 +544,25 @@ describe('账本调整、愿望非空与家庭备份校验', () => {
     expect(normalizeWishes([{ id: 'x', title: '', targetStars: 3, redeemedCount: 0, lastRedeemedAt: null }])[0].title).toBe(
       '周末小愿望'
     );
+
+    expect(
+      parseAndValidateBackupJson(
+        JSON.stringify({
+          ...legacyBackup,
+          bundle: {
+            ...legacyBackup.bundle,
+            profile: { ...DEFAULT_PROFILE, voicePackId: 'yunxia' },
+          },
+        })
+      ).bundle.profile.voicePackId
+    ).toBe('yunxia');
+
+    // Legacy backups without voicePackId or with unknown voicePackId safely fall back to default
+    expect(VOICE_PACKS).toHaveLength(4);
+    expect(normalizeProfile({ childNickname: '朵朵' }).voicePackId).toBe(DEFAULT_VOICE_PACK_ID);
+    expect(
+      normalizeProfile({ childNickname: '朵朵', voicePackId: 'unknown' as never }).voicePackId
+    ).toBe(DEFAULT_VOICE_PACK_ID);
 
     // Corrupted / missing-field backups must throw BEFORE touching storage
     expect(() => parseAndValidateBackupJson('not json')).toThrow();

@@ -1,8 +1,10 @@
-import type { ChildProfile, EventDefinition, VoiceCue } from '../core/types';
+import { DEFAULT_VOICE_PACK_ID } from '../core/defaults';
+import type { ChildProfile, EventDefinition, VoiceCue, VoicePackId } from '../core/types';
 import { loadAudioBlob } from '../storage/localDb';
 
 export interface SoundPlayerState {
   activeStoryKey: string | null;
+  previewingVoiceId: VoicePackId | null;
   isBusy: boolean;
 }
 
@@ -13,6 +15,7 @@ class SoundPlayer {
   private isPlaying = false;
   private playbackToken = 0;
   private activeStoryKey: string | null = null;
+  private previewingVoiceId: VoicePackId | null = null;
   private listeners = new Set<(state: SoundPlayerState) => void>();
 
   subscribe(listener: (state: SoundPlayerState) => void): () => void {
@@ -26,7 +29,12 @@ class SoundPlayer {
   getState(): SoundPlayerState {
     return {
       activeStoryKey: this.activeStoryKey,
-      isBusy: this.isPlaying || this.activeStoryKey !== null || this.currentAudio !== null,
+      previewingVoiceId: this.previewingVoiceId,
+      isBusy:
+        this.isPlaying ||
+        this.activeStoryKey !== null ||
+        this.previewingVoiceId !== null ||
+        this.currentAudio !== null,
     };
   }
 
@@ -80,6 +88,7 @@ class SoundPlayer {
     this.playbackToken += 1;
     this.queue = [];
     this.activeStoryKey = null;
+    this.previewingVoiceId = null;
     if (this.currentAudio) {
       try {
         this.currentAudio.onended = null;
@@ -95,7 +104,12 @@ class SoundPlayer {
     this.emitState();
   }
 
-  private playUrlOnce(url: string, token: number, revokeAfter = false): Promise<boolean> {
+  private playUrlOnce(
+    url: string,
+    token: number,
+    revokeAfter = false,
+    onStarted?: () => void
+  ): Promise<boolean> {
     if (token !== this.playbackToken) {
       if (revokeAfter) URL.revokeObjectURL(url);
       return Promise.resolve(false);
@@ -116,7 +130,14 @@ class SoundPlayer {
       };
       audio.onended = () => cleanup(true);
       audio.onerror = () => cleanup(false);
-      audio.play().catch(() => cleanup(false));
+      audio
+        .play()
+        .then(() => {
+          if (token === this.playbackToken && onStarted) {
+            onStarted();
+          }
+        })
+        .catch(() => cleanup(false));
     });
   }
 
@@ -132,11 +153,17 @@ class SoundPlayer {
     }
   }
 
-  async playPrepackagedFile(fileKey: string, token = this.playbackToken): Promise<boolean> {
+  async playPrepackagedFile(
+    fileKey: string,
+    voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID,
+    token = this.playbackToken,
+    onStarted?: () => void
+  ): Promise<boolean> {
     if (!fileKey || token !== this.playbackToken) return false;
     const base = import.meta.env.BASE_URL || '/';
     const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-    return this.playUrlOnce(`${normalizedBase}audio/${fileKey}.mp3`, token, false);
+    const pack = voicePackId || DEFAULT_VOICE_PACK_ID;
+    return this.playUrlOnce(`${normalizedBase}audio/${pack}/${fileKey}.mp3`, token, false, onStarted);
   }
 
   async playSavedBlob(blobId: string): Promise<boolean> {
@@ -153,11 +180,16 @@ class SoundPlayer {
     options?: { interruptPrevious?: boolean }
   ): void {
     if (cues.length === 0) return;
-    // Always interrupt story previews or explicitly requested interruptions so audio never overlaps
-    if (this.activeStoryKey !== null || options?.interruptPrevious) {
+    // Always interrupt story previews, voice previews, or explicitly requested interruptions so audio never overlaps
+    if (
+      this.activeStoryKey !== null ||
+      this.previewingVoiceId !== null ||
+      options?.interruptPrevious
+    ) {
       this.stopCurrent();
     }
     const token = this.playbackToken;
+    const voicePackId = profile.voicePackId || DEFAULT_VOICE_PACK_ID;
     for (const cue of cues) {
       this.queue.push({
         token,
@@ -191,7 +223,7 @@ class SoundPlayer {
             }
             if (token !== this.playbackToken) return;
             if (prepackagedKey) {
-              await this.playPrepackagedFile(prepackagedKey, token);
+              await this.playPrepackagedFile(prepackagedKey, voicePackId, token);
             }
           } else {
             if (cue.cueKey === 'resume_chime') {
@@ -203,7 +235,7 @@ class SoundPlayer {
               await this.playBlobIdIfExists(profile.nicknameAudioId, token);
             }
             if (token !== this.playbackToken) return;
-            await this.playPrepackagedFile(`sys_${cue.cueKey}`, token);
+            await this.playPrepackagedFile(`sys_${cue.cueKey}`, voicePackId, token);
           }
         },
       });
@@ -211,14 +243,18 @@ class SoundPlayer {
     void this.drainQueue();
   }
 
-  async playStoryTrack(storyAudioKey: string, onEnded?: () => void): Promise<boolean> {
+  async playStoryTrack(
+    storyAudioKey: string,
+    voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID,
+    onEnded?: () => void
+  ): Promise<boolean> {
     this.stopCurrent();
     this.unlockAudioOnUserGesture();
     const token = this.playbackToken;
     this.activeStoryKey = storyAudioKey;
     this.emitState();
     this.playGentleChime('celebrate');
-    const ok = await this.playPrepackagedFile(storyAudioKey, token);
+    const ok = await this.playPrepackagedFile(storyAudioKey, voicePackId, token);
     if (token === this.playbackToken) {
       this.activeStoryKey = null;
       this.emitState();
@@ -227,16 +263,38 @@ class SoundPlayer {
     return ok;
   }
 
+  async playVoicePackPreview(voicePackId: VoicePackId, onStarted?: () => void): Promise<boolean> {
+    this.stopCurrent();
+    this.unlockAudioOnUserGesture();
+    const token = this.playbackToken;
+    this.previewingVoiceId = voicePackId;
+    this.emitState();
+    const ok = await this.playPrepackagedFile('sys_sound_test', voicePackId, token, onStarted);
+    if (token === this.playbackToken) {
+      this.previewingVoiceId = null;
+      this.emitState();
+    }
+    return ok;
+  }
+
   async playTestVoice(profile: ChildProfile): Promise<boolean> {
     this.stopCurrent();
     this.unlockAudioOnUserGesture();
     const token = this.playbackToken;
+    const voicePackId = profile.voicePackId || DEFAULT_VOICE_PACK_ID;
+    this.previewingVoiceId = voicePackId;
+    this.emitState();
     this.playGentleChime('celebrate');
     if (profile.nicknameAudioId) {
       await this.playBlobIdIfExists(profile.nicknameAudioId, token);
     }
     if (token !== this.playbackToken) return false;
-    return this.playPrepackagedFile('sys_sound_test', token);
+    const ok = await this.playPrepackagedFile('sys_sound_test', voicePackId, token);
+    if (token === this.playbackToken) {
+      this.previewingVoiceId = null;
+      this.emitState();
+    }
+    return ok;
   }
 
   private async drainQueue(): Promise<void> {

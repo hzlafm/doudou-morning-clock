@@ -4,8 +4,47 @@ import type {
   FlowDefinition,
   ScheduleOverrideConfig,
   StarLedger,
+  VoicePackId,
+  VoicePackOption,
   WishItem,
 } from './types';
+
+export const DEFAULT_VOICE_PACK_ID: VoicePackId = 'xiaoxiao';
+
+export const VOICE_PACKS: VoicePackOption[] = [
+  {
+    id: 'xiaoxiao',
+    label: '温柔女声',
+    description: '温和亲切，像幼儿园老师轻轻陪伴',
+  },
+  {
+    id: 'xiaoyi',
+    label: '活泼女声',
+    description: '灵动甜美，讲探险故事更有起伏',
+  },
+  {
+    id: 'yunxia',
+    label: '可爱童声',
+    description: '软萌童声，像小豆豆兔本人在说话',
+  },
+  {
+    id: 'yunxi',
+    label: '温暖男声',
+    description: '温和阳光，像大哥哥或爸爸陪伴',
+  },
+];
+
+export const SYSTEM_AUDIO_KEYS = [
+  'sys_sound_test',
+  'sys_board_idle_ask',
+  'sys_deadline_10m',
+  'sys_deadline_5m',
+  'sys_tight_schedule_cheer',
+  'sys_overtime_gentle',
+  'sys_toilet_8m_check',
+  'sys_depart_ontime',
+  'sys_depart_late',
+] as const;
 
 export const DEFAULT_EVENTS: EventDefinition[] = [
   {
@@ -171,6 +210,7 @@ export const DEFAULT_PROFILE: ChildProfile = {
   hasCompletedOnboarding: false,
   hasConfirmedSoundTest: false,
   nicknameAudioId: null,
+  voicePackId: DEFAULT_VOICE_PACK_ID,
 };
 
 export const DEFAULT_SCHEDULE_OVERRIDE: ScheduleOverrideConfig = {

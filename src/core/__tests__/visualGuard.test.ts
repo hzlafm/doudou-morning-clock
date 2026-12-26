@@ -7,11 +7,55 @@ import {
   resolvePlushSceneFileName,
   type SpecialSceneMode,
 } from '../../art/sceneManifest';
+import {
+  ADVENTURE_STORIES,
+  DEFAULT_EVENTS,
+  SYSTEM_AUDIO_KEYS,
+  VOICE_PACKS,
+} from '../defaults';
 import type { SceneId } from '../types';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(CURRENT_DIR, '../../..');
 const SCENES_DIR = path.join(ROOT_DIR, 'public/scenes');
+const AUDIO_DIR = path.join(ROOT_DIR, 'public/audio');
+
+const SAMPLE_RATE_TABLES: Record<number, number[]> = {
+  3: [44100, 48000, 32000], // MPEG 1
+  2: [22050, 24000, 16000], // MPEG 2
+  0: [11025, 12000, 8000],  // MPEG 2.5
+};
+
+function parseFirstMp3SampleRate(bytes: Uint8Array): number | null {
+  let offset = 0;
+  if (
+    bytes.length >= 10 &&
+    bytes[0] === 0x49 &&
+    bytes[1] === 0x44 &&
+    bytes[2] === 0x33
+  ) {
+    const size =
+      ((bytes[6] & 0x7f) << 21) |
+      ((bytes[7] & 0x7f) << 14) |
+      ((bytes[8] & 0x7f) << 7) |
+      (bytes[9] & 0x7f);
+    offset = 10 + size;
+  }
+  const limit = Math.min(bytes.length - 4, offset + 4096);
+  for (let i = offset; i <= limit; i += 1) {
+    if (bytes[i] === 0xff && (bytes[i + 1] & 0xe0) === 0xe0) {
+      const versionBits = (bytes[i + 1] >> 3) & 0x03;
+      const layerBits = (bytes[i + 1] >> 1) & 0x03;
+      const bitrateIdx = (bytes[i + 2] >> 4) & 0x0f;
+      const sampleRateIdx = (bytes[i + 2] >> 2) & 0x03;
+      const table = SAMPLE_RATE_TABLES[versionBits];
+      if (table && layerBits === 1 && bitrateIdx > 0 && bitrateIdx < 15 && sampleRateIdx < 3) {
+        return table[sampleRateIdx];
+      }
+    }
+  }
+  return null;
+}
 
 // Guard against raw system emoji sneaking back into child-facing UI
 const RAW_EMOJI_REGEX =
@@ -137,5 +181,77 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
     expect(adminCode, '后台手动增减星星必须走 adjustStarLedger 保持可用星与累计星一致').toContain(
       'adjustStarLedger('
     );
+    expect(
+      adminCode,
+      '点击立即开启早起试跑彩排关闭后台弹窗时，卸载清理不得打断刚刚触发的彩排开场语音'
+    ).toContain('startingRehearsalRef');
+  });
+
+  it('离线自然人声语音包守卫：4 套语音包共 192 段 MP3 齐全、合法且严禁混入机械系统朗读回退音频', () => {
+    const eventAudioKeys = DEFAULT_EVENTS.flatMap((ev) =>
+      [ev.prompts.startKey, ev.prompts.midKey, ev.prompts.lastMinKey, ev.prompts.doneKey].filter(
+        (k): k is string => Boolean(k)
+      )
+    );
+    const storyAudioKeys = ADVENTURE_STORIES.map((s) => s.audioKey);
+    const requiredKeys = [...SYSTEM_AUDIO_KEYS, ...eventAudioKeys, ...storyAudioKeys];
+    expect(requiredKeys).toHaveLength(48);
+
+    // Block leftover legacy robotic root-level MP3 files
+    const rootMp3s = fs
+      .readdirSync(AUDIO_DIR)
+      .filter((name) => name.endsWith('.mp3'));
+    expect(
+      rootMp3s,
+      '检测到旧版根目录机械语音残留文件，请删除 public/audio/*.mp3 并统一使用分音色目录 public/audio/<voicePackId>/*.mp3'
+    ).toHaveLength(0);
+
+    // Block robotic macOS say fallback from re-entering the audio generator script
+    const generatorScript = fs.readFileSync(
+      path.join(ROOT_DIR, 'scripts/generate_audio.py'),
+      'utf8'
+    );
+    expect(
+      generatorScript,
+      'scripts/generate_audio.py 禁止保留 macOS Tingting 机械朗读回退逻辑，请保持纯自然人声合成并在失败时报错'
+    ).not.toContain('Tingting');
+
+    for (const pack of VOICE_PACKS) {
+      const packDir = path.join(AUDIO_DIR, pack.id);
+      expect(
+        fs.existsSync(packDir),
+        `缺少自然人声语音包目录 public/audio/${pack.id}，请运行 .venv/bin/python scripts/generate_audio.py 生成`
+      ).toBe(true);
+
+      for (const key of requiredKeys) {
+        const fullPath = path.join(packDir, `${key}.mp3`);
+        expect(
+          fs.existsSync(fullPath),
+          `缺少语音文件 public/audio/${pack.id}/${key}.mp3，请运行 .venv/bin/python scripts/generate_audio.py 补齐`
+        ).toBe(true);
+
+        const bytes = fs.readFileSync(fullPath);
+        expect(
+          bytes.length,
+          `语音文件过小或为空：public/audio/${pack.id}/${key}.mp3，请重新生成`
+        ).toBeGreaterThan(3_000);
+
+        const headerAscii = String.fromCharCode(...bytes.slice(0, Math.min(256, bytes.length)));
+        expect(
+          headerAscii.includes('Lavf'),
+          `检测到疑似 ffmpeg 转码的机械系统朗读音频（Lavf）：public/audio/${pack.id}/${key}.mp3，请用 .venv/bin/python scripts/generate_audio.py --force 重新生成自然人声`
+        ).toBe(false);
+
+        const sampleRate = parseFirstMp3SampleRate(bytes);
+        expect(
+          sampleRate,
+          `无法解析合法 MP3 帧头：public/audio/${pack.id}/${key}.mp3`
+        ).not.toBeNull();
+        expect(
+          sampleRate!,
+          `检测到低采样率（${sampleRate}Hz）疑似机械系统朗读音频：public/audio/${pack.id}/${key}.mp3，请用 .venv/bin/python scripts/generate_audio.py --force 重新生成 24kHz 自然人声`
+        ).toBeGreaterThanOrEqual(24_000);
+      }
+    }
   });
 });

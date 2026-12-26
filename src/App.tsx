@@ -471,7 +471,7 @@ export const App: React.FC = () => {
       soundPlayer.stopCurrent();
       return;
     }
-    await soundPlayer.playStoryTrack(currentStory.audioKey, () => {
+    await soundPlayer.playStoryTrack(currentStory.audioKey, profile.voicePackId, () => {
       if (!isRehearsalActive) {
         setSession((prev) => recordStoryPlayed(prev));
       }
