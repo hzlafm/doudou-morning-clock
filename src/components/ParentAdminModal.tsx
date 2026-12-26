@@ -10,6 +10,7 @@ import type {
   WishItem,
 } from '../core/types';
 import { isFlowItemEnabled, validateFlowBuffer } from '../core/timeEngine';
+import { adjustStarLedger } from '../core/bundleValidation';
 import { ADVENTURE_STORIES } from '../core/defaults';
 import { formatDateKey, getTomorrowDateKey } from '../core/holidayCalendar';
 import {
@@ -97,12 +98,15 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   const toastTimerRef = useRef<number | null>(null);
 
   const slotRecorder = useVoiceRecorder(15000);
-  const nicknameRecorder = useVoiceRecorder(3500);
+  const nicknameRecorder = useVoiceRecorder(3000);
 
-  // Keep refs to latest events/flow/profile so auto-stop callbacks never use stale state
+  // Keep refs to latest events/flow/profile/wishes so auto-stop and blur callbacks stay accurate
   const eventsRef = useRef(events);
   const flowRef = useRef(flow);
   const profileRef = useRef(profile);
+  const lastValidWishTitlesRef = useRef<Record<string, string>>(
+    Object.fromEntries(bundle.wishes.map((w) => [w.id, w.title.trim() || '周末小愿望']))
+  );
   eventsRef.current = events;
   flowRef.current = flow;
   profileRef.current = profile;
@@ -125,7 +129,26 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     toastTimerRef.current = window.setTimeout(() => setStatusToast(null), 2800);
   };
 
+  const restoreBlankDraftWishes = () => {
+    let restoredAny = false;
+    const nextWishes = wishes.map((w) => {
+      if (w.title.trim()) return w;
+      restoredAny = true;
+      return { ...w, title: lastValidWishTitlesRef.current[w.id] || '周末小愿望' };
+    });
+    if (restoredAny) {
+      setWishes(nextWishes);
+      onSaveWishesAndLedger(nextWishes, ledger);
+    }
+  };
+
+  const switchTab = (nextTab: 'flow' | 'schedule' | 'wishes' | 'rehearsal' | 'backup') => {
+    restoreBlankDraftWishes();
+    setTab(nextTab);
+  };
+
   const handleCloseClean = () => {
+    restoreBlankDraftWishes();
     soundPlayer.stopCurrent();
     onClose();
   };
@@ -327,7 +350,13 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   };
 
   const handleRemoveCustomEvent = (eventId: string) => {
-    const title = eventsMap[eventId]?.title ?? '';
+    const target = eventsMap[eventId];
+    const title = target?.title ?? '';
+    if (target?.customAudioIds) {
+      for (const blobId of Object.values(target.customAudioIds)) {
+        if (blobId) void deleteAudioBlob(blobId);
+      }
+    }
     const nextEvents = events.filter((e) => e.id !== eventId);
     const nextFlow = {
       ...flow,
@@ -402,14 +431,8 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
   // Wishes & Stars handlers
   const handleAdjustStars = (delta: number) => {
-    const nextAvailable = Math.max(0, ledger.availableStars + delta);
-    const actualDelta = nextAvailable - ledger.availableStars;
+    const { ledger: nextLedger, actualDelta } = adjustStarLedger(ledger, delta);
     if (actualDelta === 0) return;
-    const nextLedger: StarLedger = {
-      ...ledger,
-      availableStars: nextAvailable,
-      totalEarnedStars: actualDelta > 0 ? ledger.totalEarnedStars + actualDelta : ledger.totalEarnedStars,
-    };
     setLedger(nextLedger);
     onSaveWishesAndLedger(wishes, nextLedger);
     flash(actualDelta > 0 ? `已手动补发 ${actualDelta} 颗星星` : `已手动调整减少 ${Math.abs(actualDelta)} 颗星星`);
@@ -417,11 +440,16 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
   const handleAddWish = () => {
     const title = newWishTitle.trim();
-    if (!title) return;
+    if (!title) {
+      flash('请先填写愿望名称再添加');
+      return;
+    }
+    const id = `wish_${Date.now()}`;
+    lastValidWishTitlesRef.current[id] = title;
     const nextWishes: WishItem[] = [
       ...wishes,
       {
-        id: `wish_${Date.now()}`,
+        id,
         title,
         targetStars: Math.max(1, newWishStars || 6),
         redeemedCount: 0,
@@ -522,23 +550,18 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
+      // importBackupPayload validates structure and normalizes legacy events/wishes/profile before persisting
       const restored = await importBackupPayload(text);
-      const normalizedProfile: ChildProfile = {
-        ...restored.profile,
-        childNickname: restored.profile.childNickname?.trim() || '宝贝',
-        bunnyName: '豆豆兔',
-      };
-      const normalizedBundle: AppPersistedBundle = {
-        ...restored,
-        profile: normalizedProfile,
-      };
-      // Sync ALL modal local states immediately so edits never overwrite restored data
-      setProfile(normalizedProfile);
+      // Sync ALL modal local states immediately with the normalized bundle so subsequent edits never re-save legacy data
+      setProfile(restored.profile);
       setEvents(restored.events);
       setFlow(restored.flow);
       setSchedule(restored.schedule);
       setWishes(restored.wishes);
       setLedger(restored.ledger);
+      lastValidWishTitlesRef.current = Object.fromEntries(
+        restored.wishes.map((w) => [w.id, w.title.trim() || '周末小愿望'])
+      );
       setStartClockDraft(restored.flow.startClock);
       setDeadlineClockDraft(restored.flow.deadlineClock);
       setTimeError(null);
@@ -546,11 +569,12 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       setVacEndDraft(restored.schedule.vacationRange?.endDate ?? '');
       setVacationError(null);
 
-      onImportBundle(normalizedBundle);
+      onImportBundle(restored);
       setStorageKb(await estimateStorageUsageKb());
       flash('家庭备份已完整恢复并同步刷新当前界面！');
-    } catch {
-      flash('备份文件读取失败，请确认文件正确');
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : '备份文件读取失败，请确认文件完整正确';
+      flash(msg);
     }
   };
 
@@ -562,41 +586,44 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-box admin-modal">
-        <div className="modal-header">
-          <h3 style={{ margin: 0 }}>家长设置后台（纯本机离线存储）</h3>
-          <button type="button" className="btn-secondary" onClick={handleCloseClean}>
-            关闭返回
-          </button>
+      <div className="modal-box modal-frame admin-modal">
+        <div className="modal-top-fixed">
+          <div className="modal-header">
+            <h3 style={{ margin: 0 }}>家长设置后台（纯本机离线存储）</h3>
+            <button type="button" className="btn-secondary" onClick={handleCloseClean}>
+              关闭返回
+            </button>
+          </div>
+
+          <div className="tabs-bar admin-tabs-bar">
+            <button type="button" className={`tab-btn ${tab === 'flow' ? 'active' : ''}`} onClick={() => switchTab('flow')}>
+              早起流程与事件库
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${tab === 'schedule' ? 'active' : ''}`}
+              onClick={() => switchTab('schedule')}
+            >
+              请假与节假日
+            </button>
+            <button type="button" className={`tab-btn ${tab === 'wishes' ? 'active' : ''}`} onClick={() => switchTab('wishes')}>
+              星星与愿望 ({ledger.availableStars})
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${tab === 'rehearsal' ? 'active' : ''}`}
+              onClick={() => switchTab('rehearsal')}
+            >
+              彩排与故事试听
+            </button>
+            <button type="button" className={`tab-btn ${tab === 'backup' ? 'active' : ''}`} onClick={() => switchTab('backup')}>
+              昵称与备份
+            </button>
+          </div>
         </div>
 
-        {statusToast && <div className="modal-sticky-toast">{statusToast}</div>}
-
-        <div className="tabs-bar admin-tabs-bar">
-          <button type="button" className={`tab-btn ${tab === 'flow' ? 'active' : ''}`} onClick={() => setTab('flow')}>
-            早起流程与事件库
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${tab === 'schedule' ? 'active' : ''}`}
-            onClick={() => setTab('schedule')}
-          >
-            请假与节假日
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'wishes' ? 'active' : ''}`} onClick={() => setTab('wishes')}>
-            星星与愿望 ({ledger.availableStars})
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${tab === 'rehearsal' ? 'active' : ''}`}
-            onClick={() => setTab('rehearsal')}
-          >
-            彩排与故事试听
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'backup' ? 'active' : ''}`} onClick={() => setTab('backup')}>
-            昵称与备份
-          </button>
-        </div>
+        <div className="modal-scroll-body admin-scroll-body">
+          {statusToast && <div className="modal-sticky-toast">{statusToast}</div>}
 
         {/* TAB 1: FLOW & EVENTS */}
         {tab === 'flow' && (
@@ -681,6 +708,9 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 16, flexWrap: 'wrap' }}>
                         <SoftEventIcon iconId={ev.iconId} size={24} />
                         <span>{ev.title}</span>
+                        {ev.customAudioIds?.start && (
+                          <span className="custom-audio-badge">已录爸妈原声</span>
+                        )}
                         <span style={{ fontSize: 12, color: '#8a756d', fontWeight: 700 }}>
                           ({!enabled
                             ? '已隐藏 · 不参与流程'
@@ -810,11 +840,16 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                         <button
                           type="button"
-                          className="btn-secondary"
+                          className={`btn-secondary ${
+                            slotRecorder.isRecording && recordingTarget === `${ev.id}_start` ? 'is-recording-btn' : ''
+                          }`}
+                          disabled={slotRecorder.isRequestingPermission}
                           onClick={() => void handleRecordSlot(ev.id, 'start')}
                         >
-                          {slotRecorder.isRecording && recordingTarget === `${ev.id}_start`
-                            ? '录音中…点此停止'
+                          {slotRecorder.isRequestingPermission && recordingTarget === `${ev.id}_start`
+                            ? '正在请求麦克风权限…'
+                            : slotRecorder.isRecording && recordingTarget === `${ev.id}_start`
+                            ? `录音中（剩余 ${slotRecorder.remainingSeconds} 秒）· 点此停止`
                             : ev.customAudioIds?.start
                             ? '重录开场原声'
                             : '录爸妈开场语音'}
@@ -823,7 +858,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                           <>
                             <button
                               type="button"
-                              className="btn-secondary"
+                              className="btn-secondary has-custom-audio"
                               onClick={() => void soundPlayer.playSavedBlob(ev.customAudioIds!.start!)}
                             >
                               试听原声
@@ -844,7 +879,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                             type="file"
                             accept="image/*"
                             style={{ display: 'none' }}
-                            onChange={(e) => void handlePhotoUpload(ev.id, e.target.files?.[0])}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = '';
+                              void handlePhotoUpload(ev.id, f);
+                            }}
                           />
                         </label>
                         {ev.referencePhotoDataUrl && (
@@ -1089,10 +1128,24 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                       className="form-input"
                       style={{ flex: 1 }}
                       value={w.title}
+                      placeholder="愿望名称（不能为空）"
                       onChange={(e) => {
-                        const next = wishes.map((item, i) => (i === idx ? { ...item, title: e.target.value } : item));
+                        const rawVal = e.target.value;
+                        const next = wishes.map((item, i) => (i === idx ? { ...item, title: rawVal } : item));
                         setWishes(next);
-                        onSaveWishesAndLedger(next, ledger);
+                        if (rawVal.trim()) {
+                          lastValidWishTitlesRef.current[w.id] = rawVal.trim();
+                          onSaveWishesAndLedger(next, ledger);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!w.title.trim()) {
+                          const fallback = lastValidWishTitlesRef.current[w.id] || '周末小愿望';
+                          const next = wishes.map((item, i) => (i === idx ? { ...item, title: fallback } : item));
+                          setWishes(next);
+                          onSaveWishesAndLedger(next, ledger);
+                          flash('愿望名称不能为空，已恢复原名称');
+                        }
                       }}
                     />
                     <input
@@ -1275,7 +1328,9 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                   onChange={(e) => {
                     const next = { ...profile, childNickname: e.target.value, bunnyName: '豆豆兔' };
                     setProfile(next);
-                    onSaveProfile(next);
+                    if (e.target.value.trim()) {
+                      onSaveProfile(next);
+                    }
                   }}
                   onBlur={() => {
                     if (!profile.childNickname.trim()) {
@@ -1294,21 +1349,28 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
               <div style={{ borderTop: '1px solid #efe2d6', paddingTop: 12 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 800, marginBottom: 8 }}>
-                  2 秒小名呼唤录音（每次提醒前自动用爸妈原声亲切喊她）
+                  约 3 秒小名呼唤录音（每次提醒前自动用爸妈原声亲切喊她，到点自动停）
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" className="btn-secondary" onClick={() => void handleRecordNicknameInAdmin()}>
-                    {nicknameRecorder.isRecording
-                      ? '正在录音… 点此结束'
+                  <button
+                    type="button"
+                    className={`btn-secondary ${nicknameRecorder.isRecording ? 'is-recording-btn' : ''}`}
+                    disabled={nicknameRecorder.isRequestingPermission}
+                    onClick={() => void handleRecordNicknameInAdmin()}
+                  >
+                    {nicknameRecorder.isRequestingPermission
+                      ? '正在请求麦克风权限…'
+                      : nicknameRecorder.isRecording
+                      ? `录音中（剩余 ${nicknameRecorder.remainingSeconds} 秒）· 点此结束`
                       : profile.nicknameAudioId
                       ? '重新录一声小名'
-                      : '录一声小名（2 秒）'}
+                      : '录一声小名（约 3 秒）'}
                   </button>
-                  {profile.nicknameAudioId && !nicknameRecorder.isRecording && (
+                  {profile.nicknameAudioId && !nicknameRecorder.isRecording && !nicknameRecorder.isRequestingPermission && (
                     <>
                       <button
                         type="button"
-                        className="btn-secondary"
+                        className="btn-secondary has-custom-audio"
                         onClick={() => void soundPlayer.playSavedBlob(profile.nicknameAudioId!)}
                       >
                         试听小名
@@ -1322,8 +1384,22 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                       </button>
                     </>
                   )}
-                  <span style={{ fontSize: 13, fontWeight: 700, color: profile.nicknameAudioId ? '#388352' : '#8a756d' }}>
-                    {profile.nicknameAudioId ? '已录好专属呼唤' : '尚未录制小名声音'}
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: nicknameRecorder.isRequestingPermission
+                        ? '#9c6e2f'
+                        : profile.nicknameAudioId
+                        ? '#388352'
+                        : '#8a756d',
+                    }}
+                  >
+                    {nicknameRecorder.isRequestingPermission
+                      ? '请在浏览器弹出的提示中允许使用麦克风…'
+                      : profile.nicknameAudioId
+                      ? '已录好专属呼唤'
+                      : '尚未录制小名声音'}
                   </span>
                 </div>
                 {nicknameRecorder.errorMsg && (
@@ -1348,13 +1424,18 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                     type="file"
                     accept="application/json,.json"
                     style={{ display: 'none' }}
-                    onChange={(e) => void handleImportBackup(e.target.files?.[0])}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      void handleImportBackup(f);
+                    }}
                   />
                 </label>
               </div>
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

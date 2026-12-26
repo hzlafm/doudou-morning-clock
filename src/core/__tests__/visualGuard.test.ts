@@ -106,5 +106,36 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
     expect(cssCode, '必须包含手机矮横屏响应式断点防止倒计时圈和底部按钮溢出').toContain(
       '(orientation: landscape) and (max-height: 500px)'
     );
+    expect(cssCode, '后台横向标签栏必须隐藏原生粗滚动条').toContain('scrollbar-width: none');
+    expect(cssCode, '弹窗外框必须使用 modal-frame 裁剪圆角防止滚动条切角').toContain(
+      '.modal-box.modal-frame'
+    );
+
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
+    expect(appCode, '彩排提前结束结果页必须有明确的彩排专属文案，不能误写成结束真实早起').toContain(
+      '本次彩排已提前结束'
+    );
+    expect(appCode, '彩排结算页必须隐藏 +1分/+3分 快进按钮').toContain(
+      "activeSession.status !== 'finished'"
+    );
+    expect(appCode, '家长后台必须使用真实系统时间 wallNowMs，避免彩排快进导致今天/明天日期偏移').toContain(
+      'now={new Date(wallNowMs)}'
+    );
+    expect(appCode, '白天休息日必须也显示大号座钟，不能只在夜间显示').not.toContain(
+      '{isNightHours && (\n                <div className="bedside-clock-block"'
+    );
+
+    expect(recorderCode, '录音 Hook 必须暴露等待麦克风权限状态与实时倒计时秒数').toContain(
+      'isRequestingPermission'
+    );
+    expect(recorderCode, '录音 Hook 必须暴露实时倒计时秒数 remainingSeconds').toContain(
+      'remainingSeconds'
+    );
+    expect(adminCode, '后台任务卡片必须给已录爸妈原声的任务加上显眼标记').toContain(
+      'custom-audio-badge'
+    );
+    expect(adminCode, '后台手动增减星星必须走 adjustStarLedger 保持可用星与累计星一致').toContain(
+      'adjustStarLedger('
+    );
   });
 });

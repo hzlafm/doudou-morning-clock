@@ -150,13 +150,14 @@ function finishCelebration(
 ): Transition {
   const eventId = state.celebratingEventId;
   const def = eventId ? eventsMap[eventId] : undefined;
-  if (
-    def?.role === 'on_demand' &&
-    state.interruptedEventId &&
-    !state.completedRequiredIds.includes(state.interruptedEventId) &&
-    !state.parentSkippedRequiredIds.includes(state.interruptedEventId)
-  ) {
-    const resumeId = state.interruptedEventId;
+  const resumeId = state.interruptedEventId;
+  const canResumeInterrupted =
+    Boolean(resumeId) &&
+    Boolean(resumeId && eventsMap[resumeId]) &&
+    flow.items.some((i) => isFlowItemEnabled(i) && i.eventId === resumeId) &&
+    !state.completedRequiredIds.includes(resumeId!) &&
+    !state.parentSkippedRequiredIds.includes(resumeId!);
+  if (def?.role === 'on_demand' && resumeId && canResumeInterrupted) {
     const clean = { ...state, interruptedEventId: null };
     return startEvent(clean, resumeId, flow, eventsMap, nowMs);
   }
@@ -203,6 +204,14 @@ export function resolveScreenPhase(
   flow: FlowDefinition,
   schedule: ScheduleOverrideConfig
 ): ScreenPhase {
+  const todayIsSchoolDay = isSchoolDay(session.dateKey, schedule).isSchoolDay;
+  if (
+    !session.isRehearsal &&
+    !todayIsSchoolDay &&
+    (session.status !== 'finished' || Boolean(session.wasAbortedByParent))
+  ) {
+    return 'evening_or_rest_dormant';
+  }
   if (
     session.status === 'board' ||
     session.status === 'running_event' ||
@@ -229,7 +238,7 @@ export function resolveScreenPhase(
   }
   if (
     session.status === 'idle' &&
-    isSchoolDay(session.dateKey, schedule).isSchoolDay &&
+    todayIsSchoolDay &&
     clock >= flow.morningWindowStartClock &&
     clock <= flow.morningWindowEndClock
   ) {
@@ -260,6 +269,7 @@ export function returnToBoard(state: DailySessionState, nowMs: number): DailySes
   return board(
     {
       ...state,
+      interruptedEventId: null,
       pausedProgressMap: { ...state.pausedProgressMap, [active.eventId]: progress },
     },
     nowMs
@@ -282,16 +292,23 @@ export function selectEventFromBoard(
   ) {
     return { state, cues: [] };
   }
-  let next = { ...state };
+  let next: DailySessionState = { ...state };
   if (state.status === 'running_event' && state.activeEvent && state.activeEvent.eventId !== eventId) {
     const active = state.activeEvent;
     const progress = snapshotPausedProgress(active, nowMs);
+    const activeDef = eventsMap[active.eventId];
     next = {
       ...next,
       pausedProgressMap: { ...next.pausedProgressMap, [active.eventId]: progress },
-      interruptedEventId: def.role === 'on_demand' ? active.eventId : next.interruptedEventId,
+      interruptedEventId:
+        def.role === 'on_demand' && activeDef?.role === 'required' ? active.eventId : null,
       status: 'board',
       activeEvent: null,
+    };
+  } else {
+    next = {
+      ...next,
+      interruptedEventId: null,
     };
   }
   if (
@@ -427,6 +444,9 @@ export function tickSession(
     return { state: next, cues };
   }
 
+  // Self-heal if currently running or celebrating event was deleted or disabled
+  next = reconcileSessionWithFlow(next, flow, eventsMap, nowMs);
+
   const deadline = parseClockOnDate(next.dateKey, flow.deadlineClock);
   const remaining = deadline - nowMs;
   if (!next.firedDeadline10Min && remaining <= 600_000 && remaining > 0) {
@@ -561,6 +581,7 @@ export function parentSkipEvent(
       parentSkippedRequiredIds: [...state.parentSkippedRequiredIds, eventId],
       status: 'board',
       activeEvent: null,
+      interruptedEventId: null,
       boardEnteredAtMs: nowMs,
       boardIdlePromptCount: 0,
       lastBoardIdlePromptAtMs: null,
@@ -580,8 +601,109 @@ export function parentRestoreCompletedEvent(
     parentSkippedRequiredIds: state.parentSkippedRequiredIds.filter((id) => id !== eventId),
     status: 'board',
     activeEvent: null,
+    interruptedEventId: null,
     boardEnteredAtMs: nowMs,
   };
+}
+
+export function reconcileSessionWithFlow(
+  state: DailySessionState,
+  flow: FlowDefinition,
+  eventsMap: Record<string, EventDefinition>,
+  nowMs: number
+): DailySessionState {
+  const enabledEventIds = new Set(
+    flow.items
+      .filter((i) => isFlowItemEnabled(i) && Boolean(eventsMap[i.eventId]))
+      .map((i) => i.eventId)
+  );
+  const existingEventIds = new Set(Object.keys(eventsMap));
+
+  let changed = false;
+
+  const completedRequiredIds = state.completedRequiredIds.filter((id) => existingEventIds.has(id));
+  if (completedRequiredIds.length !== state.completedRequiredIds.length) changed = true;
+
+  const parentSkippedRequiredIds = state.parentSkippedRequiredIds.filter((id) =>
+    existingEventIds.has(id)
+  );
+  if (parentSkippedRequiredIds.length !== state.parentSkippedRequiredIds.length) changed = true;
+
+  const onDemandRunCount: Record<string, number> = {};
+  for (const [id, count] of Object.entries(state.onDemandRunCount)) {
+    if (existingEventIds.has(id)) {
+      onDemandRunCount[id] = count;
+    } else {
+      changed = true;
+    }
+  }
+
+  const pausedProgressMap: Record<string, PausedEventProgress> = {};
+  for (const [id, progress] of Object.entries(state.pausedProgressMap)) {
+    if (enabledEventIds.has(id)) {
+      pausedProgressMap[id] = progress;
+    } else {
+      changed = true;
+    }
+  }
+
+  const interruptedEventId =
+    state.interruptedEventId && enabledEventIds.has(state.interruptedEventId)
+      ? state.interruptedEventId
+      : null;
+  if (interruptedEventId !== state.interruptedEventId) changed = true;
+
+  const undoSnapshot =
+    state.undoSnapshot && enabledEventIds.has(state.undoSnapshot.eventId)
+      ? state.undoSnapshot
+      : null;
+  if (undoSnapshot !== state.undoSnapshot) changed = true;
+
+  const cleaned: DailySessionState = changed
+    ? {
+        ...state,
+        completedRequiredIds,
+        parentSkippedRequiredIds,
+        onDemandRunCount,
+        pausedProgressMap,
+        interruptedEventId,
+        undoSnapshot,
+      }
+    : state;
+
+  if (
+    cleaned.status === 'running_event' &&
+    (!cleaned.activeEvent || !enabledEventIds.has(cleaned.activeEvent.eventId))
+  ) {
+    return board(cleaned, nowMs);
+  }
+  if (
+    cleaned.status === 'celebrating' &&
+    (!cleaned.celebratingEventId || !enabledEventIds.has(cleaned.celebratingEventId))
+  ) {
+    return board(cleaned, nowMs);
+  }
+  return cleaned;
+}
+
+export function reconcileSessionWithSchedule(
+  state: DailySessionState,
+  schedule: ScheduleOverrideConfig
+): DailySessionState {
+  if (state.isRehearsal) return state;
+  if (isSchoolDay(state.dateKey, schedule).isSchoolDay) return state;
+  if (
+    state.status === 'board' ||
+    state.status === 'running_event' ||
+    state.status === 'celebrating' ||
+    (state.status === 'finished' && Boolean(state.wasAbortedByParent))
+  ) {
+    return {
+      ...createInitialDailySession(state.dateKey, false),
+      assignedStoryIndex: state.assignedStoryIndex,
+    };
+  }
+  return state;
 }
 
 export function parentAbortSession(state: DailySessionState): DailySessionState {

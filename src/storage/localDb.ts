@@ -1,12 +1,7 @@
-import type {
-  ChildProfile,
-  DailySessionState,
-  EventDefinition,
-  FlowDefinition,
-  ScheduleOverrideConfig,
-  StarLedger,
-  WishItem,
-} from '../core/types';
+import {
+  parseAndValidateBackupJson,
+  type PersistedAppBundle,
+} from '../core/bundleValidation';
 
 const DB_NAME = 'doudou_bunny_clock_v1';
 const DB_VERSION = 1;
@@ -14,15 +9,7 @@ const DB_VERSION = 1;
 const STORE_KV = 'kv';
 const STORE_BLOBS = 'audio_blobs';
 
-export interface AppPersistedBundle {
-  profile: ChildProfile;
-  events: EventDefinition[];
-  flow: FlowDefinition;
-  schedule: ScheduleOverrideConfig;
-  ledger: StarLedger;
-  wishes: WishItem[];
-  dailySession: DailySessionState | null;
-}
+export type AppPersistedBundle = PersistedAppBundle;
 
 export interface BackupFilePayload {
   schemaVersion: 1;
@@ -213,16 +200,21 @@ export async function exportBackupPayload(bundle: AppPersistedBundle): Promise<s
 }
 
 export async function importBackupPayload(rawJson: string): Promise<AppPersistedBundle> {
-  const parsed = JSON.parse(rawJson) as BackupFilePayload;
-  if (!parsed || parsed.schemaVersion !== 1 || !parsed.bundle) {
-    throw new Error('备份文件格式不正确');
-  }
-  if (parsed.audioBlobsBase64) {
-    for (const [id, item] of Object.entries(parsed.audioBlobsBase64)) {
-      const blob = base64ToBlob(item.base64, item.mimeType);
-      await saveAudioBlob(id, blob);
+  const { bundle, audioBlobsBase64 } = parseAndValidateBackupJson(rawJson);
+
+  // Validate and decode ALL audio blobs BEFORE writing anything to IndexedDB
+  const decodedBlobs: Array<[string, Blob]> = [];
+  for (const [id, item] of Object.entries(audioBlobsBase64)) {
+    try {
+      decodedBlobs.push([id, base64ToBlob(item.base64, item.mimeType)]);
+    } catch {
+      throw new Error(`备份文件损坏：语音附件「${id}」解码失败`);
     }
   }
-  await saveKv('bundle', parsed.bundle);
-  return parsed.bundle;
+
+  for (const [id, blob] of decodedBlobs) {
+    await saveAudioBlob(id, blob);
+  }
+  await saveKv('bundle', bundle);
+  return bundle;
 }

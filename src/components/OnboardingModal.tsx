@@ -32,7 +32,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [soundTested, setSoundTested] = useState(profile.hasConfirmedSoundTest);
   const [isTestingSound, setIsTestingSound] = useState(false);
 
-  const recorder = useVoiceRecorder(3500);
+  const recorder = useVoiceRecorder(3000);
 
   useEffect(() => {
     return () => {
@@ -117,8 +117,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-box">
-        <h2 style={{ margin: '0 0 6px' }}>1 分钟设好早安座钟</h2>
+      <div className="modal-box modal-frame">
+        <div className="modal-scroll-body">
+          <h2 style={{ margin: '0 0 6px' }}>1 分钟设好早安座钟</h2>
         <p style={{ margin: '0 0 16px', color: '#7c6a63', fontSize: 14 }}>
           所有录音、照片与作息全部保存在这台设备本机，断网也能完整使用。陪伴玩偶为「豆豆兔」，与 48 段离线温柔女声保持一致。
         </p>
@@ -163,17 +164,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         <div className="form-row">
           <label style={{ fontWeight: 800, fontSize: 14 }}>
-            可选：录 2 秒你平时喊她小名的声音（每次提醒前亲切呼唤，到点自动保存）
+            可选：录约 3 秒你平时喊她小名的声音（每次提醒前亲切呼唤，到点自动保存）
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="btn-secondary" onClick={() => void handleRecordNicknameToggle()}>
-              {recorder.isRecording
-                ? '正在录音… 点此结束'
+            <button
+              type="button"
+              className={`btn-secondary ${recorder.isRecording ? 'is-recording-btn' : ''}`}
+              disabled={recorder.isRequestingPermission}
+              onClick={() => void handleRecordNicknameToggle()}
+            >
+              {recorder.isRequestingPermission
+                ? '正在请求麦克风权限…'
+                : recorder.isRecording
+                ? `录音中（剩余 ${recorder.remainingSeconds} 秒）· 点此结束`
                 : nicknameAudioId
                 ? '重新录一声小名'
-                : '点此录一声小名（2 秒）'}
+                : '点此录一声小名（约 3 秒）'}
             </button>
-            {nicknameAudioId && !recorder.isRecording && (
+            {nicknameAudioId && !recorder.isRecording && !recorder.isRequestingPermission && (
               <>
                 <button type="button" className="btn-secondary" onClick={() => void handlePreviewNickname()}>
                   试听小名
@@ -183,11 +191,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </button>
               </>
             )}
-            {(recordNotice || (nicknameAudioId && !recorder.isRecording)) && (
-              <span style={{ fontSize: 13, color: '#3e8e5a', fontWeight: 800 }}>
-                {recordNotice || '已录好专属呼唤'}
+            {recorder.isRequestingPermission && (
+              <span style={{ fontSize: 13, color: '#9c6e2f', fontWeight: 800 }}>
+                请在浏览器弹出的提示中允许使用麦克风…
               </span>
             )}
+            {!recorder.isRequestingPermission &&
+              (recordNotice || (nicknameAudioId && !recorder.isRecording)) && (
+                <span style={{ fontSize: 13, color: '#3e8e5a', fontWeight: 800 }}>
+                  {recordNotice || '已录好专属呼唤'}
+                </span>
+              )}
             {recorder.errorMsg && <span style={{ color: '#c95252', fontSize: 13 }}>{recorder.errorMsg}</span>}
           </div>
         </div>
@@ -246,6 +260,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           >
             完成设置，进入早安座钟
           </button>
+        </div>
         </div>
       </div>
     </div>

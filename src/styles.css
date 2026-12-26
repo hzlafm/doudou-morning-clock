@@ -467,7 +467,7 @@ body,
   color: var(--text-primary);
 }
 
-/* Bedside Night Clock Display (Night Dormant Screen) */
+/* Desk & Bedside Clock Display (Rest Day, Daytime Dormant, and Night Dormant) */
 .bedside-clock-block {
   display: flex;
   flex-direction: column;
@@ -481,16 +481,25 @@ body,
   letter-spacing: 2px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: #f8ebd4;
-  text-shadow: 0 4px 24px rgba(248, 222, 166, 0.22);
+  color: var(--text-primary);
+  text-shadow: 0 4px 18px rgba(124, 86, 52, 0.12);
 }
 
 .bedside-clock-date {
   margin-top: 8px;
   font-size: 15px;
   font-weight: 700;
-  color: #c2bdd8;
+  color: var(--text-secondary);
   letter-spacing: 0.6px;
+}
+
+.is-night .bedside-clock-digits {
+  color: #f8ebd4;
+  text-shadow: 0 4px 24px rgba(248, 222, 166, 0.22);
+}
+
+.is-night .bedside-clock-date {
+  color: #c2bdd8;
 }
 
 .rehearsal-result-badge {
@@ -917,9 +926,79 @@ body,
   box-shadow: 0 24px 56px rgba(42, 28, 18, 0.24);
 }
 
+/* Clip outer rounded corners cleanly so inner scrollbars never slice modal radius */
+.modal-box.modal-frame {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-top-fixed {
+  padding: 20px 24px 0;
+  flex-shrink: 0;
+  background: #fffcf8;
+}
+
+.modal-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 24px;
+  scrollbar-gutter: stable;
+}
+
+.modal-scroll-body.admin-scroll-body {
+  padding: 14px 24px 22px;
+}
+
 .modal-box.admin-modal {
   width: min(820px, 95dvw);
-  min-height: min(580px, 84dvh);
+  height: min(680px, 88dvh);
+}
+
+/* Soft native-feeling inset scrollbars across islands and modals */
+.frosted-island,
+.soft-board-list,
+.modal-box,
+.modal-scroll-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 118, 96, 0.34) transparent;
+}
+
+.frosted-island::-webkit-scrollbar,
+.soft-board-list::-webkit-scrollbar,
+.modal-box::-webkit-scrollbar,
+.modal-scroll-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.frosted-island::-webkit-scrollbar-track,
+.soft-board-list::-webkit-scrollbar-track,
+.modal-box::-webkit-scrollbar-track,
+.modal-scroll-body::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 14px;
+}
+
+.frosted-island::-webkit-scrollbar-thumb,
+.soft-board-list::-webkit-scrollbar-thumb,
+.modal-box::-webkit-scrollbar-thumb,
+.modal-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(148, 118, 96, 0.32);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.frosted-island::-webkit-scrollbar-thumb:hover,
+.soft-board-list::-webkit-scrollbar-thumb:hover,
+.modal-box::-webkit-scrollbar-thumb:hover,
+.modal-scroll-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 118, 96, 0.52);
+  background-clip: content-box;
 }
 
 .modal-header {
@@ -1010,6 +1089,36 @@ body,
   cursor: pointer;
 }
 
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-secondary.has-custom-audio {
+  background: #edf9f1;
+  border-color: #9bd8ae;
+  color: #247241;
+}
+
+.btn-secondary.is-recording-btn {
+  background: #fff0f4;
+  border-color: #e46c8a;
+  color: #b93658;
+}
+
+.custom-audio-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e3f6e9;
+  border: 1px solid #9bd8ae;
+  color: #247241;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .btn-secondary.is-playing-chip {
   background: #e2f6e8;
   border-color: #69be85;
@@ -1084,6 +1193,16 @@ body,
   flex-wrap: nowrap;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.modal-top-fixed .tabs-bar {
+  margin-bottom: 0;
 }
 
 .tab-btn {
@@ -1188,8 +1307,24 @@ body,
     border-radius: 22px;
   }
 
+  .modal-box.modal-frame {
+    padding: 0;
+  }
+
+  .modal-top-fixed {
+    padding: 15px 15px 0;
+  }
+
+  .modal-scroll-body {
+    padding: 16px 15px;
+  }
+
+  .modal-scroll-body.admin-scroll-body {
+    padding: 12px 15px 16px;
+  }
+
   .modal-box.admin-modal {
-    min-height: 0;
+    height: min(620px, 90dvh);
   }
 
   .modal-grid-2,
@@ -1410,6 +1545,18 @@ body,
   }
 
   .modal-box.admin-modal {
-    min-height: 0;
+    height: 90dvh;
+  }
+
+  .modal-top-fixed {
+    padding: 12px 16px 0;
+  }
+
+  .modal-top-fixed .modal-header {
+    margin-bottom: 8px;
+  }
+
+  .modal-scroll-body.admin-scroll-body {
+    padding: 10px 16px 14px;
   }
 }

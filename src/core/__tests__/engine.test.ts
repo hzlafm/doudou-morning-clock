@@ -3,8 +3,16 @@ import {
   ADVENTURE_STORIES,
   DEFAULT_EVENTS,
   DEFAULT_MORNING_FLOW,
+  DEFAULT_PROFILE,
   DEFAULT_SCHEDULE_OVERRIDE,
+  DEFAULT_STAR_LEDGER,
+  DEFAULT_WISHES,
 } from '../defaults';
+import {
+  adjustStarLedger,
+  normalizeWishes,
+  parseAndValidateBackupJson,
+} from '../bundleValidation';
 import { getDeadlineEndMs, isSchoolDay } from '../holidayCalendar';
 import {
   computeActiveCircleSnapshot,
@@ -19,6 +27,8 @@ import {
   parentAddTwoMinutes,
   parentRestoreCompletedEvent,
   parentSkipEvent,
+  reconcileSessionWithFlow,
+  reconcileSessionWithSchedule,
   recordStoryPlayed,
   resolveScreenPhase,
   returnToBoard,
@@ -338,5 +348,235 @@ describe('早晨状态机', () => {
     story = recordStoryPlayed(story);
     story = recordStoryPlayed(story);
     expect(story.storyPlayCount).toBe(2);
+  });
+
+  it('回归 Bug 1：运行中删除自定义事件或隐藏内置任务时自动退回看板，不白屏也不继续执行已隐藏任务', () => {
+    const date = '2026-04-13';
+    const customEv = {
+      ...map.dress,
+      id: 'custom_braid',
+      title: '梳小辫子',
+      isBuiltIn: false,
+      prompts: { startText: '开始梳小辫子', doneText: '梳好啦' },
+    };
+    const eventsWithCustom = { ...map, custom_braid: customEv };
+    const flowWithCustom = {
+      ...DEFAULT_MORNING_FLOW,
+      items: [
+        ...DEFAULT_MORNING_FLOW.items.slice(0, 5),
+        { eventId: 'custom_braid', position: 'flexible_middle' as const, order: 5, enabled: true },
+        { ...DEFAULT_MORNING_FLOW.items[5], order: 6 },
+      ],
+    };
+
+    let state = createInitialDailySession(date, true);
+    state = startMorningSession(state, flowWithCustom, eventsWithCustom, at(date, '08:00')).state;
+    state = completeEvent(state, 'wakeup', 'from_circle', flowWithCustom, eventsWithCustom, at(date, '08:01')).state;
+    state = tickSession(state, flowWithCustom, eventsWithCustom, at(date, '08:02')).state;
+    state = selectEventFromBoard(state, 'custom_braid', flowWithCustom, eventsWithCustom, at(date, '08:03')).state;
+    expect(state.status).toBe('running_event');
+    expect(state.activeEvent?.eventId).toBe('custom_braid');
+
+    // Delete custom event mid-run -> reconciles cleanly back to board
+    const afterDelete = reconcileSessionWithFlow(state, DEFAULT_MORNING_FLOW, map, at(date, '08:04'));
+    expect(afterDelete.status).toBe('board');
+    expect(afterDelete.activeEvent).toBeNull();
+
+    // Hide built-in event mid-run -> reconciles cleanly back to board and clears paused state
+    let builtInState = selectEventFromBoard(afterDelete, 'dress', DEFAULT_MORNING_FLOW, map, at(date, '08:05')).state;
+    const flowHiddenDress = {
+      ...DEFAULT_MORNING_FLOW,
+      items: DEFAULT_MORNING_FLOW.items.map((it) =>
+        it.eventId === 'dress' ? { ...it, enabled: false } : it
+      ),
+    };
+    const afterHide = reconcileSessionWithFlow(builtInState, flowHiddenDress, map, at(date, '08:06'));
+    expect(afterHide.status).toBe('board');
+    expect(afterHide.activeEvent).toBeNull();
+    expect(afterHide.pausedProgressMap.dress).toBeUndefined();
+
+    // If dress was interrupted by toilet, hiding dress prevents toilet finish from resuming hidden dress
+    let interrupted = selectEventFromBoard(afterDelete, 'dress', DEFAULT_MORNING_FLOW, map, at(date, '08:05')).state;
+    interrupted = selectEventFromBoard(interrupted, 'toilet', DEFAULT_MORNING_FLOW, map, at(date, '08:06')).state;
+    interrupted = reconcileSessionWithFlow(interrupted, flowHiddenDress, map, at(date, '08:07'));
+    expect(interrupted.interruptedEventId).toBeNull();
+    interrupted = completeEvent(interrupted, 'toilet', 'from_circle', flowHiddenDress, map, at(date, '08:08')).state;
+    const postToilet = tickSession(interrupted, flowHiddenDress, map, at(date, '08:09')).state;
+    expect(postToilet.status).toBe('board');
+    expect(postToilet.activeEvent).toBeNull();
+  });
+
+  it('回归 Bug 2：早上已经开局后在后台设为今日休息，立即结束当前真实流程并切到今日休息屏', () => {
+    const date = '2026-04-13'; // Monday school day
+    let realState = createInitialDailySession(date, false);
+    realState = startMorningSession(realState, DEFAULT_MORNING_FLOW, map, at(date, '08:00')).state;
+    expect(
+      resolveScreenPhase(new Date('2026-04-13T08:02:00'), realState, DEFAULT_MORNING_FLOW, DEFAULT_SCHEDULE_OVERRIDE)
+    ).toBe('morning_active');
+
+    const restTodaySchedule = {
+      ...DEFAULT_SCHEDULE_OVERRIDE,
+      manualRestDates: [date],
+    };
+    expect(
+      resolveScreenPhase(new Date('2026-04-13T08:02:00'), realState, DEFAULT_MORNING_FLOW, restTodaySchedule)
+    ).toBe('evening_or_rest_dormant');
+
+    const reconciled = reconcileSessionWithSchedule(realState, restTodaySchedule);
+    expect(reconciled.status).toBe('idle');
+    expect(reconciled.activeEvent).toBeNull();
+    expect(reconciled.assignedStoryIndex).toBe(realState.assignedStoryIndex);
+
+    // Rehearsal session stays unaffected by real schedule rest toggle
+    let rehearsal = createInitialDailySession(date, true);
+    rehearsal = startMorningSession(rehearsal, DEFAULT_MORNING_FLOW, map, at(date, '08:00')).state;
+    expect(reconcileSessionWithSchedule(rehearsal, restTodaySchedule)).toBe(rehearsal);
+  });
+
+  it('回归 Bug 5：上厕所中途点换别的做后，再完成上厕所不会乱跳回很早之前挂起的任务', () => {
+    const date = '2026-04-13';
+    let state = createInitialDailySession(date);
+    state = startMorningSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:00')).state;
+    state = completeEvent(state, 'wakeup', 'from_circle', DEFAULT_MORNING_FLOW, map, at(date, '08:01')).state;
+    state = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:02')).state;
+
+    // 1) Start dress -> go to toilet -> click "换别的做" -> start wash -> return -> go to toilet -> finish toilet => lands on board, NOT dress
+    state = selectEventFromBoard(state, 'dress', DEFAULT_MORNING_FLOW, map, at(date, '08:03')).state;
+    state = selectEventFromBoard(state, 'toilet', DEFAULT_MORNING_FLOW, map, at(date, '08:04')).state;
+    expect(state.interruptedEventId).toBe('dress');
+
+    state = returnToBoard(state, at(date, '08:05'));
+    expect(state.interruptedEventId).toBeNull();
+
+    state = selectEventFromBoard(state, 'wash', DEFAULT_MORNING_FLOW, map, at(date, '08:06')).state;
+    state = returnToBoard(state, at(date, '08:07'));
+    state = selectEventFromBoard(state, 'toilet', DEFAULT_MORNING_FLOW, map, at(date, '08:08')).state;
+    expect(state.interruptedEventId).toBeNull();
+
+    state = completeEvent(state, 'toilet', 'from_circle', DEFAULT_MORNING_FLOW, map, at(date, '08:09')).state;
+    state = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:10')).state;
+    expect(state.status).toBe('board');
+    expect(state.activeEvent).toBeNull();
+
+    // 2) If going to toilet directly from wash -> finishing toilet resumes wash (the recent task), never dress
+    state = selectEventFromBoard(state, 'wash', DEFAULT_MORNING_FLOW, map, at(date, '08:11')).state;
+    state = selectEventFromBoard(state, 'toilet', DEFAULT_MORNING_FLOW, map, at(date, '08:12')).state;
+    expect(state.interruptedEventId).toBe('wash');
+    state = completeEvent(state, 'toilet', 'from_circle', DEFAULT_MORNING_FLOW, map, at(date, '08:13')).state;
+    state = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:14')).state;
+    expect(state.status).toBe('running_event');
+    expect(state.activeEvent?.eventId).toBe('wash');
+  });
+});
+
+describe('账本调整、愿望非空与家庭备份校验', () => {
+  it('回归 Bug 3：手动 +1 再 -1 星星时，可用星星和累计星星同步退回且不破坏已兑换差额', () => {
+    const plus = adjustStarLedger(DEFAULT_STAR_LEDGER, 1);
+    expect(plus.actualDelta).toBe(1);
+    expect(plus.ledger.availableStars).toBe(1);
+    expect(plus.ledger.totalEarnedStars).toBe(1);
+
+    const minus = adjustStarLedger(plus.ledger, -1);
+    expect(minus.actualDelta).toBe(-1);
+    expect(minus.ledger.availableStars).toBe(0);
+    expect(minus.ledger.totalEarnedStars).toBe(0);
+
+    // Already at 0 -> cannot drop negative
+    expect(adjustStarLedger(minus.ledger, -1).actualDelta).toBe(0);
+
+    // With 6 stars already redeemed (available: 4, total: 10): +1 -> 5/11, -1 -> 4/10
+    const withRedeemed = { ...DEFAULT_STAR_LEDGER, availableStars: 4, totalEarnedStars: 10 };
+    const up = adjustStarLedger(withRedeemed, 1).ledger;
+    expect(up).toMatchObject({ availableStars: 5, totalEarnedStars: 11 });
+    const down = adjustStarLedger(up, -1).ledger;
+    expect(down).toMatchObject({ availableStars: 4, totalEarnedStars: 10 });
+  });
+
+  it('回归 Bug 4 & 7：导入旧备份自动清理自定义事件错绑语音、补全空白愿望，损坏/缺字段备份被拦截拒绝', () => {
+    const legacyBackup = {
+      schemaVersion: 1,
+      exportedAt: '2026-04-01T00:00:00.000Z',
+      bundle: {
+        profile: DEFAULT_PROFILE,
+        events: [
+          ...DEFAULT_EVENTS,
+          {
+            ...DEFAULT_EVENTS[1],
+            id: 'custom_legacy_braid',
+            title: '梳小辫子',
+            isBuiltIn: false,
+            prompts: {
+              startKey: 'dress_start',
+              doneKey: 'dress_done',
+              startText: '开始梳小辫子',
+              doneText: '梳好啦',
+            },
+          },
+        ],
+        flow: {
+          ...DEFAULT_MORNING_FLOW,
+          items: [
+            ...DEFAULT_MORNING_FLOW.items.slice(0, 5),
+            { eventId: 'custom_legacy_braid', position: 'flexible_middle', order: 5, enabled: true },
+            { ...DEFAULT_MORNING_FLOW.items[5], order: 6 },
+          ],
+        },
+        schedule: DEFAULT_SCHEDULE_OVERRIDE,
+        ledger: DEFAULT_STAR_LEDGER,
+        wishes: [
+          ...DEFAULT_WISHES,
+          { id: 'w_blank', title: '   ', targetStars: 5, redeemedCount: 0, lastRedeemedAt: null },
+        ],
+        dailySession: null,
+      },
+      audioBlobsBase64: {},
+    };
+
+    const parsed = parseAndValidateBackupJson(JSON.stringify(legacyBackup));
+    const legacyCustom = parsed.bundle.events.find((e) => e.id === 'custom_legacy_braid');
+    expect(legacyCustom).toBeDefined();
+    expect(legacyCustom?.prompts.startKey).toBeUndefined();
+    expect(legacyCustom?.prompts.doneKey).toBeUndefined();
+    expect(parsed.bundle.wishes.every((w) => w.title.trim().length > 0)).toBe(true);
+    expect(normalizeWishes([{ id: 'x', title: '', targetStars: 3, redeemedCount: 0, lastRedeemedAt: null }])[0].title).toBe(
+      '周末小愿望'
+    );
+
+    // Corrupted / missing-field backups must throw BEFORE touching storage
+    expect(() => parseAndValidateBackupJson('not json')).toThrow();
+    expect(() => parseAndValidateBackupJson(JSON.stringify({ schemaVersion: 1, bundle: {} }))).toThrow();
+    expect(() =>
+      parseAndValidateBackupJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          bundle: { ...legacyBackup.bundle, flow: { ...DEFAULT_MORNING_FLOW, items: [] } },
+        })
+      )
+    ).toThrow();
+    expect(() =>
+      parseAndValidateBackupJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          bundle: { ...legacyBackup.bundle, flow: { ...DEFAULT_MORNING_FLOW, startClock: 'invalid' } },
+        })
+      )
+    ).toThrow();
+    expect(() =>
+      parseAndValidateBackupJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          bundle: { ...legacyBackup.bundle, ledger: { availableStars: -5 } },
+        })
+      )
+    ).toThrow();
+    expect(() =>
+      parseAndValidateBackupJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          bundle: legacyBackup.bundle,
+          audioBlobsBase64: { bad: { mimeType: 123 } },
+        })
+      )
+    ).toThrow();
   });
 });
