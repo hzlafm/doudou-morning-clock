@@ -1,10 +1,14 @@
 import type {
+  BreakfastVariantId,
+  BreakfastVariantOption,
   BuiltInMusicId,
   BuiltInMusicTrack,
   ChildProfile,
   EventDefinition,
   EventMusicConfig,
   FlowDefinition,
+  OutfitVariantId,
+  OutfitVariantOption,
   ScheduleOverrideConfig,
   StarLedger,
   VoicePackId,
@@ -13,6 +17,87 @@ import type {
 } from './types';
 
 export const DEFAULT_VOICE_PACK_ID: VoicePackId = 'xiaoxiao';
+
+export const DEFAULT_OUTFIT_ID: OutfitVariantId = 'sunny_cardigan';
+
+export const DEFAULT_BREAKFAST_ID: BreakfastVariantId = 'porridge_buns';
+
+export const OUTFIT_VARIANTS: OutfitVariantOption[] = [
+  {
+    id: 'sunny_cardigan',
+    label: '鹅黄开衫配浅蓝短裤',
+    dressStageCaptions: [
+      '豆豆兔拿好浅蓝小短裤准备穿上…',
+      '穿好小裤子啦，正在套鹅黄小开衫咯！',
+      '浅蓝小短裤和鹅黄小开衫都穿得整整齐齐～',
+    ],
+  },
+  {
+    id: 'mint_cardigan',
+    label: '薄荷绿开衫配燕麦短裤',
+    dressStageCaptions: [
+      '豆豆兔拿好燕麦色小短裤准备穿上…',
+      '穿好小裤子啦，正在套薄荷绿小开衫咯！',
+      '燕麦小短裤和薄荷绿开衫穿得清爽又精神～',
+    ],
+  },
+  {
+    id: 'sky_cardigan',
+    label: '晴空蓝开衫配暖卡其短裤',
+    dressStageCaptions: [
+      '豆豆兔拿好暖卡其小短裤准备穿上…',
+      '穿好小裤子啦，正在套晴空蓝小开衫咯！',
+      '暖卡其小短裤和晴空蓝开衫穿得真好看～',
+    ],
+  },
+];
+
+export const BREAKFAST_VARIANTS: BreakfastVariantOption[] = [
+  {
+    id: 'porridge_buns',
+    label: '热粥与小包子',
+    breakfastStageCaptions: [
+      '豆豆兔系好花边围兜，面前满满一碗热粥和小包子～',
+      '已经吃掉半碗早点啦，专心一口一口吃真香！',
+      '小碗吃得干干净净啦，拿小餐巾擦擦嘴巴～',
+    ],
+  },
+  {
+    id: 'milk_toast',
+    label: '温牛奶与荷包蛋烤吐司',
+    breakfastStageCaptions: [
+      '豆豆兔系好花边围兜，今天吃荷包蛋烤吐司、红草莓和温牛奶～',
+      '吐司吃掉一半啦，端起小杯子喝口温牛奶真香！',
+      '早点吃得干干净净啦，拿小餐巾擦擦嘴巴～',
+    ],
+  },
+  {
+    id: 'milk_buns',
+    label: '温牛奶与奶香小包子',
+    breakfastStageCaptions: [
+      '豆豆兔系好花边围兜，今天喝暖暖的温牛奶配白白小包子～',
+      '小包子吃掉一个啦，再端起小杯子喝口温牛奶～',
+      '牛奶和小包子都吃完啦，拿小餐巾擦擦嘴巴～',
+    ],
+  },
+];
+
+export function resolveEventStageCaption(
+  event: EventDefinition,
+  stageIndex: number,
+  outfitId: OutfitVariantId = DEFAULT_OUTFIT_ID,
+  breakfastId: BreakfastVariantId = DEFAULT_BREAKFAST_ID
+): string {
+  if (event.isBuiltIn && event.id === 'dress') {
+    const outfit = OUTFIT_VARIANTS.find((v) => v.id === outfitId) ?? OUTFIT_VARIANTS[0];
+    return outfit.dressStageCaptions[stageIndex] ?? outfit.dressStageCaptions[0];
+  }
+  if (event.isBuiltIn && event.id === 'breakfast') {
+    const breakfast = BREAKFAST_VARIANTS.find((v) => v.id === breakfastId) ?? BREAKFAST_VARIANTS[0];
+    return breakfast.breakfastStageCaptions[stageIndex] ?? breakfast.breakfastStageCaptions[0];
+  }
+  return event.stageCaptions[stageIndex] ?? event.prompts.startText;
+}
 
 export const DEFAULT_WAKEUP_MUSIC_ID: BuiltInMusicId = 'kindergarten_wakeup';
 

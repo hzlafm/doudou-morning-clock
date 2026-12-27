@@ -1,5 +1,5 @@
 import React from 'react';
-import type { SceneId } from '../core/types';
+import type { BreakfastVariantId, OutfitVariantId, SceneId } from '../core/types';
 import { resolvePlushSceneImage, type SpecialSceneMode } from './sceneManifest';
 
 interface DoudouBunnySceneProps {
@@ -9,6 +9,8 @@ interface DoudouBunnySceneProps {
   isLateDeparture?: boolean;
   specialMode?: SpecialSceneMode;
   isNightDim?: boolean;
+  outfitId?: OutfitVariantId;
+  breakfastId?: BreakfastVariantId;
 }
 
 /**
@@ -24,6 +26,8 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = ({
   isLateDeparture = false,
   specialMode,
   isNightDim = false,
+  outfitId = 'sunny_cardigan',
+  breakfastId = 'porridge_buns',
 }) => {
   const src = resolvePlushSceneImage({
     sceneId,
@@ -31,6 +35,8 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = ({
     isCelebrating,
     isLateDeparture,
     specialMode,
+    outfitId,
+    breakfastId,
   });
 
   return (

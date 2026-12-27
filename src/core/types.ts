@@ -10,6 +10,22 @@ export type SceneId =
   | 'table_breakfast'
   | 'door_shoes';
 
+export type OutfitVariantId = 'sunny_cardigan' | 'mint_cardigan' | 'sky_cardigan';
+
+export type BreakfastVariantId = 'porridge_buns' | 'milk_toast' | 'milk_buns';
+
+export interface OutfitVariantOption {
+  id: OutfitVariantId;
+  label: string;
+  dressStageCaptions: [string, string, string];
+}
+
+export interface BreakfastVariantOption {
+  id: BreakfastVariantId;
+  label: string;
+  breakfastStageCaptions: [string, string, string];
+}
+
 export type EventIconId =
   | 'sun_wake'
   | 'cardigan_dress'
@@ -158,6 +174,8 @@ export interface DailySessionState {
   storyUnlocked: boolean;
   storyPlayCount: number;
   assignedStoryIndex: number;
+  assignedOutfitId: OutfitVariantId;
+  assignedBreakfastId: BreakfastVariantId;
 }
 
 export interface ScheduleOverrideConfig {

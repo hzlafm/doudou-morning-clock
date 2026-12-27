@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADVENTURE_STORIES,
+  BREAKFAST_VARIANTS,
   BUILT_IN_MUSIC_TRACKS,
   DEFAULT_EVENTS,
   DEFAULT_MORNING_FLOW,
@@ -11,6 +12,8 @@ import {
   DEFAULT_WAKEUP_MUSIC_ID,
   DEFAULT_WISHES,
   getEventMusicTitle,
+  OUTFIT_VARIANTS,
+  resolveEventStageCaption,
   VOICE_PACKS,
 } from '../defaults';
 import {
@@ -31,10 +34,12 @@ import {
 import {
   completeEvent,
   createInitialDailySession,
+  cycleRehearsalVariants,
   parentAbortSession,
   parentAddTwoMinutes,
   parentRestoreCompletedEvent,
   parentSkipEvent,
+  pickDailyVariantsForDate,
   reconcileSessionWithFlow,
   reconcileSessionWithSchedule,
   recordStoryPlayed,
@@ -711,5 +716,86 @@ describe('账本调整、愿望非空与家庭备份校验', () => {
         })
       )
     ).toThrow();
+  });
+
+  it('每日随机衣服与早饭：按日固定不闪烁、跨双休与连续上学日零连撞、9 种组合全覆盖、旧备份无缝升级且彩排支持一键轮换预览', () => {
+    expect(OUTFIT_VARIANTS).toHaveLength(3);
+    expect(BREAKFAST_VARIANTS).toHaveLength(3);
+
+    // Same date always returns identical locked outfit & breakfast
+    const s1 = createInitialDailySession('2026-12-28');
+    const s2 = createInitialDailySession('2026-12-28');
+    expect(s1.assignedOutfitId).toBe(s2.assignedOutfitId);
+    expect(s1.assignedBreakfastId).toBe(s2.assignedBreakfastId);
+
+    // Walk every calendar day of 2026: check consecutive school days (including Friday -> Monday &法定调休补班日!)
+    const seenPairs = new Set<string>();
+    let prevSchoolPick: { date: string; outfitId: string; breakfastId: string } | null = null;
+    const cursor = new Date(Date.UTC(2026, 0, 1));
+    while (cursor.getUTCFullYear() === 2026) {
+      const y = cursor.getUTCFullYear();
+      const m = String(cursor.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(cursor.getUTCDate()).padStart(2, '0');
+      const dateKey = `${y}-${m}-${d}`;
+      const pick = pickDailyVariantsForDate(dateKey);
+      seenPairs.add(`${pick.outfitId}|${pick.breakfastId}`);
+
+      // Check normal weekday streak (Mon-Fri & Fri->Mon) never collides back-to-back
+      const dow = cursor.getUTCDay(); // 1..5 = Mon..Fri
+      if (dow >= 1 && dow <= 5) {
+        if (prevSchoolPick) {
+          expect(
+            pick.outfitId,
+            `${prevSchoolPick.date} -> ${dateKey} 连续工作日衣服不应连撞`
+          ).not.toBe(prevSchoolPick.outfitId);
+          expect(
+            pick.breakfastId,
+            `${prevSchoolPick.date} -> ${dateKey} 连续工作日早饭不应连撞`
+          ).not.toBe(prevSchoolPick.breakfastId);
+        }
+        prevSchoolPick = { date: dateKey, ...pick };
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    // All 3x3 = 9 combinations must be visited
+    expect(seenPairs.size).toBe(9);
+
+    // Stage captions dynamically match the day's outfit & breakfast
+    expect(resolveEventStageCaption(map.dress, 1, 'mint_cardigan', 'porridge_buns')).toContain('薄荷绿');
+    expect(resolveEventStageCaption(map.dress, 1, 'sky_cardigan', 'porridge_buns')).toContain('晴空蓝');
+    expect(resolveEventStageCaption(map.breakfast, 0, 'sunny_cardigan', 'milk_toast')).toContain('荷包蛋烤吐司');
+    expect(resolveEventStageCaption(map.breakfast, 0, 'sunny_cardigan', 'milk_buns')).toContain('温牛奶配白白小包子');
+
+    // Rehearsal mode can cycle through all 9 combinations; real session ignores rehearsal cycling
+    let reh = createInitialDailySession('2026-12-28', true);
+    const rehearsalVisited = new Set<string>();
+    for (let i = 0; i < 9; i += 1) {
+      rehearsalVisited.add(`${reh.assignedOutfitId}|${reh.assignedBreakfastId}`);
+      reh = cycleRehearsalVariants(reh);
+    }
+    expect(rehearsalVisited.size).toBe(9);
+    expect(cycleRehearsalVariants(s1)).toBe(s1);
+
+    // Legacy dailySession without assignedOutfitId / assignedBreakfastId upgrades smoothly
+    const legacySessionBackup = {
+      schemaVersion: 1,
+      exportedAt: '2026-12-28T00:00:00.000Z',
+      bundle: {
+        profile: DEFAULT_PROFILE,
+        events: DEFAULT_EVENTS,
+        flow: DEFAULT_MORNING_FLOW,
+        schedule: DEFAULT_SCHEDULE_OVERRIDE,
+        ledger: DEFAULT_STAR_LEDGER,
+        wishes: DEFAULT_WISHES,
+        dailySession: {
+          ...s1,
+          assignedOutfitId: undefined,
+          assignedBreakfastId: undefined,
+        },
+      },
+    };
+    const upgraded = parseAndValidateBackupJson(JSON.stringify(legacySessionBackup));
+    expect(upgraded.bundle.dailySession?.assignedOutfitId).toBe(s1.assignedOutfitId);
+    expect(upgraded.bundle.dailySession?.assignedBreakfastId).toBe(s1.assignedBreakfastId);
   });
 });

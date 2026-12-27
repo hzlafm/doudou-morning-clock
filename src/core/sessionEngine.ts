@@ -1,13 +1,16 @@
 import type {
   ActiveRunningEvent,
+  BreakfastVariantId,
   DailySessionState,
   EventDefinition,
   FlowDefinition,
+  OutfitVariantId,
   PausedEventProgress,
   ScheduleOverrideConfig,
   ScreenPhase,
   VoiceCue,
 } from './types';
+import { BREAKFAST_VARIANTS, OUTFIT_VARIANTS } from './defaults';
 import { getDeadlineEndMs, isSchoolDay, parseClockOnDate } from './holidayCalendar';
 import { computeEffectiveEventDurationMs, isFlowItemEnabled } from './timeEngine';
 
@@ -164,9 +167,105 @@ function finishCelebration(
   return { state: board({ ...state, interruptedEventId: null }, nowMs), cues: [] };
 }
 
+// 9-step balanced Latin-square schedule: covers all 3x3 = 9 (outfit, breakfast) combinations equally
+// while guaranteeing ZERO adjacent repeats on consecutive school days (including Friday -> next Monday!).
+const LATIN_PAIRS_9: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [1, 1],
+  [2, 2],
+  [0, 1],
+  [1, 2],
+  [2, 0],
+  [0, 2],
+  [1, 0],
+  [2, 1],
+];
+
+function pairForWeekdaySlot(slot: number): readonly [number, number] {
+  const idx = ((slot % 9) + 9) % 9;
+  return LATIN_PAIRS_9[idx];
+}
+
+function thirdDistinctIndex(a: number, b: number): number {
+  for (let candidate = 0; candidate < 3; candidate += 1) {
+    if (candidate !== a && candidate !== b) return candidate;
+  }
+  return (a + 1) % 3;
+}
+
+/**
+ * Deterministically assigns the daily outfit & breakfast for a dateKey:
+ * - Locked for the entire day (refreshing, switching to toilet, or reopening offline never flickers)
+ * - Consecutive weekdays AND Friday -> next Monday never repeat either outfit or breakfast
+ * - Makeup weekend school days (Saturday / Sunday) also avoid colliding with adjacent Friday / Monday
+ */
+export function pickDailyVariantsForDate(dateKey: string): {
+  outfitId: OutfitVariantId;
+  breakfastId: BreakfastVariantId;
+} {
+  const parts = dateKey.split('-').map(Number);
+  const y = parts[0] || 2026;
+  const m = parts[1] || 1;
+  const d = parts[2] || 1;
+  // Reference Monday: 2024-01-01 UTC
+  const refMondayDays = Math.floor(Date.UTC(2024, 0, 1) / 86_400_000);
+  const targetDays = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+  const diffDays = targetDays - refMondayDays;
+  const weekIdx = Math.floor(diffDays / 7);
+  const mon0Day = ((diffDays % 7) + 7) % 7; // 0=Mon .. 4=Fri, 5=Sat, 6=Sun
+
+  let outfitIdx: number;
+  let breakfastIdx: number;
+
+  if (mon0Day <= 4) {
+    const slot = weekIdx * 5 + mon0Day;
+    [outfitIdx, breakfastIdx] = pairForWeekdaySlot(slot);
+  } else {
+    const friPair = pairForWeekdaySlot(weekIdx * 5 + 4);
+    const nextMonPair = pairForWeekdaySlot((weekIdx + 1) * 5);
+    const satOutfit = thirdDistinctIndex(friPair[0], nextMonPair[0]);
+    const satBreakfast = thirdDistinctIndex(friPair[1], nextMonPair[1]);
+    if (mon0Day === 5) {
+      outfitIdx = satOutfit;
+      breakfastIdx = satBreakfast;
+    } else {
+      outfitIdx = thirdDistinctIndex(satOutfit, nextMonPair[0]);
+      breakfastIdx = thirdDistinctIndex(satBreakfast, nextMonPair[1]);
+    }
+  }
+
+  return {
+    outfitId: OUTFIT_VARIANTS[outfitIdx].id,
+    breakfastId: BREAKFAST_VARIANTS[breakfastIdx].id,
+  };
+}
+
+/**
+ * Allows parents in Rehearsal Mode to cycle through all 9 (outfit x breakfast) combinations for preview.
+ */
+export function cycleRehearsalVariants(state: DailySessionState): DailySessionState {
+  if (!state.isRehearsal) return state;
+  const curOut = Math.max(
+    0,
+    OUTFIT_VARIANTS.findIndex((o) => o.id === state.assignedOutfitId)
+  );
+  const curBrk = Math.max(
+    0,
+    BREAKFAST_VARIANTS.findIndex((b) => b.id === state.assignedBreakfastId)
+  );
+  const curPairIdx = LATIN_PAIRS_9.findIndex(([o, b]) => o === curOut && b === curBrk);
+  const nextPair = LATIN_PAIRS_9[(curPairIdx + 1 + LATIN_PAIRS_9.length) % LATIN_PAIRS_9.length];
+  return {
+    ...state,
+    assignedOutfitId: OUTFIT_VARIANTS[nextPair[0]].id,
+    assignedBreakfastId: BREAKFAST_VARIANTS[nextPair[1]].id,
+  };
+}
+
 export function createInitialDailySession(dateKey: string, isRehearsal = false): DailySessionState {
   let hash = 0;
   for (const character of dateKey) hash = (hash * 31 + character.charCodeAt(0)) | 0;
+  const dailyVariants = pickDailyVariantsForDate(dateKey);
   return {
     dateKey,
     isRehearsal,
@@ -195,6 +294,8 @@ export function createInitialDailySession(dateKey: string, isRehearsal = false):
     storyUnlocked: false,
     storyPlayCount: 0,
     assignedStoryIndex: ((hash % 20) + 20) % 20,
+    assignedOutfitId: dailyVariants.outfitId,
+    assignedBreakfastId: dailyVariants.breakfastId,
   };
 }
 
@@ -701,6 +802,8 @@ export function reconcileSessionWithSchedule(
     return {
       ...createInitialDailySession(state.dateKey, false),
       assignedStoryIndex: state.assignedStoryIndex,
+      assignedOutfitId: state.assignedOutfitId,
+      assignedBreakfastId: state.assignedBreakfastId,
     };
   }
   return state;

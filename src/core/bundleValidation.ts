@@ -1,4 +1,5 @@
 import {
+  BREAKFAST_VARIANTS,
   BUILT_IN_MUSIC_TRACKS,
   DEFAULT_EVENTS,
   DEFAULT_MORNING_FLOW,
@@ -8,9 +9,12 @@ import {
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WISHES,
   getDefaultEventMusic,
+  OUTFIT_VARIANTS,
   VOICE_PACKS,
 } from './defaults';
+import { pickDailyVariantsForDate } from './sessionEngine';
 import type {
+  BreakfastVariantId,
   BuiltInMusicId,
   ChildProfile,
   DailySessionState,
@@ -20,6 +24,7 @@ import type {
   FlowDefinition,
   FlowItem,
   FlowPosition,
+  OutfitVariantId,
   SceneId,
   ScheduleOverrideConfig,
   SessionStatus,
@@ -71,6 +76,8 @@ const VALID_SESSION_STATUSES = new Set<SessionStatus>([
 
 const VALID_VOICE_PACK_IDS = new Set<VoicePackId>(VOICE_PACKS.map((v) => v.id));
 const VALID_BUILTIN_MUSIC_IDS = new Set<BuiltInMusicId>(BUILT_IN_MUSIC_TRACKS.map((m) => m.id));
+const VALID_OUTFIT_IDS = new Set<OutfitVariantId>(OUTFIT_VARIANTS.map((o) => o.id));
+const VALID_BREAKFAST_IDS = new Set<BreakfastVariantId>(BREAKFAST_VARIANTS.map((b) => b.id));
 
 export function normalizeEventMusic(
   raw: unknown,
@@ -465,7 +472,22 @@ function validateDailySession(raw: unknown): DailySessionState | null {
   ) {
     throw new Error('备份文件损坏：当日进度明细缺失');
   }
-  return raw as unknown as DailySessionState;
+  const fallbackVariants = pickDailyVariantsForDate(raw.dateKey);
+  const assignedOutfitId: OutfitVariantId =
+    typeof raw.assignedOutfitId === 'string' && VALID_OUTFIT_IDS.has(raw.assignedOutfitId as OutfitVariantId)
+      ? (raw.assignedOutfitId as OutfitVariantId)
+      : fallbackVariants.outfitId;
+  const assignedBreakfastId: BreakfastVariantId =
+    typeof raw.assignedBreakfastId === 'string' &&
+    VALID_BREAKFAST_IDS.has(raw.assignedBreakfastId as BreakfastVariantId)
+      ? (raw.assignedBreakfastId as BreakfastVariantId)
+      : fallbackVariants.breakfastId;
+
+  return {
+    ...(raw as unknown as DailySessionState),
+    assignedOutfitId,
+    assignedBreakfastId,
+  };
 }
 
 export function validateAndNormalizeBundle(rawBundle: unknown): PersistedAppBundle {

@@ -10,6 +10,7 @@ import type {
 } from './core/types';
 import {
   ADVENTURE_STORIES,
+  BREAKFAST_VARIANTS,
   DEFAULT_EVENTS,
   DEFAULT_MORNING_FLOW,
   DEFAULT_PROFILE,
@@ -17,6 +18,8 @@ import {
   DEFAULT_STAR_LEDGER,
   DEFAULT_WISHES,
   getEventMusicTitle,
+  OUTFIT_VARIANTS,
+  resolveEventStageCaption,
 } from './core/defaults';
 import {
   createSafeFallbackBundle,
@@ -41,6 +44,7 @@ import {
 import {
   completeEvent,
   createInitialDailySession,
+  cycleRehearsalVariants,
   parentAbortSession,
   parentAddTwoMinutes,
   parentRestoreCompletedEvent,
@@ -480,6 +484,17 @@ export const App: React.FC = () => {
     soundPlayer.enqueueCues(tr.cues, profile, eventsMap, { interruptPrevious: true });
   };
 
+  const handleCycleRehearsalVariants = () => {
+    if (!isRehearsalActive || !rehearsalSession) return;
+    const next = cycleRehearsalVariants(rehearsalSession);
+    setRehearsalSession(next);
+    const outfitLabel =
+      OUTFIT_VARIANTS.find((o) => o.id === next.assignedOutfitId)?.label ?? '';
+    const breakfastLabel =
+      BREAKFAST_VARIANTS.find((b) => b.id === next.assignedBreakfastId)?.label ?? '';
+    flashHome(`彩排预览已切换：${outfitLabel} · ${breakfastLabel}`);
+  };
+
   const handleExitRehearsal = () => {
     soundPlayer.stopAll();
     setRehearsalSession(null);
@@ -602,6 +617,8 @@ export const App: React.FC = () => {
         isLateDeparture={isLateDeparture}
         specialMode={hasValidRunningEvent ? undefined : specialSceneMode}
         isNightDim={isNightShell}
+        outfitId={activeSession.assignedOutfitId}
+        breakfastId={activeSession.assignedBreakfastId}
       />
 
       {/* Optional Home Standard Reference Photo Polaroid on Left Stage */}
@@ -669,6 +686,14 @@ export const App: React.FC = () => {
                     onClick={() => handleFastForwardRehearsal(3)}
                   >
                     +3分
+                  </button>
+                  <button
+                    type="button"
+                    className="rehearsal-chip-btn"
+                    onClick={handleCycleRehearsalVariants}
+                    title="切换预览每日不同的衣服与早点组合"
+                  >
+                    换装/早点
                   </button>
                 </>
               )}
@@ -881,15 +906,22 @@ export const App: React.FC = () => {
             ? '可以准备收尾啦'
             : `预计还剩 ${remainMinsCeil} 分钟`;
 
+          const activeStageText = resolveEventStageCaption(
+            currentEventDef,
+            runningSnap.stageIndex,
+            activeSession.assignedOutfitId,
+            activeSession.assignedBreakfastId
+          );
+
           const stageCaption = isCelebrating
             ? currentEventDef.prompts.doneText
             : isGentleNoRush
             ? runningSnap.elapsedMs >= 480_000
               ? '需要爸爸妈妈帮忙吗？上完记得冲水把小手洗干净哦～'
-              : currentEventDef.stageCaptions[runningSnap.stageIndex] ?? currentEventDef.prompts.startText
+              : activeStageText
             : runningSnap.isOvertime
             ? '计划时间到啦，做好就来拍拍大按钮收尾吧～'
-            : currentEventDef.stageCaptions[runningSnap.stageIndex] ?? currentEventDef.prompts.startText;
+            : activeStageText;
 
           return (
             <>

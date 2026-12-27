@@ -6,12 +6,15 @@ import {
   ALL_REQUIRED_SCENE_FILES,
   ANIMATED_SCENE_FILES,
   resolvePlushSceneFileName,
+  STATIC_CALM_SCENE_FILES,
   type SpecialSceneMode,
 } from '../../art/sceneManifest';
 import {
   ADVENTURE_STORIES,
+  BREAKFAST_VARIANTS,
   BUILT_IN_MUSIC_TRACKS,
   DEFAULT_EVENTS,
+  OUTFIT_VARIANTS,
   SYSTEM_AUDIO_KEYS,
   VOICE_PACKS,
 } from '../defaults';
@@ -65,7 +68,10 @@ const RAW_EMOJI_REGEX =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
 
 describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
-  it('19 张全套柔光玩偶实拍场景图全部存在且为非空有效 WebP 文件', () => {
+  it('37 张全套柔光玩偶场景图（含 3 套每日随机衣服与 3 套每日随机早饭）全部存在且为非空有效 WebP 文件', () => {
+    expect(ALL_REQUIRED_SCENE_FILES).toHaveLength(37);
+    expect(ANIMATED_SCENE_FILES).toHaveLength(33);
+    expect(STATIC_CALM_SCENE_FILES).toHaveLength(4);
     for (const fileName of ALL_REQUIRED_SCENE_FILES) {
       const fullPath = path.join(SCENES_DIR, fileName);
       expect(fs.existsSync(fullPath), `缺少场景图文件: public/scenes/${fileName}`).toBe(true);
@@ -142,8 +148,18 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
     for (const sceneId of sceneIds) {
       for (const stageIndex of [0, 1, 2]) {
         for (const isCelebrating of [false, true]) {
-          const file = resolvePlushSceneFileName({ sceneId, stageIndex, isCelebrating });
-          expect(validSet.has(file)).toBe(true);
+          for (const outfit of OUTFIT_VARIANTS) {
+            for (const breakfast of BREAKFAST_VARIANTS) {
+              const file = resolvePlushSceneFileName({
+                sceneId,
+                stageIndex,
+                isCelebrating,
+                outfitId: outfit.id,
+                breakfastId: breakfast.id,
+              });
+              expect(validSet.has(file)).toBe(true);
+            }
+          }
         }
       }
     }
@@ -157,7 +173,11 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
       'night_sleep',
     ];
     for (const specialMode of specialModes) {
-      expect(validSet.has(resolvePlushSceneFileName({ specialMode }))).toBe(true);
+      for (const outfit of OUTFIT_VARIANTS) {
+        expect(
+          validSet.has(resolvePlushSceneFileName({ specialMode, outfitId: outfit.id }))
+        ).toBe(true);
+      }
     }
   });
 
