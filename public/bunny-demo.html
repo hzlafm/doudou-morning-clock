@@ -1,0 +1,1471 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>豆豆兔 · 方案一可动角色小样</title>
+    <style>
+      :root {
+        --bg-page: #f5ead9;
+        --bg-card: #fffaf2;
+        --bg-stage-top: #fdf6ea;
+        --bg-stage-bottom: #f3e2c7;
+        --ink-main: #4b312a;
+        --ink-sub: #7d5f54;
+        --border-soft: rgba(114, 78, 63, 0.14);
+        --accent: #e58e73;
+        --accent-strong: #d47153;
+        --accent-soft: #fce8df;
+        --pill-bg: #f6ebdc;
+        --shadow-card: 0 14px 36px rgba(92, 60, 44, 0.1);
+        --radius-lg: 24px;
+        --radius-md: 16px;
+        --radius-pill: 999px;
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: radial-gradient(circle at 20% 10%, #fdf7ec 0%, var(--bg-page) 62%, #ecddc6 100%);
+        color: var(--ink-main);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      }
+
+      .page-shell {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 20px 18px 32px;
+      }
+
+      .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+      }
+
+      .title-wrap {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .title-wrap h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 11px;
+        border-radius: var(--radius-pill);
+        background: var(--accent-soft);
+        color: var(--accent-strong);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--border-soft);
+        background: var(--bg-card);
+        color: var(--ink-main);
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+        transition: transform 0.15s ease, background 0.15s ease;
+      }
+
+      .back-link:hover {
+        background: #fff;
+        transform: translateY(-1px);
+      }
+
+      .demo-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.92fr);
+        gap: 18px;
+        align-items: stretch;
+      }
+
+      .stage-card {
+        position: relative;
+        background: linear-gradient(180deg, var(--bg-stage-top) 0%, var(--bg-stage-bottom) 100%);
+        border: 1px solid var(--border-soft);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-card);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 18px 16px;
+        min-height: 520px;
+        user-select: none;
+      }
+
+      .stage-sunbeam {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(circle at 22% 14%, rgba(255, 250, 232, 0.85) 0%, rgba(255, 250, 232, 0) 46%),
+          radial-gradient(circle at 84% 18%, rgba(255, 235, 210, 0.45) 0%, rgba(255, 235, 210, 0) 40%);
+      }
+
+      .speech-bubble {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        max-width: 440px;
+        min-height: 64px;
+        background: rgba(255, 253, 248, 0.94);
+        border: 1.5px solid rgba(114, 78, 63, 0.15);
+        border-radius: 20px;
+        padding: 12px 16px;
+        box-shadow: 0 6px 18px rgba(105, 70, 50, 0.08);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        transition: border-color 0.2s ease, transform 0.2s ease;
+      }
+
+      .speech-bubble.speaking {
+        border-color: rgba(229, 142, 115, 0.55);
+      }
+
+      .speech-bubble::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -8px;
+        width: 14px;
+        height: 14px;
+        background: rgba(255, 253, 248, 0.94);
+        border-right: 1.5px solid rgba(114, 78, 63, 0.15);
+        border-bottom: 1.5px solid rgba(114, 78, 63, 0.15);
+        transform: translateX(-50%) rotate(45deg);
+      }
+
+      .speech-bubble.speaking::after {
+        border-right-color: rgba(229, 142, 115, 0.55);
+        border-bottom-color: rgba(229, 142, 115, 0.55);
+      }
+
+      .voice-meter {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        height: 22px;
+        flex-shrink: 0;
+      }
+
+      .voice-bar {
+        width: 3.5px;
+        height: 6px;
+        border-radius: 99px;
+        background: #d8c2b2;
+        transition: background 0.15s ease;
+      }
+
+      .speech-bubble.speaking .voice-bar {
+        background: var(--accent-strong);
+      }
+
+      .speech-text {
+        margin: 0;
+        font-size: 14.5px;
+        line-height: 1.5;
+        color: var(--ink-main);
+        flex: 1;
+      }
+
+      .bunny-stage-wrap {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        max-width: 410px;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #bunny-svg {
+        width: 100%;
+        height: auto;
+        max-height: 430px;
+        overflow: visible;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+
+      .stage-hint-row {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--ink-sub);
+        padding: 0 4px;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: var(--radius-pill);
+        background: rgba(255, 250, 242, 0.82);
+        border: 1px solid var(--border-soft);
+        font-weight: 600;
+        color: var(--ink-main);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #87b983;
+      }
+
+      .status-dot.talking {
+        background: var(--accent-strong);
+        box-shadow: 0 0 0 4px rgba(229, 142, 115, 0.25);
+      }
+
+      .controls-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-soft);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-card);
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .control-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .section-label {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink-sub);
+        letter-spacing: 0.02em;
+      }
+
+      .btn-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+        border: 1px solid var(--border-soft);
+        background: var(--pill-bg);
+        color: var(--ink-main);
+        border-radius: 13px;
+        padding: 8px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      button:hover {
+        background: #efe0cb;
+      }
+
+      button:active {
+        transform: scale(0.97);
+      }
+
+      button.active {
+        background: var(--accent-strong);
+        border-color: var(--accent-strong);
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(212, 113, 83, 0.26);
+      }
+
+      .line-btn {
+        justify-content: flex-start;
+        text-align: left;
+        padding: 10px 12px;
+        background: #fff;
+        border-color: rgba(114, 78, 63, 0.16);
+      }
+
+      .line-btn:hover {
+        background: #fdf4ea;
+        border-color: rgba(212, 113, 83, 0.35);
+      }
+
+      .line-btn.playing {
+        background: var(--accent-soft);
+        border-color: var(--accent-strong);
+        color: var(--accent-strong);
+      }
+
+      .line-icon {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        opacity: 0.85;
+      }
+
+      .swatch-dot {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(90, 58, 51, 0.35);
+        flex-shrink: 0;
+      }
+
+      .stop-btn {
+        padding: 4px 10px;
+        font-size: 12px;
+        border-radius: var(--radius-pill);
+        background: #fff;
+      }
+
+      .stop-btn[hidden] {
+        display: none;
+      }
+
+      .divider {
+        height: 1px;
+        background: var(--border-soft);
+        margin: 2px 0;
+      }
+
+      @media (max-width: 840px) {
+        .demo-grid {
+          grid-template-columns: 1fr;
+        }
+        .stage-card {
+          min-height: 440px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="top-bar">
+        <div class="title-wrap">
+          <h1>豆豆兔 · 方案一可动角色小样</h1>
+          <span class="badge">二维实时骨骼 + 语音对口型</span>
+        </div>
+        <a class="back-link" href="./">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+          返回当前座钟
+        </a>
+      </header>
+
+      <main class="demo-grid">
+        <section class="stage-card" id="stage-card">
+          <div class="stage-sunbeam"></div>
+
+          <div class="speech-bubble" id="speech-bubble">
+            <div class="voice-meter" id="voice-meter" aria-hidden="true">
+              <span class="voice-bar"></span>
+              <span class="voice-bar"></span>
+              <span class="voice-bar"></span>
+              <span class="voice-bar"></span>
+            </div>
+            <p class="speech-text" id="speech-text">点右侧任意一句语音，看豆豆兔跟着人声张嘴说话；也可以直接摸摸兔耳朵或点小星星哦。</p>
+          </div>
+
+          <div class="bunny-stage-wrap">
+            <svg id="bunny-svg" viewBox="62 24 296 426" role="img" aria-label="方案一可动豆豆兔小样">
+              <defs>
+                <!-- Soft fur shading & blush -->
+                <radialGradient id="furGrad" cx="46%" cy="32%" r="68%">
+                  <stop offset="0%" stop-color="#FFF0EE" />
+                  <stop offset="68%" stop-color="#FCE1DF" />
+                  <stop offset="100%" stop-color="#F2C8C6" />
+                </radialGradient>
+                <linearGradient id="earInnerGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#F7C7C5" />
+                  <stop offset="78%" stop-color="#F1AEAE" />
+                  <stop offset="100%" stop-color="#E7999B" />
+                </linearGradient>
+                <radialGradient id="blushGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#F29492" stop-opacity="0.72" />
+                  <stop offset="65%" stop-color="#F5A6A3" stop-opacity="0.34" />
+                  <stop offset="100%" stop-color="#F5A6A3" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="cardiganGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop id="cardigan-stop-top" offset="0%" stop-color="#FBE48F" />
+                  <stop id="cardigan-stop-mid" offset="74%" stop-color="#F5D370" />
+                  <stop id="cardigan-stop-bot" offset="100%" stop-color="#E5BC56" />
+                </linearGradient>
+                <linearGradient id="shortsGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop id="shorts-stop-top" offset="0%" stop-color="#9BC3DF" />
+                  <stop id="shorts-stop-bot" offset="100%" stop-color="#7EAAC9" />
+                </linearGradient>
+                <linearGradient id="starGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+                  <stop offset="0%" stop-color="#FFF099" />
+                  <stop offset="65%" stop-color="#FCD95B" />
+                  <stop offset="100%" stop-color="#EDB93E" />
+                </linearGradient>
+                <radialGradient id="groundShadowGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#B9957B" stop-opacity="0.34" />
+                  <stop offset="70%" stop-color="#B9957B" stop-opacity="0.14" />
+                  <stop offset="100%" stop-color="#B9957B" stop-opacity="0" />
+                </radialGradient>
+
+                <!-- Dynamic mouth cavity clip -->
+                <clipPath id="mouthClip">
+                  <path id="mouth-clip-path" d="M 198 232 Q 210 232 222 232 Q 210 232 198 232 Z" />
+                </clipPath>
+              </defs>
+
+              <!-- Soft background sparkles (subtle atmosphere) -->
+              <g id="ambient-sparkles" opacity="0.65" pointer-events="none">
+                <circle cx="88" cy="116" r="3" fill="#FFFDF9" />
+                <circle cx="338" cy="108" r="3.6" fill="#FFFDF9" />
+                <circle cx="348" cy="212" r="2.4" fill="#FFFDF9" />
+                <circle cx="72" cy="264" r="2.6" fill="#FFFDF9" />
+              </g>
+
+              <!-- Ground Shadow -->
+              <ellipse id="ground-shadow" cx="210" cy="434" rx="76" ry="13" fill="url(#groundShadowGrad)" />
+
+              <!-- Character Root (jump / bounce / squash-stretch) -->
+              <g id="bunny-root" transform="translate(0, 0)">
+                <!-- Bare Bunny Feet (anchored near ground) -->
+                <g id="feet-group" class="ink-stroke" stroke="#5A3A33" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                  <!-- Left Foot -->
+                  <path d="M 168 394 C 166 410 164 420 157 427 C 153 431 157 436 168 436 C 181 436 196 435 198 426 C 200 417 200 403 199 394 Z" fill="url(#furGrad)" />
+                  <path d="M 165 435 C 166 430 168 428 170 427 M 176 435 C 176 430 177 428 178 427" fill="none" stroke-width="2.2" opacity="0.72" />
+                  <!-- Right Foot -->
+                  <path d="M 221 394 C 220 403 220 417 222 426 C 224 435 239 436 252 436 C 263 436 267 431 263 427 C 256 420 254 410 252 394 Z" fill="url(#furGrad)" />
+                  <path d="M 255 435 C 254 430 252 428 250 427 M 244 435 C 244 430 243 428 242 427" fill="none" stroke-width="2.2" opacity="0.72" />
+                </g>
+
+                <!-- Upper Body Root (breathing + gentle sway) -->
+                <g id="body-root">
+                  <!-- Fluffy Cotton Tail -->
+                  <g id="tail-group" class="ink-stroke" stroke="#5A3A33" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M 160 356 C 149 349 138 354 139 365 C 132 370 134 382 144 385 C 146 393 158 394 165 386 Z" fill="#FFF3F1" />
+                    <path d="M 145 381 C 148 386 155 387 161 382" fill="none" stroke="#ECC3C1" stroke-width="2.6" />
+                  </g>
+
+                  <!-- Left Arm (behind torso) -->
+                  <g id="arm-left" class="ink-stroke" stroke="#5A3A33" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                    <!-- Left Paw -->
+                    <path d="M 122 332 C 111 339 107 348 112 353 C 116 356 121 353 123 351 C 122 356 127 360 132 357 C 136 355 138 350 138 345 L 136 336 Z" fill="url(#furGrad)" />
+                    <!-- Left Cardigan Sleeve -->
+                    <path d="M 164 286 C 144 295 129 313 118 331 C 122 338 131 345 140 347 C 148 336 158 322 167 315 Z" fill="url(#cardiganGrad)" />
+                    <!-- Cuff ribbing -->
+                    <path d="M 121 327 C 127 334 134 339 142 342" fill="none" stroke-width="2.4" />
+                    <path d="M 125 335 L 129 331 M 131 340 L 135 335" fill="none" stroke-width="2" opacity="0.65" />
+                  </g>
+
+                  <!-- Right Arm (waving hand with cute paw pads!) -->
+                  <g id="arm-right" class="ink-stroke" stroke="#5A3A33" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                    <!-- Raised Open Paw -->
+                    <path d="M 294 268 C 299 258 304 247 311 245 C 316 244 319 248 317 254 C 322 250 328 252 328 258 C 328 263 324 267 320 269 C 324 271 324 277 319 280 C 313 283 305 282 299 278 Z" fill="url(#furGrad)" />
+                    <!-- Cute Pink Paw Pads -->
+                    <ellipse cx="311" cy="268" rx="4.2" ry="3.5" fill="#F2A4A6" stroke="none" />
+                    <circle cx="309" cy="257" r="1.9" fill="#F2A4A6" stroke="none" />
+                    <circle cx="315" cy="259" r="1.9" fill="#F2A4A6" stroke="none" />
+                    <circle cx="318" cy="264" r="1.8" fill="#F2A4A6" stroke="none" />
+                    <!-- Right Cardigan Sleeve -->
+                    <path d="M 255 286 C 272 281 286 270 296 259 C 304 264 310 272 311 281 C 298 295 281 308 260 315 Z" fill="url(#cardiganGrad)" />
+                    <!-- Cuff ribbing -->
+                    <path d="M 291 264 C 298 270 303 276 306 284" fill="none" stroke-width="2.4" />
+                    <path d="M 297 265 L 293 269 M 303 271 L 298 275" fill="none" stroke-width="2" opacity="0.65" />
+                  </g>
+
+                  <!-- Denim / Soft Shorts -->
+                  <g id="shorts-group" class="ink-stroke" stroke="#5A3A33" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M 162 356 L 258 356 L 263 398 C 251 404 231 404 218 399 L 210 385 L 202 399 C 189 404 169 404 157 398 Z" fill="url(#shortsGrad)" />
+                    <!-- Lighter hem cuffs -->
+                    <path id="shorts-cuff-left" d="M 158 391 C 170 396 189 396 203 392 L 202 399 C 189 404 169 404 157 398 Z" fill="#B2D3EB" />
+                    <path id="shorts-cuff-right" d="M 217 392 C 231 396 250 396 262 391 L 263 398 C 251 404 231 404 218 399 Z" fill="#B2D3EB" />
+                    <!-- Fly & pocket stitch -->
+                    <path d="M 210 358 L 210 384" fill="none" stroke-width="2.4" />
+                    <path d="M 164 372 C 173 372 179 367 181 359 M 256 372 C 247 372 241 367 239 359" fill="none" stroke-width="2.1" opacity="0.62" />
+                  </g>
+
+                  <!-- Dangling Star Charm (real spring pendulum physics!) -->
+                  <g id="star-charm-group" class="ink-stroke" stroke="#5A3A33" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer;">
+                    <path d="M 257 359 C 269 363 277 372 280 383" fill="none" stroke="#9D7652" stroke-width="2.4" />
+                    <path d="M 281 379 L 284.8 387.1 L 293.5 388.1 L 287.1 394.1 L 288.8 402.8 L 281 398.6 L 273.2 402.8 L 274.9 394.1 L 268.5 388.1 L 277.2 387.1 Z" fill="url(#starGrad)" />
+                    <circle cx="279" cy="390" r="1.8" fill="#FFFDF0" stroke="none" />
+                  </g>
+
+                  <!-- Knit Cardigan Torso -->
+                  <g id="cardigan-group" class="ink-stroke" stroke="#5A3A33" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                    <!-- Main cardigan silhouette -->
+                    <path d="M 163 280 C 176 274 244 274 257 280 C 264 302 267 334 265 358 C 246 368 174 368 155 358 C 153 334 156 302 163 280 Z" fill="url(#cardiganGrad)" />
+                    <!-- V-neck chest fur peek -->
+                    <path d="M 192 276 C 198 289 205 299 210 305 C 215 299 222 289 228 276 Z" fill="#FFF2F0" />
+                    <!-- Cardigan ribbed collar trim & front placket -->
+                    <path d="M 185 277 C 193 292 201 304 205 310 L 205 364 M 235 277 C 227 292 219 304 215 310 L 215 364" fill="none" stroke-width="2.5" opacity="0.82" />
+                    <!-- Bottom ribbed hem band -->
+                    <path d="M 156 350 C 175 358 245 358 264 350" fill="none" stroke-width="2.4" opacity="0.82" />
+                    <path d="M 168 354 L 167 361 M 181 356 L 180 363 M 194 357 L 194 364 M 226 357 L 226 364 M 239 356 L 240 363 M 252 354 L 253 361" fill="none" stroke-width="1.9" opacity="0.52" />
+                    <!-- Slanted cozy pockets -->
+                    <path d="M 166 339 C 174 335 184 332 190 328 L 193 335 C 186 340 176 344 168 346 Z" fill="#F2CC66" stroke-width="2.2" opacity="0.92" class="pocket-fill" />
+                    <path d="M 254 339 C 246 335 236 332 230 328 L 227 335 C 234 340 244 344 252 346 Z" fill="#F2CC66" stroke-width="2.2" opacity="0.92" class="pocket-fill" />
+                    <!-- 3 cute round wooden buttons -->
+                    <circle cx="210" cy="316" r="3.4" fill="#EBBF58" stroke-width="2.2" class="button-fill" />
+                    <circle cx="210" cy="332" r="3.4" fill="#EBBF58" stroke-width="2.2" class="button-fill" />
+                    <circle cx="210" cy="348" r="3.4" fill="#EBBF58" stroke-width="2.2" class="button-fill" />
+                  </g>
+
+                  <!-- Head Group (pivoted at neck 210, 276) -->
+                  <g id="head-group" class="ink-stroke" stroke="#5A3A33" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+                    <!-- Left Ear Root (pivot ~ 172, 152) -->
+                    <g id="ear-left-root">
+                      <!-- Normal upright left ear -->
+                      <g id="ear-left-up">
+                        <path d="M 157 162 C 133 130 112 72 126 49 C 138 31 162 49 175 84 C 185 111 190 137 190 155 Z" fill="url(#furGrad)" />
+                        <path d="M 162 150 C 145 123 130 78 138 64 C 146 53 161 68 171 96 C 178 117 181 135 180 148 Z" fill="url(#earInnerGrad)" stroke="#BD7A79" stroke-width="1.8" />
+                        <!-- Tiny base ear fur notch -->
+                        <path d="M 164 150 C 165 144 168 142 171 146 C 174 141 177 143 178 149" fill="#FCE1DF" stroke="#5A3A33" stroke-width="2" />
+                      </g>
+                      <!-- Cute folded / flopped left ear (used in wink expression!) -->
+                      <g id="ear-left-flop" opacity="0" style="pointer-events: none;">
+                        <path d="M 188 154 C 186 126 177 95 159 83 C 140 71 114 85 104 111 C 99 124 109 134 123 128 C 136 123 147 110 154 114 C 156 128 158 144 162 158 Z" fill="url(#furGrad)" />
+                        <path d="M 160 95 C 144 87 123 96 114 114 C 112 120 118 123 127 118 C 139 112 151 102 160 105 Z" fill="url(#earInnerGrad)" stroke="#BD7A79" stroke-width="1.7" />
+                        <path d="M 166 148 C 168 141 171 139 174 145" fill="none" stroke="#5A3A33" stroke-width="2.2" />
+                      </g>
+                    </g>
+
+                    <!-- Right Ear Root (pivot ~ 244, 152) -->
+                    <g id="ear-right-root">
+                      <path d="M 228 154 C 228 134 233 105 243 76 C 255 41 279 25 292 43 C 306 65 286 127 262 161 Z" fill="url(#furGrad)" />
+                      <path d="M 239 148 C 239 133 243 112 250 89 C 259 61 274 47 281 59 C 290 73 274 121 257 149 Z" fill="url(#earInnerGrad)" stroke="#BD7A79" stroke-width="1.8" />
+                      <!-- Tiny base ear fur notch -->
+                      <path d="M 241 148 C 242 142 245 141 248 145 C 251 141 254 143 255 149" fill="#FCE1DF" stroke="#5A3A33" stroke-width="2" />
+                    </g>
+
+                    <!-- Head Silhouette (Option 1 soft cheek fur) -->
+                    <path id="head-shape-soft" d="M 164 156 C 176 149 189 145 200 144 C 202 135 208 131 210 139 C 216 132 224 134 222 145 C 234 146 247 151 258 159 C 276 172 287 195 287 216 C 292 221 292 226 286 229 C 291 235 289 241 282 243 C 275 264 249 278 210 278 C 171 278 145 264 138 243 C 131 241 129 235 134 229 C 128 226 128 221 133 216 C 133 195 144 172 164 156 Z" fill="url(#furGrad)" />
+
+                    <!-- Clean Luo Xiaohei silhouette (tucked sleek cheek outline) -->
+                    <path id="head-shape-clean" opacity="0" d="M 164 156 C 177 148 190 145 202 144 C 204 136 209 133 211 140 C 217 134 223 136 221 145 C 234 146 247 151 258 159 C 277 173 288 197 288 222 C 288 256 258 278 210 278 C 162 278 132 256 132 222 C 132 197 143 173 164 156 Z" fill="url(#furGrad)" />
+
+                    <!-- Subtle inner chin shadow for soft volume -->
+                    <path d="M 149 250 C 165 268 188 274 210 274 C 232 274 255 268 271 250 C 254 264 233 269 210 269 C 187 269 166 264 149 250 Z" fill="#EBB9B7" stroke="none" opacity="0.62" />
+
+                    <!-- Face Group (subtle 2.5D parallax shift) -->
+                    <g id="face-group">
+                      <!-- Cheek Blushes -->
+                      <g id="blush-group" pointer-events="none">
+                        <ellipse cx="155" cy="233" rx="19" ry="11.5" fill="url(#blushGrad)" stroke="none" />
+                        <ellipse cx="265" cy="233" rx="19" ry="11.5" fill="url(#blushGrad)" stroke="none" />
+                        <g stroke="#E38987" stroke-width="1.7" opacity="0.62">
+                          <path d="M 147 235 L 150 230 M 153 236 L 156 231 M 159 235 L 162 230" />
+                          <path d="M 258 235 L 261 230 M 264 236 L 267 231 M 270 235 L 273 230" />
+                        </g>
+                      </g>
+
+                      <!-- Tiny expressive eyebrows -->
+                      <g id="brows-group" fill="none" stroke="#6E473E" stroke-width="2.2" opacity="0.55">
+                        <path id="brow-left" d="M 166 190 Q 175 186 184 190" />
+                        <path id="brow-right" d="M 236 190 Q 245 186 254 190" />
+                      </g>
+
+                      <!-- Left Eye -->
+                      <g id="eye-left-wrap" transform="translate(173, 214)">
+                        <!-- Open Eye (scales Y for natural blinking) -->
+                        <g id="eye-left-open">
+                          <ellipse cx="0" cy="0" rx="15" ry="18" fill="#462A24" stroke="#462A24" stroke-width="1.5" />
+                          <g id="pupil-left">
+                            <!-- Warm lower iris crescent -->
+                            <path d="M -10 6.5 C -5.5 14 5.5 14 10 6.5 C 5.8 11 -5.8 11 -10 6.5 Z" fill="#8C5849" stroke="none" />
+                            <!-- Crisp specular highlights -->
+                            <circle cx="-5.2" cy="-6.2" r="5" fill="#FFFFFF" stroke="none" />
+                            <circle cx="5.2" cy="5.5" r="2.1" fill="#FFFFFF" stroke="none" />
+                          </g>
+                          <!-- Upper lash accent -->
+                          <path d="M -15.5 -5 C -11.5 -18 7.5 -20 15 -6" fill="none" stroke="#462A24" stroke-width="3.2" />
+                        </g>
+                        <!-- Happy Crescent Eye -->
+                        <g id="eye-left-happy" opacity="0">
+                          <path d="M -14 3 C -8 -9 8 -9 14 3" fill="none" stroke="#4A2D27" stroke-width="3.8" />
+                        </g>
+                        <!-- Sleepy Eyelid Overlay -->
+                        <g id="eye-left-sleepy" opacity="0">
+                          <path d="M -16 -19 L 16 -19 L 16 -1 C 6 2 -6 2 -16 -1 Z" fill="#FCE1DF" stroke="none" />
+                          <path d="M -15 -1 C -5 2 5 2 15 -1" fill="none" stroke="#4A2D27" stroke-width="3.2" />
+                        </g>
+                      </g>
+
+                      <!-- Right Eye -->
+                      <g id="eye-right-wrap" transform="translate(247, 214)">
+                        <!-- Open Eye -->
+                        <g id="eye-right-open">
+                          <ellipse cx="0" cy="0" rx="15" ry="18" fill="#462A24" stroke="#462A24" stroke-width="1.5" />
+                          <g id="pupil-right">
+                            <path d="M -10 6.5 C -5.5 14 5.5 14 10 6.5 C 5.8 11 -5.8 11 -10 6.5 Z" fill="#8C5849" stroke="none" />
+                            <circle cx="-5.2" cy="-6.2" r="5" fill="#FFFFFF" stroke="none" />
+                            <circle cx="5.2" cy="5.5" r="2.1" fill="#FFFFFF" stroke="none" />
+                          </g>
+                          <path d="M -15 -6 C -7.5 -20 11.5 -18 15.5 -5" fill="none" stroke="#462A24" stroke-width="3.2" />
+                        </g>
+                        <!-- Happy Crescent Eye -->
+                        <g id="eye-right-happy" opacity="0">
+                          <path d="M -14 3 C -8 -9 8 -9 14 3" fill="none" stroke="#4A2D27" stroke-width="3.8" />
+                        </g>
+                        <!-- Playful Wink Eye -->
+                        <g id="eye-right-wink" opacity="0">
+                          <path d="M -13 2 C -4 -4 6 -4 14 1" fill="none" stroke="#4A2D27" stroke-width="3.6" />
+                        </g>
+                        <!-- Sleepy Eyelid Overlay -->
+                        <g id="eye-right-sleepy" opacity="0">
+                          <path d="M -16 -19 L 16 -19 L 16 -1 C 6 2 -6 2 -16 -1 Z" fill="#FCE1DF" stroke="none" />
+                          <path d="M -15 -1 C -5 2 5 2 15 -1" fill="none" stroke="#4A2D27" stroke-width="3.2" />
+                        </g>
+                      </g>
+
+                      <!-- Cute Tiny Nose -->
+                      <path d="M 205.5 221.5 C 207 219.5 213 219.5 214.5 221.5 C 214 224.4 211.6 226 210 226 C 208.4 226 206 224.4 205.5 221.5 Z" fill="#8C524C" stroke="#5A3A33" stroke-width="1.6" />
+
+                      <!-- Dynamic Real-Time Lip-Sync Mouth -->
+                      <g id="mouth-group">
+                        <!-- Idle closed bunny smile (ω) -->
+                        <g id="mouth-closed">
+                          <path d="M 210 226 L 210 230.5 M 196 231 C 199 237 207 236 210 230.5 C 213 236 221 237 224 231" fill="none" stroke="#5A3A33" stroke-width="2.8" />
+                        </g>
+                        <!-- Open animated mouth cavity + tongue -->
+                        <g id="mouth-open" opacity="0">
+                          <path id="mouth-cavity" d="M 198 230 Q 210 230 222 230 Q 210 230 198 230 Z" fill="#8A3E3E" stroke="#5A3A33" stroke-width="2.6" />
+                          <g clip-path="url(#mouthClip)">
+                            <ellipse id="mouth-tongue" cx="210" cy="246" rx="10" ry="7" fill="#F18D92" stroke="none" />
+                          </g>
+                          <!-- Keep crisp upper ω lip above open cavity -->
+                          <path id="mouth-upper-lip" d="M 196 231 C 200 235 207 234 210 230 C 213 234 220 235 224 231" fill="none" stroke="#5A3A33" stroke-width="2.7" />
+                        </g>
+                      </g>
+                    </g>
+                  </g>
+                </g>
+
+                <!-- Floating tap hearts/sparkles -->
+                <g id="fx-layer" pointer-events="none"></g>
+              </g>
+            </svg>
+          </div>
+
+          <div class="stage-hint-row">
+            <span>直接点小兔子：摸耳朵、逗笑或拨动星星挂件</span>
+            <span class="status-pill">
+              <span class="status-dot" id="status-dot"></span>
+              <span id="status-label">待机呼吸中</span>
+            </span>
+          </div>
+        </section>
+
+        <aside class="controls-card">
+          <div class="control-section">
+            <div class="section-head">
+              <span class="section-label">1. 选择豆豆兔音色（复用现有 4 套自然人声）</span>
+            </div>
+            <div class="btn-grid-2" id="voice-buttons">
+              <button type="button" data-voice="xiaoxiao" class="active">温柔女声</button>
+              <button type="button" data-voice="xiaoyi">活泼女声</button>
+              <button type="button" data-voice="yunxia">可爱童声</button>
+              <button type="button" data-voice="yunxi">温暖男声</button>
+            </div>
+          </div>
+
+          <div class="control-section">
+            <div class="section-head">
+              <span class="section-label">2. 听语音看实时对口型</span>
+              <button type="button" class="stop-btn" id="stop-audio-btn" hidden>停止播放</button>
+            </div>
+            <div class="btn-grid-2" id="line-buttons">
+              <button type="button" class="line-btn" data-key="sys_sound_test" data-mood="wave">
+                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4" /></svg>
+                <span>打招呼试听</span>
+              </button>
+              <button type="button" class="line-btn" data-key="wakeup_start" data-mood="sleepy">
+                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2" /></svg>
+                <span>早安叫起床</span>
+              </button>
+              <button type="button" class="line-btn" data-key="dress_start" data-mood="happy">
+                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l4 3-2 4-2-1v10H8V10l-2 1-2-4 4-3 2 2h4l2-2z" /></svg>
+                <span>一起换衣服</span>
+              </button>
+              <button type="button" class="line-btn" data-key="wash_done" data-mood="happy">
+                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z" /></svg>
+                <span>洗漱完夸奖</span>
+              </button>
+              <button type="button" class="line-btn" data-key="shoes_done" data-mood="cheer">
+                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7" /></svg>
+                <span>背书包出发</span>
+              </button>
+              <button type="button" class="line-btn" data-key="story_01" data-mood="talk">
+                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z" /></svg>
+                <span>讲一段探险故事</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="control-section">
+            <span class="section-label">3. 表情与动作测试</span>
+            <div class="btn-row" id="mood-buttons">
+              <button type="button" data-mood="idle" class="active">自然待机</button>
+              <button type="button" data-mood="happy">开心笑眼</button>
+              <button type="button" data-mood="wink">眨眼歪耳</button>
+              <button type="button" data-mood="wave">挥手问好</button>
+              <button type="button" data-mood="cheer">开心跳一下</button>
+              <button type="button" data-mood="sleepy">刚醒犯困</button>
+            </div>
+          </div>
+
+          <div class="control-section">
+            <span class="section-label">4. 每日随机衣服一键切换（矢量换色零重绘）</span>
+            <div class="btn-row" id="outfit-buttons">
+              <button type="button" data-outfit="sunny" class="active">
+                <span class="swatch-dot" style="background:#F8DD82"></span>鹅黄开衫
+              </button>
+              <button type="button" data-outfit="mint">
+                <span class="swatch-dot" style="background:#A6D8B8"></span>薄荷绿开衫
+              </button>
+              <button type="button" data-outfit="sky">
+                <span class="swatch-dot" style="background:#9BC7EE"></span>晴空蓝开衫
+              </button>
+            </div>
+          </div>
+
+          <div class="control-section">
+            <span class="section-label">5. 线条风格对比</span>
+            <div class="btn-row" id="line-style-buttons">
+              <button type="button" data-style="soft" class="active">方案一原稿（暖棕线+微毛边）</button>
+              <button type="button" data-style="luoxiaohei">罗小黑极简（深炭利落线）</button>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script>
+      (() => {
+        const LINES = {
+          sys_sound_test: '你好呀，我是豆豆兔！听见我的声音了吗？明天早上我们一起准时出发吧！',
+          wakeup_start: '早上好呀，太阳出来啦！快走出房间拍拍我，叫醒豆豆兔起床吧。',
+          dress_start: '现在我们一起换衣服吧，豆豆兔也把小裤子和上衣拿出来啦。',
+          wash_done: '脸蛋亮晶晶、牙齿白又香，真干净呀！',
+          shoes_done: '小书包小水壶都带齐啦，我们开心去上幼儿园咯！',
+          story_01: '今天豆豆兔坐着黄色小校车来到森林幼儿园，和小松鼠一起在院子里捡了五片形状不一样的落叶，拼成了一只展翅飞翔的小蝴蝶。老师夸豆豆兔看得真仔细，它还把最漂亮的一片红叶夹进画册带回来送给你呢！',
+        };
+
+        const OUTFITS = {
+          sunny: {
+            top: '#FBE48F', mid: '#F5D370', bot: '#E5BC56',
+            pocket: '#F0CA63', button: '#E7B94E',
+            shortsTop: '#9BC3DF', shortsBot: '#7EAAC9', cuff: '#B2D3EB',
+          },
+          mint: {
+            top: '#BFE8CC', mid: '#A3D7B4', bot: '#85BF99',
+            pocket: '#98CEA9', button: '#7FB792',
+            shortsTop: '#E8DAC2', shortsBot: '#D5C2A4', cuff: '#F2E7D4',
+          },
+          sky: {
+            top: '#B4D9F7', mid: '#97C4EC', bot: '#7AAAD8',
+            pocket: '#8BBBE4', button: '#73A2CF',
+            shortsTop: '#DFC59F', shortsBot: '#C9AB81', cuff: '#EBD7B9',
+          },
+        };
+
+        // DOM references
+        const svg = document.getElementById('bunny-svg');
+        const bunnyRoot = document.getElementById('bunny-root');
+        const bodyRoot = document.getElementById('body-root');
+        const headGroup = document.getElementById('head-group');
+        const faceGroup = document.getElementById('face-group');
+        const earLeftRoot = document.getElementById('ear-left-root');
+        const earRightRoot = document.getElementById('ear-right-root');
+        const earLeftUp = document.getElementById('ear-left-up');
+        const earLeftFlop = document.getElementById('ear-left-flop');
+        const armLeft = document.getElementById('arm-left');
+        const armRight = document.getElementById('arm-right');
+        const tailGroup = document.getElementById('tail-group');
+        const starCharmGroup = document.getElementById('star-charm-group');
+        const groundShadow = document.getElementById('ground-shadow');
+        const fxLayer = document.getElementById('fx-layer');
+
+        const eyeLeftOpen = document.getElementById('eye-left-open');
+        const eyeRightOpen = document.getElementById('eye-right-open');
+        const eyeLeftHappy = document.getElementById('eye-left-happy');
+        const eyeRightHappy = document.getElementById('eye-right-happy');
+        const eyeRightWink = document.getElementById('eye-right-wink');
+        const eyeLeftSleepy = document.getElementById('eye-left-sleepy');
+        const eyeRightSleepy = document.getElementById('eye-right-sleepy');
+        const pupilLeft = document.getElementById('pupil-left');
+        const pupilRight = document.getElementById('pupil-right');
+        const browsGroup = document.getElementById('brows-group');
+
+        const mouthClosed = document.getElementById('mouth-closed');
+        const mouthOpen = document.getElementById('mouth-open');
+        const mouthCavity = document.getElementById('mouth-cavity');
+        const mouthClipPath = document.getElementById('mouth-clip-path');
+        const mouthTongue = document.getElementById('mouth-tongue');
+        const mouthUpperLip = document.getElementById('mouth-upper-lip');
+
+        const headShapeSoft = document.getElementById('head-shape-soft');
+        const headShapeClean = document.getElementById('head-shape-clean');
+
+        const speechBubble = document.getElementById('speech-bubble');
+        const speechText = document.getElementById('speech-text');
+        const voiceBars = Array.from(document.querySelectorAll('.voice-bar'));
+        const statusDot = document.getElementById('status-dot');
+        const statusLabel = document.getElementById('status-label');
+        const stopAudioBtn = document.getElementById('stop-audio-btn');
+
+        // Animation & interaction state
+        const state = {
+          voice: 'xiaoxiao',
+          mood: 'idle',
+          activeLineKey: null,
+          isSpeaking: false,
+          mouthOpen: 0,
+          mouthRound: 0,
+          blinkVal: 0, // 0 = open, 1 = closed
+          nextBlinkAt: performance.now() + 2200,
+          doubleBlinkQueued: false,
+          gazeTargetX: 0,
+          gazeTargetY: 0,
+          gazeX: 0,
+          gazeY: 0,
+          // Spring physics for ears, star charm, tail, jump
+          starAngle: 0,
+          starVel: 0,
+          earLImpulse: 0,
+          earLVel: 0,
+          earRImpulse: 0,
+          earRVel: 0,
+          tailImpulse: 0,
+          tailVel: 0,
+          jumpPos: 0,
+          jumpVel: 0,
+          waveBoost: 0,
+          patUntil: 0,
+          simSpeechUntil: 0,
+        };
+
+        // Web Audio real-time lip-sync engine
+        let audioCtx = null;
+        let analyser = null;
+        let timeData = null;
+        let freqData = null;
+        let activeSource = null;
+        let playToken = 0;
+        const audioBufferCache = new Map();
+
+        function ensureAudioContext() {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          if (!audioCtx) {
+            audioCtx = new Ctx();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 512;
+            analyser.smoothingTimeConstant = 0.55;
+            timeData = new Uint8Array(analyser.fftSize);
+            freqData = new Uint8Array(analyser.frequencyBinCount);
+            analyser.connect(audioCtx.destination);
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          return audioCtx;
+        }
+
+        function stopPlayback() {
+          playToken += 1;
+          if (activeSource) {
+            try {
+              activeSource.onended = null;
+              activeSource.stop();
+              activeSource.disconnect();
+            } catch (_) {}
+            activeSource = null;
+          }
+          state.isSpeaking = false;
+          state.simSpeechUntil = 0;
+          state.activeLineKey = null;
+          stopAudioBtn.hidden = true;
+          speechBubble.classList.remove('speaking');
+          statusDot.classList.remove('talking');
+          statusLabel.textContent = moodLabel(state.mood);
+          document.querySelectorAll('#line-buttons .line-btn').forEach((b) => b.classList.remove('playing'));
+        }
+
+        function moodLabel(m) {
+          const map = {
+            idle: '待机呼吸中',
+            happy: '开心笑眼',
+            wink: '眨眼歪耳',
+            wave: '挥手问好',
+            cheer: '欢呼雀跃',
+            sleepy: '刚醒犯困',
+            talk: '认真讲故事',
+          };
+          return map[m] || '待机呼吸中';
+        }
+
+        async function playVoiceLine(key, suggestedMood) {
+          const myToken = ++playToken;
+          if (activeSource) {
+            try {
+              activeSource.onended = null;
+              activeSource.stop();
+              activeSource.disconnect();
+            } catch (_) {}
+            activeSource = null;
+          }
+
+          state.activeLineKey = key;
+          speechText.textContent = LINES[key] || '';
+          speechBubble.classList.add('speaking');
+          stopAudioBtn.hidden = false;
+          statusDot.classList.add('talking');
+          statusLabel.textContent = '实时语音对口型中';
+
+          document.querySelectorAll('#line-buttons .line-btn').forEach((b) => {
+            b.classList.toggle('playing', b.dataset.key === key);
+          });
+
+          if (suggestedMood) {
+            setMood(suggestedMood, true);
+          }
+          if (suggestedMood === 'cheer') {
+            triggerJump(1.0);
+          } else if (suggestedMood === 'wave') {
+            state.waveBoost = 1.0;
+          }
+
+          const ctx = ensureAudioContext();
+          const url = `./audio/${state.voice}/${key}.mp3`;
+
+          try {
+            if (!ctx) throw new Error('AudioContext unavailable');
+            let buffer = audioBufferCache.get(url);
+            if (!buffer) {
+              const res = await fetch(url);
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              const arr = await res.arrayBuffer();
+              buffer = await ctx.decodeAudioData(arr);
+              audioBufferCache.set(url, buffer);
+            }
+            if (myToken !== playToken) return;
+
+            const src = ctx.createBufferSource();
+            src.buffer = buffer;
+            src.connect(analyser);
+            activeSource = src;
+            state.isSpeaking = true;
+            state.simSpeechUntil = 0;
+
+            src.onended = () => {
+              if (myToken !== playToken) return;
+              activeSource = null;
+              state.isSpeaking = false;
+              state.activeLineKey = null;
+              stopAudioBtn.hidden = true;
+              speechBubble.classList.remove('speaking');
+              statusDot.classList.remove('talking');
+              document.querySelectorAll('#line-buttons .line-btn').forEach((b) => b.classList.remove('playing'));
+              if (state.mood === 'talk' || state.mood === 'sleepy') {
+                setMood('idle');
+              } else {
+                statusLabel.textContent = moodLabel(state.mood);
+              }
+            };
+            src.start(0);
+          } catch (err) {
+            // Fallback: smooth simulated syllable lip-sync if audio blocked
+            if (myToken !== playToken) return;
+            state.isSpeaking = true;
+            state.simSpeechUntil = performance.now() + Math.max(2600, (LINES[key]?.length || 20) * 145);
+            statusLabel.textContent = '模拟口型演示中';
+          }
+        }
+
+        function setMood(nextMood, keepSpeaking) {
+          state.mood = nextMood;
+          document.querySelectorAll('#mood-buttons button').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mood === nextMood);
+          });
+          if (!keepSpeaking && !state.isSpeaking) {
+            statusLabel.textContent = moodLabel(nextMood);
+          }
+          if (nextMood === 'cheer') {
+            triggerJump(1.0);
+            state.tailVel += 22;
+            state.starVel += 18;
+          } else if (nextMood === 'wink') {
+            state.earLVel -= 10;
+            state.earRVel += 6;
+          } else if (nextMood === 'happy') {
+            state.earLVel += 8;
+            state.earRVel -= 8;
+            state.tailVel += 14;
+          } else if (nextMood === 'wave') {
+            state.waveBoost = 1.0;
+          }
+        }
+
+        function applyOutfit(id) {
+          const o = OUTFITS[id] || OUTFITS.sunny;
+          document.getElementById('cardigan-stop-top').setAttribute('stop-color', o.top);
+          document.getElementById('cardigan-stop-mid').setAttribute('stop-color', o.mid);
+          document.getElementById('cardigan-stop-bot').setAttribute('stop-color', o.bot);
+          document.getElementById('shorts-stop-top').setAttribute('stop-color', o.shortsTop);
+          document.getElementById('shorts-stop-bot').setAttribute('stop-color', o.shortsBot);
+          document.getElementById('shorts-cuff-left').setAttribute('fill', o.cuff);
+          document.getElementById('shorts-cuff-right').setAttribute('fill', o.cuff);
+          document.querySelectorAll('.pocket-fill').forEach((el) => el.setAttribute('fill', o.pocket));
+          document.querySelectorAll('.button-fill').forEach((el) => el.setAttribute('fill', o.button));
+          document.querySelectorAll('#outfit-buttons button').forEach((b) => {
+            b.classList.toggle('active', b.dataset.outfit === id);
+          });
+          // Gentle joyful bounce when changing clothes
+          triggerJump(0.5);
+          state.starVel += 14;
+        }
+
+        function applyLineStyle(style) {
+          const isClean = style === 'luoxiaohei';
+          const inkColor = isClean ? '#2E2523' : '#5A3A33';
+          headShapeSoft.setAttribute('opacity', isClean ? '0' : '1');
+          headShapeClean.setAttribute('opacity', isClean ? '1' : '0');
+          document.querySelectorAll('.ink-stroke').forEach((el) => {
+            el.setAttribute('stroke', inkColor);
+            el.setAttribute('stroke-width', isClean ? '3.5' : el.id === 'head-group' ? '3.4' : '3.2');
+          });
+          document.querySelectorAll('#line-style-buttons button').forEach((b) => {
+            b.classList.toggle('active', b.dataset.style === style);
+          });
+        }
+
+        function triggerJump(strength = 1) {
+          state.jumpVel = -260 * strength;
+          state.earLVel += 14 * strength;
+          state.earRVel -= 14 * strength;
+          state.starVel += 16 * strength;
+        }
+
+        function spawnSparkle(x, y) {
+          const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          el.setAttribute('d', 'M 0 -9 L 2.2 -2.2 L 9 0 L 2.2 2.2 L 0 9 L -2.2 2.2 L -9 0 L -2.2 -2.2 Z');
+          el.setAttribute('fill', '#FCD95B');
+          el.setAttribute('stroke', '#5A3A33');
+          el.setAttribute('stroke-width', '1.4');
+          el.setAttribute('transform', `translate(${x}, ${y}) scale(0.4)`);
+          fxLayer.appendChild(el);
+          const born = performance.now();
+          function step(now) {
+            const p = (now - born) / 680;
+            if (p >= 1) {
+              el.remove();
+              return;
+            }
+            const sc = p < 0.3 ? 0.4 + p * 2.4 : 1.12 - (p - 0.3) * 0.9;
+            el.setAttribute('transform', `translate(${x}, ${y - p * 34}) scale(${Math.max(0.1, sc)}) rotate(${p * 35})`);
+            el.setAttribute('opacity', String(Math.max(0, 1 - p * 1.15)));
+            requestAnimationFrame(step);
+          }
+          requestAnimationFrame(step);
+        }
+
+        // Direct interactive touch on the bunny
+        svg.addEventListener('click', (e) => {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const local = pt.matrixTransform(svg.getScreenCTM().inverse());
+
+          if (local.x > 252 && local.x < 306 && local.y > 352 && local.y < 416) {
+            // Flick the dangling star charm!
+            state.starVel += 28;
+            spawnSparkle(282, 386);
+            return;
+          }
+          if (local.y < 165) {
+            // Petted ears!
+            state.earLVel += local.x < 210 ? -24 : 14;
+            state.earRVel += local.x >= 210 ? 24 : -14;
+            state.patUntil = performance.now() + 1100;
+            spawnSparkle(local.x, local.y);
+            return;
+          }
+          if (local.y < 280) {
+            // Petted head -> happy smile & wiggle
+            state.patUntil = performance.now() + 1300;
+            state.earLVel += 12;
+            state.earRVel -= 12;
+            state.tailVel += 18;
+            spawnSparkle(local.x, local.y - 10);
+            return;
+          }
+          // Tap body/hand -> cheerful bounce & wave
+          triggerJump(0.75);
+          state.waveBoost = 1.0;
+          spawnSparkle(local.x, local.y);
+        });
+
+        // Subtle Live2D-like gaze following
+        window.addEventListener('pointermove', (e) => {
+          const rect = svg.getBoundingClientRect();
+          if (!rect.width) return;
+          const nx = ((e.clientX - (rect.left + rect.width / 2)) / (rect.width * 0.85));
+          const ny = ((e.clientY - (rect.top + rect.height * 0.45)) / (rect.height * 0.85));
+          state.gazeTargetX = Math.max(-1, Math.min(1, nx));
+          state.gazeTargetY = Math.max(-1, Math.min(1, ny));
+        });
+
+        // Button wiring
+        document.getElementById('voice-buttons').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-voice]');
+          if (!btn) return;
+          state.voice = btn.dataset.voice;
+          document.querySelectorAll('#voice-buttons button').forEach((b) => b.classList.toggle('active', b === btn));
+          if (state.activeLineKey) {
+            playVoiceLine(state.activeLineKey, state.mood);
+          } else {
+            playVoiceLine('sys_sound_test', 'wave');
+          }
+        });
+
+        document.getElementById('line-buttons').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-key]');
+          if (!btn) return;
+          playVoiceLine(btn.dataset.key, btn.dataset.mood);
+        });
+
+        stopAudioBtn.addEventListener('click', stopPlayback);
+
+        document.getElementById('mood-buttons').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-mood]');
+          if (!btn) return;
+          setMood(btn.dataset.mood);
+        });
+
+        document.getElementById('outfit-buttons').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-outfit]');
+          if (!btn) return;
+          applyOutfit(btn.dataset.outfit);
+        });
+
+        document.getElementById('line-style-buttons').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-style]');
+          if (!btn) return;
+          applyLineStyle(btn.dataset.style);
+        });
+
+        // Update dynamic SVG mouth shape from openness (0..1) and roundness (0..1)
+        function renderMouth(openness, roundness, isHappyIdle) {
+          const effectiveOpen = isHappyIdle ? Math.max(openness, 0.78) : openness;
+          if (effectiveOpen < 0.07) {
+            mouthClosed.setAttribute('opacity', '1');
+            mouthOpen.setAttribute('opacity', '0');
+            return;
+          }
+          mouthClosed.setAttribute('opacity', '0');
+          mouthOpen.setAttribute('opacity', '1');
+
+          // Shape geometry: wide joyful D-mouth vs rounded O-mouth
+          const halfW = 8.5 + (1 - roundness * 0.48) * (4.5 + effectiveOpen * 4.5);
+          const depth = 4.5 + effectiveOpen * 16.5;
+          const topY = 230.5;
+          const botY = topY + depth;
+
+          const d = `M ${210 - halfW} ${topY} Q 210 ${topY + 2.2} ${210 + halfW} ${topY} C ${210 + halfW * 0.92} ${botY} ${210 - halfW * 0.92} ${botY} ${210 - halfW} ${topY} Z`;
+          mouthCavity.setAttribute('d', d);
+          mouthClipPath.setAttribute('d', d);
+
+          // Position tongue smoothly inside lower half of mouth
+          const tongueY = topY + depth * 0.78 + 3.2;
+          mouthTongue.setAttribute('cy', tongueY.toFixed(1));
+          mouthTongue.setAttribute('rx', (halfW * 0.72).toFixed(1));
+          mouthTongue.setAttribute('ry', Math.max(4, depth * 0.42).toFixed(1));
+
+          // Keep cute ω upper lip line subtly hugging top of mouth
+          const lipW = Math.max(12, halfW + 1.5);
+          mouthUpperLip.setAttribute(
+            'd',
+            `M ${210 - lipW} ${topY + 0.5} C ${210 - lipW * 0.55} ${topY + 4} ${210 - 3} ${topY + 3.5} 210 ${topY - 0.5} C ${210 + 3} ${topY + 3.5} ${210 + lipW * 0.55} ${topY + 4} ${210 + lipW} ${topY + 0.5}`
+          );
+        }
+
+        // Main 60fps animation loop
+        let lastTime = performance.now();
+        function animate(now) {
+          const dt = Math.min(0.05, (now - lastTime) / 1000);
+          lastTime = now;
+          const t = now / 1000;
+
+          // 1. Read real-time audio loudness & vowel spectral shape
+          let targetOpen = 0;
+          let targetRound = 0.2;
+          if (state.isSpeaking && analyser && activeSource) {
+            analyser.getByteTimeDomainData(timeData);
+            let sumSq = 0;
+            for (let i = 0; i < timeData.length; i++) {
+              const v = (timeData[i] - 128) / 128;
+              sumSq += v * v;
+            }
+            const rms = Math.sqrt(sumSq / timeData.length);
+            // Map human speech RMS (~0.015..0.18) smoothly to mouth openness 0..1
+            targetOpen = Math.max(0, Math.min(1, (rms - 0.014) * 7.8));
+
+            analyser.getByteFrequencyData(freqData);
+            let lowBand = 0;
+            let highBand = 0;
+            for (let i = 2; i < 16; i++) lowBand += freqData[i];
+            for (let i = 16; i < 52; i++) highBand += freqData[i];
+            const ratio = lowBand / (lowBand + highBand + 1);
+            // Higher low-frequency ratio corresponds to rounder vowels (o/u)
+            targetRound = Math.max(0, Math.min(1, (ratio - 0.35) * 2.2));
+
+            // Update mini voice meter bars
+            for (let i = 0; i < voiceBars.length; i++) {
+              const bVal = freqData[4 + i * 7] || 0;
+              const h = 5 + Math.min(16, (bVal / 255) * 18 + targetOpen * 5);
+              voiceBars[i].style.height = `${h.toFixed(0)}px`;
+            }
+          } else if (state.simSpeechUntil > now) {
+            // Smooth simulated cadence fallback
+            const syllable = Math.max(0, Math.sin(t * 14) * 0.55 + Math.sin(t * 23) * 0.35 + 0.25);
+            const pause = Math.sin(t * 2.4) > -0.65 ? 1 : 0;
+            targetOpen = Math.min(1, syllable * pause);
+            targetRound = 0.5 + 0.4 * Math.sin(t * 5.2);
+            voiceBars.forEach((bar, i) => {
+              bar.style.height = `${(5 + targetOpen * (9 + (i % 2) * 6)).toFixed(0)}px`;
+            });
+          } else {
+            if (state.simSpeechUntil > 0 && now >= state.simSpeechUntil) {
+              stopPlayback();
+            }
+            voiceBars.forEach((bar) => (bar.style.height = '6px'));
+          }
+
+          // Asymmetric attack / release smoothing for crisp natural speech
+          const smoothRate = targetOpen > state.mouthOpen ? 0.46 : 0.24;
+          state.mouthOpen += (targetOpen - state.mouthOpen) * smoothRate;
+          state.mouthRound += (targetRound - state.mouthRound) * 0.22;
+
+          // 2. Natural randomized blinking
+          if (now >= state.nextBlinkAt) {
+            const elapsed = now - state.nextBlinkAt;
+            const blinkDur = 155;
+            if (elapsed < blinkDur) {
+              state.blinkVal = Math.sin((elapsed / blinkDur) * Math.PI);
+            } else {
+              state.blinkVal = 0;
+              if (state.doubleBlinkQueued) {
+                state.doubleBlinkQueued = false;
+                state.nextBlinkAt = now + 240;
+              } else {
+                state.doubleBlinkQueued = Math.random() < 0.24;
+                state.nextBlinkAt = now + 2600 + Math.random() * 2600;
+              }
+            }
+          }
+
+          // 3. Spring physics (jump, star charm, ears, tail)
+          if (state.jumpPos < 0 || state.jumpVel < 0) {
+            state.jumpVel += 980 * dt;
+            state.jumpPos += state.jumpVel * dt;
+            if (state.jumpPos >= 0) {
+              state.jumpPos = 0;
+              state.jumpVel = 0;
+              state.starVel -= 10;
+            }
+          }
+
+          const bodySway = Math.sin(t * 1.45) * 1.5;
+          // Star pendulum driven by body sway + impulse
+          const starTarget = -bodySway * 1.8;
+          state.starVel += ((starTarget - state.starAngle) * 34 - state.starVel * 4.2) * dt;
+          state.starAngle += state.starVel * dt;
+
+          // Ear spring impulses
+          state.earLVel += (-state.earLImpulse * 48 - state.earLVel * 6.5) * dt;
+          state.earLImpulse += state.earLVel * dt;
+          state.earRVel += (-state.earRImpulse * 48 - state.earRVel * 6.5) * dt;
+          state.earRImpulse += state.earRVel * dt;
+
+          // Tail spring impulse
+          state.tailVel += (-state.tailImpulse * 55 - state.tailVel * 7.2) * dt;
+          state.tailImpulse += state.tailVel * dt;
+
+          // Wave boost decay
+          state.waveBoost *= Math.pow(0.28, dt);
+
+          // Smooth gaze interpolation
+          state.gazeX += (state.gazeTargetX - state.gazeX) * 0.1;
+          state.gazeY += (state.gazeTargetY - state.gazeY) * 0.1;
+
+          // 4. Compose hierarchical rig transforms
+          const isPatted = now < state.patUntil;
+          const activeMood = isPatted ? 'happy' : state.mood;
+          const isHappyEyes = activeMood === 'happy' || activeMood === 'cheer';
+          const isWink = activeMood === 'wink';
+          const isSleepy = activeMood === 'sleepy';
+
+          // Gentle breathing + talking liveliness
+          const breath = Math.sin(t * 1.9);
+          const breathY = breath * 2.1;
+          const breathScaleY = 1 + breath * 0.011;
+          const breathScaleX = 1 - breath * 0.007;
+
+          const talkEnergy = state.mouthOpen;
+          const headTilt =
+            Math.sin(t * 1.2) * 2.0 +
+            (isWink ? -4.5 : 0) +
+            (isSleepy ? 4.2 : 0) +
+            (talkEnergy * Math.sin(t * 6.5) * 2.6);
+          const headNodY =
+            breath * 1.4 +
+            (talkEnergy * -2.2) +
+            (isSleepy ? 3.5 : 0);
+
+          // Squash & stretch on jump
+          const jumpScaleY = state.jumpPos < -2 ? 1.035 : 1;
+          const jumpScaleX = state.jumpPos < -2 ? 0.97 : 1;
+          bunnyRoot.setAttribute(
+            'transform',
+            `translate(210, ${(434 + state.jumpPos).toFixed(2)}) scale(${jumpScaleX.toFixed(3)}, ${jumpScaleY.toFixed(3)}) translate(-210, -434)`
+          );
+
+          // Ground shadow responds to jump height
+          const shadowScale = Math.max(0.72, 1 + state.jumpPos / 180);
+          groundShadow.setAttribute('rx', (76 * shadowScale).toFixed(1));
+          groundShadow.setAttribute('opacity', shadowScale.toFixed(2));
+
+          // Body breathing & sway
+          bodyRoot.setAttribute(
+            'transform',
+            `translate(210, ${(392 + breathY).toFixed(2)}) rotate(${(bodySway * 0.7).toFixed(2)}) scale(${breathScaleX.toFixed(4)}, ${breathScaleY.toFixed(4)}) translate(-210, -392)`
+          );
+
+          // Head transform around neck (210, 276)
+          headGroup.setAttribute(
+            'transform',
+            `translate(210, ${(276 + headNodY).toFixed(2)}) rotate(${headTilt.toFixed(2)}) translate(-210, -276)`
+          );
+
+          // Subtle 2.5D face parallax
+          faceGroup.setAttribute(
+            'transform',
+            `translate(${(state.gazeX * 3.2).toFixed(2)}, ${(state.gazeY * 2.2).toFixed(2)})`
+          );
+
+          // Ears: independent gentle sway + talking perk + spring impulse + wink flop
+          const earTalkPerk = talkEnergy * 3.8;
+          const earLAngle = Math.sin(t * 1.65 - 0.5) * 2.4 - earTalkPerk + state.earLImpulse + (isSleepy ? -6 : 0);
+          const earRAngle = Math.sin(t * 1.65 + 0.6) * 2.6 + earTalkPerk + state.earRImpulse + (isSleepy ? 6 : 0);
+          earLeftRoot.setAttribute('transform', `translate(174, 152) rotate(${earLAngle.toFixed(2)}) translate(-174, -152)`);
+          earRightRoot.setAttribute('transform', `translate(244, 152) rotate(${earRAngle.toFixed(2)}) translate(-244, -152)`);
+          earLeftUp.setAttribute('opacity', isWink ? '0' : '1');
+          earLeftFlop.setAttribute('opacity', isWink ? '1' : '0');
+
+          // Eyes expression + blink + gaze
+          const blinkScaleY = Math.max(0.06, 1 - state.blinkVal * 0.94);
+          eyeLeftOpen.setAttribute('opacity', isHappyEyes ? '0' : '1');
+          eyeLeftOpen.setAttribute('transform', `scale(1, ${blinkScaleY.toFixed(3)})`);
+          eyeLeftHappy.setAttribute('opacity', isHappyEyes ? '1' : '0');
+          eyeLeftSleepy.setAttribute('opacity', isSleepy && !isHappyEyes ? '1' : '0');
+
+          eyeRightOpen.setAttribute('opacity', isHappyEyes || isWink ? '0' : '1');
+          eyeRightOpen.setAttribute('transform', `scale(1, ${blinkScaleY.toFixed(3)})`);
+          eyeRightHappy.setAttribute('opacity', isHappyEyes ? '1' : '0');
+          eyeRightWink.setAttribute('opacity', isWink ? '1' : '0');
+          eyeRightSleepy.setAttribute('opacity', isSleepy && !isHappyEyes && !isWink ? '1' : '0');
+
+          const px = (state.gazeX * 2.6).toFixed(2);
+          const py = (state.gazeY * 2.0).toFixed(2);
+          pupilLeft.setAttribute('transform', `translate(${px}, ${py})`);
+          pupilRight.setAttribute('transform', `translate(${px}, ${py})`);
+
+          // Eyebrows subtly lift when talking or happy
+          const browLift = -(talkEnergy * 2.4 + (isHappyEyes ? 2.5 : 0)) + (isSleepy ? 2.2 : 0);
+          browsGroup.setAttribute('transform', `translate(0, ${browLift.toFixed(2)})`);
+
+          // Arms: waving hello, cheering, speaking gestures, or gentle idle
+          const waveActive = activeMood === 'wave' || activeMood === 'cheer' || state.waveBoost > 0.08;
+          const rightArmAngle = waveActive
+            ? Math.sin(t * 8.5) * (activeMood === 'cheer' ? 14 : 11) - 6
+            : Math.sin(t * 1.9 + 0.4) * 2.6 - talkEnergy * 5.5 + (isSleepy ? 14 : 0);
+          const leftArmAngle =
+            activeMood === 'cheer'
+              ? 36 + Math.sin(t * 8.5 + Math.PI) * 10
+              : Math.sin(t * 1.9) * 2.4 + talkEnergy * 3.5;
+
+          armRight.setAttribute('transform', `translate(258, 290) rotate(${rightArmAngle.toFixed(2)}) translate(-258, -290)`);
+          armLeft.setAttribute('transform', `translate(162, 290) rotate(${leftArmAngle.toFixed(2)}) translate(-162, -290)`);
+
+          // Tail & dangling star charm secondary physics
+          const tailAngle = Math.sin(t * 3.2) * 3.2 + state.tailImpulse;
+          tailGroup.setAttribute('transform', `translate(160, 368) rotate(${tailAngle.toFixed(2)}) translate(-160, -368)`);
+          starCharmGroup.setAttribute('transform', `translate(257, 359) rotate(${state.starAngle.toFixed(2)}) translate(-257, -359)`);
+
+          // Mouth lip-sync
+          const happySmileOpen = (activeMood === 'happy' || activeMood === 'cheer') && !state.isSpeaking;
+          renderMouth(state.mouthOpen, state.mouthRound, happySmileOpen);
+
+          requestAnimationFrame(animate);
+        }
+
+        requestAnimationFrame(animate);
+      })();
+    </script>
+  </body>
+</html>
