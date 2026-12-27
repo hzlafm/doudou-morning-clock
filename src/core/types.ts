@@ -21,6 +21,19 @@ export type EventIconId =
 
 export type PromptSlot = 'start' | 'mid' | 'lastMin' | 'done';
 
+export type BuiltInMusicId = 'kindergarten_wakeup';
+
+export interface BuiltInMusicTrack {
+  id: BuiltInMusicId;
+  title: string;
+  fileName: string;
+}
+
+export type EventMusicConfig =
+  | { kind: 'none' }
+  | { kind: 'builtin'; trackId: BuiltInMusicId }
+  | { kind: 'custom'; blobId: string; fileName: string };
+
 export interface EventPrompts {
   startKey?: string;
   midKey?: string;
@@ -48,6 +61,7 @@ export interface EventDefinition {
   prompts: EventPrompts;
   referencePhotoDataUrl?: string;
   customAudioIds?: Partial<Record<PromptSlot, string>>;
+  music?: EventMusicConfig;
   isBuiltIn: boolean;
 }
 

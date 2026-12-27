@@ -12,7 +12,13 @@ import type {
 } from '../core/types';
 import { isFlowItemEnabled, validateFlowBuffer } from '../core/timeEngine';
 import { adjustStarLedger } from '../core/bundleValidation';
-import { ADVENTURE_STORIES, DEFAULT_VOICE_PACK_ID, VOICE_PACKS } from '../core/defaults';
+import {
+  ADVENTURE_STORIES,
+  DEFAULT_VOICE_PACK_ID,
+  DEFAULT_WAKEUP_MUSIC_ID,
+  getEventMusicTitle,
+  VOICE_PACKS,
+} from '../core/defaults';
 import { formatDateKey, getTomorrowDateKey } from '../core/holidayCalendar';
 import {
   compressAndStripPhotoExif,
@@ -21,11 +27,12 @@ import {
   exportBackupPayload,
   importBackupPayload,
   saveAudioBlob,
+  validateCustomMusicFile,
   type AppPersistedBundle,
 } from '../storage/localDb';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { soundPlayer } from '../audio/soundPlayer';
-import { PlumpStarIcon, SoftEventIcon } from './SoftIcons';
+import { PlumpStarIcon, SoftEventIcon, SoftMusicNoteIcon } from './SoftIcons';
 
 interface ParentAdminModalProps {
   bundle: AppPersistedBundle;
@@ -93,6 +100,8 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   const [selectedStoryIdx, setSelectedStoryIdx] = useState(0);
   const [activeStoryKey, setActiveStoryKey] = useState<string | null>(null);
   const [previewingVoiceId, setPreviewingVoiceId] = useState<VoicePackId | null>(null);
+  const [previewingMusicKey, setPreviewingMusicKey] = useState<string | null>(null);
+  const [uploadingMusicEventId, setUploadingMusicEventId] = useState<string | null>(null);
 
   // Recorders & toast
   const [recordingTarget, setRecordingTarget] = useState<string | null>(null);
@@ -119,6 +128,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     const unsub = soundPlayer.subscribe((st) => {
       setActiveStoryKey(st.activeStoryKey);
       setPreviewingVoiceId(st.previewingVoiceId);
+      setPreviewingMusicKey(st.previewingMusicKey);
     });
     return () => {
       unsub();
@@ -283,6 +293,81 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     }
   };
 
+  const handleUploadEventMusic = async (eventId: string, file: File | undefined) => {
+    if (!file) return;
+    const target = eventsRef.current.find((e) => e.id === eventId);
+    if (!target) return;
+    setUploadingMusicEventId(eventId);
+    try {
+      const { blob, fileName } = await validateCustomMusicFile(file);
+      const oldBlobId = target.music?.kind === 'custom' ? target.music.blobId : null;
+      const newBlobId = `music_${eventId}_${Date.now()}`;
+      await saveAudioBlob(newBlobId, blob);
+      if (oldBlobId) {
+        await deleteAudioBlob(oldBlobId);
+      }
+      if (previewingMusicKey === eventId) {
+        soundPlayer.stopCurrent();
+      }
+      handleUpdateEventField(eventId, {
+        music: { kind: 'custom', blobId: newBlobId, fileName },
+      });
+      setStorageKb(await estimateStorageUsageKb());
+      flash(`已为「${target.title}」插入音乐「${fileName}」`);
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : '音乐导入失败，请换一首 MP3 或 M4A 文件试试';
+      flash(msg);
+    } finally {
+      setUploadingMusicEventId((cur) => (cur === eventId ? null : cur));
+    }
+  };
+
+  const handlePreviewEventMusic = async (ev: EventDefinition) => {
+    const music = ev.music;
+    if (!music || music.kind === 'none') return;
+    if (previewingMusicKey === ev.id) {
+      soundPlayer.stopCurrent();
+      return;
+    }
+    const ok = await soundPlayer.previewEventMusic(ev.id, music);
+    if (!ok && soundPlayer.getState().previewingMusicKey === null) {
+      // Only show error if not manually interrupted while playing another item
+      if (music.kind === 'custom') {
+        flash(`「${ev.title}」的音乐未能播放，请检查音量或重新选择音频文件`);
+      }
+    }
+  };
+
+  const handleDisableOrRemoveEventMusic = async (ev: EventDefinition) => {
+    if (previewingMusicKey === ev.id) {
+      soundPlayer.stopCurrent();
+    }
+    if (ev.music?.kind === 'custom') {
+      await deleteAudioBlob(ev.music.blobId);
+    }
+    handleUpdateEventField(ev.id, { music: { kind: 'none' } });
+    setStorageKb(await estimateStorageUsageKb());
+    flash(
+      ev.id === 'wakeup' && ev.isBuiltIn
+        ? '已关闭起床音乐（随时可一键恢复内置幼儿园起床歌）'
+        : `已移除「${ev.title}」的音乐`
+    );
+  };
+
+  const handleRestoreWakeupBuiltInMusic = async (ev: EventDefinition) => {
+    if (previewingMusicKey === ev.id) {
+      soundPlayer.stopCurrent();
+    }
+    if (ev.music?.kind === 'custom') {
+      await deleteAudioBlob(ev.music.blobId);
+    }
+    handleUpdateEventField(ev.id, {
+      music: { kind: 'builtin', trackId: DEFAULT_WAKEUP_MUSIC_ID },
+    });
+    setStorageKb(await estimateStorageUsageKb());
+    flash('已恢复内置「幼儿园起床歌」');
+  };
+
   const handleAddCustomEvent = () => {
     const title = newEventTitle.trim();
     if (!title) return;
@@ -305,6 +390,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
         startText: `现在我们开始${title}吧`,
         doneText: `${title}完成得真棒！`,
       },
+      music: { kind: 'none' },
       isBuiltIn: false,
     };
     const nextEvents = [...events, newEv];
@@ -358,10 +444,16 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   const handleRemoveCustomEvent = (eventId: string) => {
     const target = eventsMap[eventId];
     const title = target?.title ?? '';
+    if (previewingMusicKey === eventId) {
+      soundPlayer.stopCurrent();
+    }
     if (target?.customAudioIds) {
       for (const blobId of Object.values(target.customAudioIds)) {
         if (blobId) void deleteAudioBlob(blobId);
       }
+    }
+    if (target?.music?.kind === 'custom') {
+      void deleteAudioBlob(target.music.blobId);
     }
     const nextEvents = events.filter((e) => e.id !== eventId);
     const nextFlow = {
@@ -580,8 +672,8 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
-      // importBackupPayload validates structure and normalizes legacy events/wishes/profile before persisting
-      const restored = await importBackupPayload(text);
+      // importBackupPayload validates structure and normalizes legacy events/wishes/profile/music before persisting
+      const { bundle: restored, warnings } = await importBackupPayload(text);
       // Sync ALL modal local states immediately with the normalized bundle so subsequent edits never re-save legacy data
       setProfile(restored.profile);
       setEvents(restored.events);
@@ -601,7 +693,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
       onImportBundle(restored);
       setStorageKb(await estimateStorageUsageKb());
-      flash('家庭备份已完整恢复并同步刷新当前界面！');
+      if (warnings.length > 0) {
+        flash(`家庭备份已恢复（注意：${warnings.join('；')}）`);
+      } else {
+        flash('家庭备份已完整恢复并同步刷新当前界面！');
+      }
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : '备份文件读取失败，请确认文件完整正确';
       flash(msg);
@@ -722,6 +818,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 const isMiddle = item.position === 'flexible_middle';
                 const midIdx = isMiddle ? middleItems.findIndex((m) => m.eventId === item.eventId) : -1;
                 const isEditing = editingEventId === ev.id;
+                const music = ev.music ?? { kind: 'none' as const };
+                const musicTitle = getEventMusicTitle(music);
+                const isBuiltInWakeupEvent = ev.id === 'wakeup' && ev.isBuiltIn;
+                const isPreviewingThisMusic = previewingMusicKey === ev.id;
+                const isUploadingThisMusic = uploadingMusicEventId === ev.id;
 
                 return (
                   <div
@@ -740,6 +841,17 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                         <span>{ev.title}</span>
                         {ev.customAudioIds?.start && (
                           <span className="custom-audio-badge">已录爸妈原声</span>
+                        )}
+                        {musicTitle && (
+                          <span
+                            className={`event-music-badge ${music.kind === 'builtin' ? 'is-builtin' : 'is-custom'}`}
+                            title={music.kind === 'custom' ? music.fileName : musicTitle}
+                          >
+                            <SoftMusicNoteIcon size={12} />
+                            <span className="event-music-badge-text">
+                              {music.kind === 'builtin' ? `内置：${musicTitle}` : `音乐：${musicTitle}`}
+                            </span>
+                          </span>
                         )}
                         <span style={{ fontSize: 12, color: '#8a756d', fontWeight: 700 }}>
                           ({!enabled
@@ -925,6 +1037,82 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                             移除照片
                           </button>
                         )}
+                      </div>
+                    )}
+
+                    {enabled && (
+                      <div className="admin-event-music-row">
+                        <div className="admin-event-music-meta">
+                          <SoftMusicNoteIcon size={15} />
+                          <span className="admin-event-music-label">
+                            {music.kind === 'builtin'
+                              ? `事件音乐：${musicTitle}（幼儿园内置曲）`
+                              : music.kind === 'custom'
+                              ? `事件音乐：${music.fileName}`
+                              : isBuiltInWakeupEvent
+                              ? '事件音乐：已关闭（可随时恢复内置起床歌）'
+                              : '事件音乐：未插入（支持 MP3 / M4A / WAV，10 MB 内）'}
+                          </span>
+                        </div>
+                        <div className="admin-event-music-actions">
+                          {music.kind !== 'none' && (
+                            <button
+                              type="button"
+                              className={`btn-secondary ${isPreviewingThisMusic ? 'is-playing-chip' : 'has-custom-audio'}`}
+                              onClick={() => void handlePreviewEventMusic(ev)}
+                            >
+                              {isPreviewingThisMusic ? '停止试听' : '试听音乐'}
+                            </button>
+                          )}
+                          <label
+                            className={`btn-secondary ${isUploadingThisMusic ? 'is-disabled-label' : ''}`}
+                            style={{ display: 'inline-block' }}
+                          >
+                            {isUploadingThisMusic
+                              ? '读取音乐中…'
+                              : music.kind === 'none'
+                              ? '插入音乐'
+                              : '更换音乐'}
+                            <input
+                              type="file"
+                              accept=".mp3,.m4a,.wav,.aac,.ogg,audio/*"
+                              disabled={isUploadingThisMusic}
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                void handleUploadEventMusic(ev.id, f);
+                              }}
+                            />
+                          </label>
+                          {music.kind === 'builtin' && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => void handleDisableOrRemoveEventMusic(ev)}
+                            >
+                              关闭音乐
+                            </button>
+                          )}
+                          {music.kind === 'custom' && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => void handleDisableOrRemoveEventMusic(ev)}
+                            >
+                              移除音乐
+                            </button>
+                          )}
+                          {isBuiltInWakeupEvent && music.kind !== 'builtin' && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => void handleRestoreWakeupBuiltInMusic(ev)}
+                            >
+                              恢复内置起床歌
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1284,7 +1472,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 className="btn-primary-sm"
                 onClick={() => {
                   startingRehearsalRef.current = true;
-                  soundPlayer.stopCurrent();
+                  soundPlayer.stopAll();
                   onStartRehearsal();
                   onClose();
                 }}

@@ -649,6 +649,33 @@ body,
   text-wrap: balance;
 }
 
+.event-music-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(320px, 100%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(235, 248, 239, 0.88);
+  border: 1px solid rgba(154, 214, 173, 0.85);
+  color: #2f7549;
+  font-size: 12.5px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.event-music-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-music-pill.is-muted {
+  background: rgba(242, 235, 228, 0.82);
+  border-color: rgba(212, 198, 184, 0.85);
+  color: #826e62;
+}
+
 .checklist-callout {
   padding: 7px 13px;
   border-radius: 13px;
@@ -1119,6 +1146,73 @@ body,
   white-space: nowrap;
 }
 
+.event-music-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 210px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.event-music-badge.is-builtin {
+  background: #fff3da;
+  border: 1px solid #ecc983;
+  color: #965c14;
+}
+
+.event-music-badge.is-custom {
+  background: #eaf4fc;
+  border: 1px solid #a8d0ee;
+  color: #26608a;
+}
+
+.event-music-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-event-music-row {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #ead8c9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-event-music-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #6d594e;
+  min-width: 0;
+}
+
+.admin-event-music-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-event-music-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-secondary.is-disabled-label {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
 .btn-secondary.is-playing-chip {
   background: #e2f6e8;
   border-color: #69be85;
@@ -1475,6 +1569,11 @@ body,
     line-height: 1.38;
   }
 
+  .event-music-pill {
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+
   .island-hero-title {
     font-size: 22px;
   }
@@ -1584,6 +1683,11 @@ body,
   .companion-caption {
     font-size: 12.5px;
     line-height: 1.32;
+  }
+
+  .event-music-pill {
+    padding: 3px 9px;
+    font-size: 11px;
   }
 
   .hero-icon-badge {

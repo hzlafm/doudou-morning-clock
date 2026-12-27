@@ -1,5 +1,6 @@
 import {
   parseAndValidateBackupJson,
+  reconcileImportedEventMusicBlobs,
   type PersistedAppBundle,
 } from '../core/bundleValidation';
 
@@ -9,7 +10,16 @@ const DB_VERSION = 1;
 const STORE_KV = 'kv';
 const STORE_BLOBS = 'audio_blobs';
 
+export const MAX_CUSTOM_MUSIC_BYTES = 10 * 1024 * 1024; // 10 MB
+
+const ALLOWED_MUSIC_EXTENSIONS = ['.mp3', '.m4a', '.wav', '.aac', '.ogg'];
+
 export type AppPersistedBundle = PersistedAppBundle;
+
+export interface ImportBackupResult {
+  bundle: AppPersistedBundle;
+  warnings: string[];
+}
 
 export interface BackupFilePayload {
   schemaVersion: 1;
@@ -129,6 +139,65 @@ export async function getAllAudioBlobEntries(): Promise<Record<string, Blob>> {
 }
 
 /**
+ * Validate a parent-selected music file (format, size <= 10MB, browser decodability)
+ * before persisting into local IndexedDB.
+ */
+export async function validateCustomMusicFile(
+  file: File
+): Promise<{ blob: Blob; fileName: string }> {
+  const fileName = file.name?.trim() || '自定义音乐.mp3';
+  const lower = fileName.toLowerCase();
+  const hasAllowedExt = ALLOWED_MUSIC_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  const hasAudioMime = Boolean(file.type && file.type.toLowerCase().startsWith('audio/'));
+
+  if (!hasAllowedExt && !hasAudioMime) {
+    throw new Error('不支持该文件格式，请选择常见音频文件（MP3、M4A 或 WAV）');
+  }
+  if (file.size <= 0) {
+    throw new Error('音频文件为空，请换一首正常的音乐文件');
+  }
+  if (file.size > MAX_CUSTOM_MUSIC_BYTES) {
+    throw new Error('音乐文件超过 10 MB，请换一首轻巧一点的 MP3 或 M4A 文件');
+  }
+
+  // Probe browser playability so broken/corrupted files are rejected before saving
+  if (typeof Audio !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const probe = new Audio();
+        let settled = false;
+        const finish = (err?: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          probe.onloadedmetadata = null;
+          probe.oncanplay = null;
+          probe.onerror = null;
+          probe.src = '';
+          if (err) reject(err);
+          else resolve();
+        };
+        const timer = window.setTimeout(() => {
+          finish(new Error('这首音频读取超时，建议换成常见 MP3 或 M4A 格式'));
+        }, 6000);
+        probe.preload = 'metadata';
+        probe.onloadedmetadata = () => finish();
+        probe.oncanplay = () => finish();
+        probe.onerror = () =>
+          finish(new Error('这首音频当前设备无法播放，建议换成常见 MP3 或 M4A 格式'));
+        probe.src = objectUrl;
+        probe.load();
+      });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  return { blob: file, fileName };
+}
+
+/**
  * Compress reference photo locally via Canvas and strip all EXIF / GPS location metadata.
  * Keeps output < ~180KB JPEG so iPad local storage stays light and fast.
  */
@@ -199,22 +268,26 @@ export async function exportBackupPayload(bundle: AppPersistedBundle): Promise<s
   return JSON.stringify(payload, null, 2);
 }
 
-export async function importBackupPayload(rawJson: string): Promise<AppPersistedBundle> {
-  const { bundle, audioBlobsBase64 } = parseAndValidateBackupJson(rawJson);
+export async function importBackupPayload(rawJson: string): Promise<ImportBackupResult> {
+  const { bundle: parsedBundle, audioBlobsBase64 } = parseAndValidateBackupJson(rawJson);
 
   // Validate and decode ALL audio blobs BEFORE writing anything to IndexedDB
   const decodedBlobs: Array<[string, Blob]> = [];
+  const availableBlobIds = new Set<string>();
   for (const [id, item] of Object.entries(audioBlobsBase64)) {
     try {
       decodedBlobs.push([id, base64ToBlob(item.base64, item.mimeType)]);
+      availableBlobIds.add(id);
     } catch {
-      throw new Error(`备份文件损坏：语音附件「${id}」解码失败`);
+      throw new Error(`备份文件损坏：音频附件「${id}」解码失败`);
     }
   }
+
+  const { bundle, warnings } = reconcileImportedEventMusicBlobs(parsedBundle, availableBlobIds);
 
   for (const [id, blob] of decodedBlobs) {
     await saveAudioBlob(id, blob);
   }
   await saveKv('bundle', bundle);
-  return bundle;
+  return { bundle, warnings };
 }

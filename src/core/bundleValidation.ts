@@ -1,4 +1,5 @@
 import {
+  BUILT_IN_MUSIC_TRACKS,
   DEFAULT_EVENTS,
   DEFAULT_MORNING_FLOW,
   DEFAULT_PROFILE,
@@ -6,13 +7,16 @@ import {
   DEFAULT_STAR_LEDGER,
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WISHES,
+  getDefaultEventMusic,
   VOICE_PACKS,
 } from './defaults';
 import type {
+  BuiltInMusicId,
   ChildProfile,
   DailySessionState,
   EventDefinition,
   EventIconId,
+  EventMusicConfig,
   FlowDefinition,
   FlowItem,
   FlowPosition,
@@ -66,6 +70,44 @@ const VALID_SESSION_STATUSES = new Set<SessionStatus>([
 ]);
 
 const VALID_VOICE_PACK_IDS = new Set<VoicePackId>(VOICE_PACKS.map((v) => v.id));
+const VALID_BUILTIN_MUSIC_IDS = new Set<BuiltInMusicId>(BUILT_IN_MUSIC_TRACKS.map((m) => m.id));
+
+export function normalizeEventMusic(
+  raw: unknown,
+  eventId: string,
+  isBuiltIn: boolean
+): EventMusicConfig {
+  if (raw === undefined || raw === null) {
+    return getDefaultEventMusic(eventId, isBuiltIn);
+  }
+  if (!isPlainObject(raw)) {
+    return getDefaultEventMusic(eventId, isBuiltIn);
+  }
+  if (raw.kind === 'none') {
+    return { kind: 'none' };
+  }
+  if (
+    raw.kind === 'builtin' &&
+    typeof raw.trackId === 'string' &&
+    VALID_BUILTIN_MUSIC_IDS.has(raw.trackId as BuiltInMusicId)
+  ) {
+    return { kind: 'builtin', trackId: raw.trackId as BuiltInMusicId };
+  }
+  if (
+    raw.kind === 'custom' &&
+    typeof raw.blobId === 'string' &&
+    raw.blobId.trim() &&
+    typeof raw.fileName === 'string' &&
+    raw.fileName.trim()
+  ) {
+    return {
+      kind: 'custom',
+      blobId: raw.blobId.trim(),
+      fileName: raw.fileName.trim(),
+    };
+  }
+  return getDefaultEventMusic(eventId, isBuiltIn);
+}
 
 export function normalizeVoicePackId(raw: unknown): VoicePackId {
   if (typeof raw === 'string' && VALID_VOICE_PACK_IDS.has(raw as VoicePackId)) {
@@ -125,6 +167,7 @@ export function normalizeEvents(list: EventDefinition[]): EventDefinition[] {
     }
     const plannedMin = Math.max(1, Math.round(Number(ev.plannedMin) || 1));
     const minFloorMin = Math.max(1, Math.min(plannedMin, Math.round(Number(ev.minFloorMin) || 1)));
+    const isBuiltIn = Boolean(ev.isBuiltIn);
     return {
       ...ev,
       title: ev.title.trim() || '早起任务',
@@ -134,6 +177,8 @@ export function normalizeEvents(list: EventDefinition[]): EventDefinition[] {
       minFloorMin,
       stageCount: ev.stageCount === 3 ? 3 : 2,
       prompts,
+      music: normalizeEventMusic(ev.music, ev.id, isBuiltIn),
+      isBuiltIn,
     };
   });
 }
@@ -212,6 +257,33 @@ function validateEvent(raw: unknown, index: number): EventDefinition {
     typeof raw.prompts.doneText !== 'string'
   ) {
     throw new Error(`备份文件损坏：事件「${raw.title}」提示文案缺失`);
+  }
+  if (raw.music !== undefined && raw.music !== null) {
+    if (!isPlainObject(raw.music)) {
+      throw new Error(`备份文件损坏：事件「${raw.title}」音乐配置无效`);
+    }
+    const kind = raw.music.kind;
+    if (kind === 'none') {
+      // valid
+    } else if (kind === 'builtin') {
+      if (
+        typeof raw.music.trackId !== 'string' ||
+        !VALID_BUILTIN_MUSIC_IDS.has(raw.music.trackId as BuiltInMusicId)
+      ) {
+        throw new Error(`备份文件损坏：事件「${raw.title}」内置音乐编号无效`);
+      }
+    } else if (kind === 'custom') {
+      if (
+        typeof raw.music.blobId !== 'string' ||
+        !raw.music.blobId.trim() ||
+        typeof raw.music.fileName !== 'string' ||
+        !raw.music.fileName.trim()
+      ) {
+        throw new Error(`备份文件损坏：事件「${raw.title}」自定义音乐信息不完整`);
+      }
+    } else {
+      throw new Error(`备份文件损坏：事件「${raw.title}」音乐类型无效`);
+    }
   }
   return raw as unknown as EventDefinition;
 }
@@ -467,6 +539,31 @@ export function parseAndValidateBackupJson(rawJson: string): {
   }
 
   return { bundle, audioBlobsBase64 };
+}
+
+export function reconcileImportedEventMusicBlobs(
+  bundle: PersistedAppBundle,
+  availableBlobIds: Set<string>
+): { bundle: PersistedAppBundle; warnings: string[] } {
+  const warnings: string[] = [];
+  let changed = false;
+  const events = bundle.events.map((ev) => {
+    if (ev.music?.kind === 'custom' && !availableBlobIds.has(ev.music.blobId)) {
+      changed = true;
+      warnings.push(
+        `事件「${ev.title}」的自定义音乐「${ev.music.fileName}」未包含在备份音频中，已恢复默认音乐设置`
+      );
+      return {
+        ...ev,
+        music: getDefaultEventMusic(ev.id, ev.isBuiltIn),
+      };
+    }
+    return ev;
+  });
+  return {
+    bundle: changed ? { ...bundle, events } : bundle,
+    warnings,
+  };
 }
 
 export function createSafeFallbackBundle(): PersistedAppBundle {

@@ -16,6 +16,7 @@ import {
   DEFAULT_SCHEDULE_OVERRIDE,
   DEFAULT_STAR_LEDGER,
   DEFAULT_WISHES,
+  getEventMusicTitle,
 } from './core/defaults';
 import {
   createSafeFallbackBundle,
@@ -67,6 +68,7 @@ import {
   PlumpStarIcon,
   SoftCheckCircleIcon,
   SoftEventIcon,
+  SoftMusicNoteIcon,
 } from './components/SoftIcons';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ParentAdminModal } from './components/ParentAdminModal';
@@ -120,6 +122,7 @@ export const App: React.FC = () => {
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [activeStoryKey, setActiveStoryKey] = useState<string | null>(null);
   const [isHoldingLock, setIsHoldingLock] = useState(false);
+  const [isEventMusicMuted, setIsEventMusicMuted] = useState(false);
   const [homeToast, setHomeToast] = useState<string | null>(null);
 
   const longPressTimerRef = useRef<number | null>(null);
@@ -156,6 +159,7 @@ export const App: React.FC = () => {
     });
     return () => {
       unsub();
+      soundPlayer.stopAll();
       if (homeToastTimerRef.current) clearTimeout(homeToastTimerRef.current);
     };
   }, []);
@@ -350,6 +354,41 @@ export const App: React.FC = () => {
     }).tightBeyondFloor;
   }, [screenPhase, enabledFlowItems, flow, eventsMap, activeSession, effectiveNowMs]);
 
+  const runningEventDef =
+    screenPhase === 'morning_active' &&
+    activeSession.status === 'running_event' &&
+    activeSession.activeEvent
+      ? eventsMap[activeSession.activeEvent.eventId]
+      : undefined;
+
+  const runningEventRunKey =
+    runningEventDef && activeSession.activeEvent
+      ? `${activeSession.isRehearsal ? 'rehearsal' : 'real'}:${activeSession.dateKey}:${
+          activeSession.activeEvent.eventId
+        }:${activeSession.activeEvent.startedAtMs}`
+      : null;
+
+  useEffect(() => {
+    setIsEventMusicMuted(false);
+  }, [runningEventRunKey]);
+
+  const runningEventMusic = runningEventDef?.music;
+  const runningEventPaused = Boolean(
+    activeSession.activeEvent?.isPausedByParent || isEventMusicMuted
+  );
+
+  useEffect(() => {
+    if (!loaded || showAdminModal || !runningEventRunKey || !runningEventMusic || runningEventMusic.kind === 'none') {
+      soundPlayer.stopEventMusic();
+      return;
+    }
+    soundPlayer.syncEventMusic({
+      runKey: runningEventRunKey,
+      music: runningEventMusic,
+      paused: runningEventPaused,
+    });
+  }, [loaded, showAdminModal, runningEventRunKey, runningEventMusic, runningEventPaused]);
+
   if (!loaded) {
     return null;
   }
@@ -362,12 +401,13 @@ export const App: React.FC = () => {
 
   const handleSelectEvent = (eventId: string) => {
     soundPlayer.unlockAudioOnUserGesture();
+    soundPlayer.stopEventMusic();
     const tr = selectEventFromBoard(activeSession, eventId, flow, eventsMap, effectiveNowMs);
     applyTransition(tr, isRehearsalActive, true);
   };
 
   const handleReturnToBoard = () => {
-    soundPlayer.stopCurrent();
+    soundPlayer.stopAll();
     const next = returnToBoard(activeSession, effectiveNowMs);
     if (isRehearsalActive) setRehearsalSession(next);
     else setSession(next);
@@ -375,12 +415,13 @@ export const App: React.FC = () => {
 
   const handleCompleteEvent = (eventId: string, mode: 'from_circle' | 'quick_swipe') => {
     soundPlayer.unlockAudioOnUserGesture();
+    soundPlayer.stopEventMusic();
     const tr = completeEvent(activeSession, eventId, mode, flow, eventsMap, effectiveNowMs);
     applyTransition(tr, isRehearsalActive, true);
   };
 
   const handleUndo = () => {
-    soundPlayer.stopCurrent();
+    soundPlayer.stopAll();
     const wasLastDeparted = activeSession.departedAtMs !== null && !isRehearsalActive;
     const prevCompletion = activeSession.earnedCompletionStar;
     const prevOnTime = activeSession.earnedOnTimeStar;
@@ -428,7 +469,7 @@ export const App: React.FC = () => {
   };
 
   const handleStartRehearsal = () => {
-    soundPlayer.stopCurrent();
+    soundPlayer.stopAll();
     soundPlayer.unlockAudioOnUserGesture();
     const todayKey = formatDateKey(new Date());
     const simStartMs = parseClockOnDate(todayKey, flow.startClock);
@@ -440,7 +481,7 @@ export const App: React.FC = () => {
   };
 
   const handleExitRehearsal = () => {
-    soundPlayer.stopCurrent();
+    soundPlayer.stopAll();
     setRehearsalSession(null);
     setRehearsalVirtualNowMs(null);
   };
@@ -490,6 +531,7 @@ export const App: React.FC = () => {
     ? activeSession.celebratingEventId
     : activeSession.activeEvent?.eventId;
   const currentEventDef = currentEventId ? eventsMap[currentEventId] : undefined;
+  const currentEventMusicTitle = currentEventDef ? getEventMusicTitle(currentEventDef.music) : null;
   const currentFlowItem = currentEventId
     ? enabledFlowItems.find((i) => i.eventId === currentEventId)
     : undefined;
@@ -921,6 +963,17 @@ export const App: React.FC = () => {
 
                 <div className="companion-caption">{stageCaption}</div>
 
+                {!isCelebrating && currentEventMusicTitle && (
+                  <div className={`event-music-pill ${isEventMusicMuted ? 'is-muted' : ''}`}>
+                    <SoftMusicNoteIcon size={14} />
+                    <span>
+                      {isEventMusicMuted
+                        ? '本次音乐已静音'
+                        : `伴奏音乐：${currentEventMusicTitle}`}
+                    </span>
+                  </div>
+                )}
+
                 {currentEventDef.prompts.checklistNote && (
                   <div className="checklist-callout">{currentEventDef.prompts.checklistNote}</div>
                 )}
@@ -1229,6 +1282,20 @@ export const App: React.FC = () => {
                     >
                       {activeSession.activeEvent.isPausedByParent ? '继续当前计时' : '暂停当前计时'}
                     </button>
+                    {currentEventMusicTitle && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => {
+                          const nextMuted = !isEventMusicMuted;
+                          setIsEventMusicMuted(nextMuted);
+                          setShowEmergencyBar(false);
+                          flashHome(nextMuted ? '已暂时静音当前事件音乐' : '已恢复播放当前事件音乐');
+                        }}
+                      >
+                        {isEventMusicMuted ? '恢复当前音乐' : '暂时静音本次音乐'}
+                      </button>
+                    )}
                     {eventsMap[activeSession.activeEvent.eventId]?.role === 'required' &&
                       flow.items.find((i) => i.eventId === activeSession.activeEvent?.eventId)?.position !==
                         'fixed_last' && (
@@ -1298,7 +1365,7 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn-secondary"
                   onClick={() => {
-                    soundPlayer.stopCurrent();
+                    soundPlayer.stopAll();
                     const next = parentAbortSession(activeSession);
                     if (isRehearsalActive) setRehearsalSession(next);
                     else setSession(next);
@@ -1441,7 +1508,7 @@ export const App: React.FC = () => {
             }
 
             if (realWasRunningRemoved || rehearsalWasRunningRemoved) {
-              soundPlayer.stopCurrent();
+              soundPlayer.stopAll();
               flashHome('当前进行中的任务已被调整，已自动返回任务看板');
             }
           }}
@@ -1450,7 +1517,7 @@ export const App: React.FC = () => {
             const nextReal = reconcileSessionWithSchedule(session, nextSchedule);
             if (nextReal !== session) {
               if (!isRehearsalActive) {
-                soundPlayer.stopCurrent();
+                soundPlayer.stopAll();
               }
               setSession(nextReal);
               flashHome('已设为今日休息，今天的早起流程已结束');

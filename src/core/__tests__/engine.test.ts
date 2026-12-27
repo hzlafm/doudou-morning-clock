@@ -1,20 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADVENTURE_STORIES,
+  BUILT_IN_MUSIC_TRACKS,
   DEFAULT_EVENTS,
   DEFAULT_MORNING_FLOW,
   DEFAULT_PROFILE,
   DEFAULT_SCHEDULE_OVERRIDE,
   DEFAULT_STAR_LEDGER,
   DEFAULT_VOICE_PACK_ID,
+  DEFAULT_WAKEUP_MUSIC_ID,
   DEFAULT_WISHES,
+  getEventMusicTitle,
   VOICE_PACKS,
 } from '../defaults';
 import {
   adjustStarLedger,
+  normalizeEvents,
   normalizeProfile,
   normalizeWishes,
   parseAndValidateBackupJson,
+  reconcileImportedEventMusicBlobs,
 } from '../bundleValidation';
 import { getDeadlineEndMs, isSchoolDay } from '../holidayCalendar';
 import {
@@ -597,6 +602,112 @@ describe('账本调整、愿望非空与家庭备份校验', () => {
           schemaVersion: 1,
           bundle: legacyBackup.bundle,
           audioBlobsBase64: { bad: { mimeType: 123 } },
+        })
+      )
+    ).toThrow();
+  });
+
+  it('事件音乐配置：起床默认内置幼儿园起床歌，老备份自动迁移，显式关闭不被覆盖，缺失自定义音乐可温和降级提示', () => {
+    expect(BUILT_IN_MUSIC_TRACKS).toHaveLength(1);
+    expect(map.wakeup.music).toEqual({ kind: 'builtin', trackId: DEFAULT_WAKEUP_MUSIC_ID });
+    expect(getEventMusicTitle(map.wakeup.music)).toBe('幼儿园起床歌');
+    expect(map.dress.music).toEqual({ kind: 'none' });
+    expect(getEventMusicTitle(map.dress.music)).toBeNull();
+    expect(
+      getEventMusicTitle({ kind: 'custom', blobId: 'music_wash_1', fileName: '宝宝刷牙歌.mp3' })
+    ).toBe('宝宝刷牙歌');
+
+    // Legacy events without music field: wakeup auto-migrates to built-in kindergarten song; others stay none
+    const legacyEventsWithoutMusic = DEFAULT_EVENTS.map((ev) => {
+      const copy = { ...ev };
+      delete copy.music;
+      return copy;
+    });
+    const migrated = normalizeEvents(legacyEventsWithoutMusic);
+    expect(migrated.find((e) => e.id === 'wakeup')?.music).toEqual({
+      kind: 'builtin',
+      trackId: DEFAULT_WAKEUP_MUSIC_ID,
+    });
+    expect(migrated.find((e) => e.id === 'dress')?.music).toEqual({ kind: 'none' });
+
+    // Explicitly disabled music on wakeup MUST stay disabled (never forced back to built-in)
+    const disabledWakeup = normalizeEvents(
+      DEFAULT_EVENTS.map((ev) => (ev.id === 'wakeup' ? { ...ev, music: { kind: 'none' } } : ev))
+    );
+    expect(disabledWakeup.find((e) => e.id === 'wakeup')?.music).toEqual({ kind: 'none' });
+
+    // Backup with valid custom music parses cleanly; missing audio blob degrades gracefully with warning
+    const customMusicBackup = {
+      schemaVersion: 1,
+      exportedAt: '2026-04-15T00:00:00.000Z',
+      bundle: {
+        profile: DEFAULT_PROFILE,
+        events: DEFAULT_EVENTS.map((ev) =>
+          ev.id === 'wash'
+            ? {
+                ...ev,
+                music: { kind: 'custom' as const, blobId: 'music_wash_123', fileName: '刷牙歌.mp3' },
+              }
+            : ev.id === 'wakeup'
+            ? { ...ev, music: { kind: 'none' as const } }
+            : ev
+        ),
+        flow: DEFAULT_MORNING_FLOW,
+        schedule: DEFAULT_SCHEDULE_OVERRIDE,
+        ledger: DEFAULT_STAR_LEDGER,
+        wishes: DEFAULT_WISHES,
+        dailySession: null,
+      },
+      audioBlobsBase64: {},
+    };
+    const parsed = parseAndValidateBackupJson(JSON.stringify(customMusicBackup));
+    expect(parsed.bundle.events.find((e) => e.id === 'wakeup')?.music).toEqual({ kind: 'none' });
+    expect(parsed.bundle.events.find((e) => e.id === 'wash')?.music).toEqual({
+      kind: 'custom',
+      blobId: 'music_wash_123',
+      fileName: '刷牙歌.mp3',
+    });
+
+    // When blob is present, keep custom music with zero warnings
+    const withBlob = reconcileImportedEventMusicBlobs(parsed.bundle, new Set(['music_wash_123']));
+    expect(withBlob.warnings).toHaveLength(0);
+    expect(withBlob.bundle.events.find((e) => e.id === 'wash')?.music).toEqual({
+      kind: 'custom',
+      blobId: 'music_wash_123',
+      fileName: '刷牙歌.mp3',
+    });
+
+    // When blob is missing from backup, fall back safely and report warning
+    const missingBlob = reconcileImportedEventMusicBlobs(parsed.bundle, new Set());
+    expect(missingBlob.warnings).toHaveLength(1);
+    expect(missingBlob.warnings[0]).toContain('刷牙洗脸');
+    expect(missingBlob.warnings[0]).toContain('刷牙歌.mp3');
+    expect(missingBlob.bundle.events.find((e) => e.id === 'wash')?.music).toEqual({ kind: 'none' });
+
+    // Corrupted music config in backup must be rejected
+    expect(() =>
+      parseAndValidateBackupJson(
+        JSON.stringify({
+          ...customMusicBackup,
+          bundle: {
+            ...customMusicBackup.bundle,
+            events: DEFAULT_EVENTS.map((ev) =>
+              ev.id === 'wakeup' ? { ...ev, music: { kind: 'builtin', trackId: 'nonexistent' } } : ev
+            ),
+          },
+        })
+      )
+    ).toThrow();
+    expect(() =>
+      parseAndValidateBackupJson(
+        JSON.stringify({
+          ...customMusicBackup,
+          bundle: {
+            ...customMusicBackup.bundle,
+            events: DEFAULT_EVENTS.map((ev) =>
+              ev.id === 'dress' ? { ...ev, music: { kind: 'custom', blobId: '', fileName: '' } } : ev
+            ),
+          },
         })
       )
     ).toThrow();

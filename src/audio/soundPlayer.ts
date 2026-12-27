@@ -1,11 +1,44 @@
-import { DEFAULT_VOICE_PACK_ID } from '../core/defaults';
-import type { ChildProfile, EventDefinition, VoiceCue, VoicePackId } from '../core/types';
+import { BUILT_IN_MUSIC_BY_ID, DEFAULT_VOICE_PACK_ID } from '../core/defaults';
+import type {
+  BuiltInMusicId,
+  ChildProfile,
+  EventDefinition,
+  EventMusicConfig,
+  VoiceCue,
+  VoicePackId,
+} from '../core/types';
 import { loadAudioBlob } from '../storage/localDb';
 
 export interface SoundPlayerState {
   activeStoryKey: string | null;
   previewingVoiceId: VoicePackId | null;
+  previewingMusicKey: string | null;
+  isEventMusicPlaying: boolean;
   isBusy: boolean;
+}
+
+export interface EventMusicPlaybackSpec {
+  runKey: string;
+  music: EventMusicConfig;
+  paused: boolean;
+}
+
+const EVENT_MUSIC_VOLUME = 0.62;
+
+function getNormalizedBaseUrl(): string {
+  const base = import.meta.env.BASE_URL || '/';
+  return base.endsWith('/') ? base : `${base}/`;
+}
+
+export function resolveBuiltInMusicUrl(trackId: BuiltInMusicId): string {
+  const fileName = BUILT_IN_MUSIC_BY_ID[trackId]?.fileName ?? 'kindergarten_wakeup.mp3';
+  return `${getNormalizedBaseUrl()}music/${fileName}`;
+}
+
+function buildMusicSignature(runKey: string, music: EventMusicConfig): string | null {
+  if (music.kind === 'none') return null;
+  if (music.kind === 'builtin') return `${runKey}|builtin:${music.trackId}`;
+  return `${runKey}|custom:${music.blobId}`;
 }
 
 class SoundPlayer {
@@ -13,9 +46,24 @@ class SoundPlayer {
   private currentAudio: HTMLAudioElement | null = null;
   private queue: Array<{ token: number; run: () => Promise<void> }> = [];
   private isPlaying = false;
+  private drainGeneration = 0;
   private playbackToken = 0;
   private activeStoryKey: string | null = null;
   private previewingVoiceId: VoicePackId | null = null;
+  private previewingMusicKey: string | null = null;
+  private activeWaitCancel: (() => void) | null = null;
+  private activeAudioCancel: (() => void) | null = null;
+
+  // Dedicated event background music channel (reuses a single HTMLAudioElement for iOS Safari reliability)
+  private bgmAudio: HTMLAudioElement | null = null;
+  private bgmObjectUrl: string | null = null;
+  private bgmToken = 0;
+  private bgmSignature: string | null = null;
+  private bgmReady = false;
+  private bgmPausedByParent = false;
+  private bgmIsPlaying = false;
+  private bgmNeedsGestureRetry = false;
+
   private listeners = new Set<(state: SoundPlayerState) => void>();
 
   subscribe(listener: (state: SoundPlayerState) => void): () => void {
@@ -30,10 +78,13 @@ class SoundPlayer {
     return {
       activeStoryKey: this.activeStoryKey,
       previewingVoiceId: this.previewingVoiceId,
+      previewingMusicKey: this.previewingMusicKey,
+      isEventMusicPlaying: this.bgmIsPlaying,
       isBusy:
         this.isPlaying ||
         this.activeStoryKey !== null ||
         this.previewingVoiceId !== null ||
+        this.previewingMusicKey !== null ||
         this.currentAudio !== null,
     };
   }
@@ -41,6 +92,43 @@ class SoundPlayer {
   private emitState(): void {
     const snap = this.getState();
     this.listeners.forEach((fn) => fn(snap));
+  }
+
+  private isForegroundActive(): boolean {
+    return (
+      this.isPlaying ||
+      this.queue.length > 0 ||
+      this.currentAudio !== null ||
+      this.activeStoryKey !== null ||
+      this.previewingVoiceId !== null ||
+      this.previewingMusicKey !== null
+    );
+  }
+
+  private ensureBgmAudioElement(): HTMLAudioElement | null {
+    if (typeof Audio === 'undefined') return null;
+    if (!this.bgmAudio) {
+      const audio = new Audio();
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = EVENT_MUSIC_VOLUME;
+      audio.onplay = () => {
+        this.bgmIsPlaying = true;
+        this.bgmNeedsGestureRetry = false;
+        this.emitState();
+      };
+      audio.onpause = () => {
+        this.bgmIsPlaying = false;
+        this.emitState();
+      };
+      audio.onerror = () => {
+        this.bgmIsPlaying = false;
+        this.bgmReady = false;
+        this.emitState();
+      };
+      this.bgmAudio = audio;
+    }
+    return this.bgmAudio;
   }
 
   unlockAudioOnUserGesture(): void {
@@ -56,6 +144,10 @@ class SoundPlayer {
       }
     } catch {
       // Ignore
+    }
+    this.ensureBgmAudioElement();
+    if (this.bgmNeedsGestureRetry) {
+      this.resumeBgmIfEligible();
     }
   }
 
@@ -84,11 +176,159 @@ class SoundPlayer {
     }
   }
 
+  private pauseBgmInPlace(): void {
+    if (!this.bgmAudio) return;
+    try {
+      if (!this.bgmAudio.paused) {
+        this.bgmAudio.pause();
+      }
+    } catch {
+      // Ignore
+    }
+    if (this.bgmIsPlaying) {
+      this.bgmIsPlaying = false;
+      this.emitState();
+    }
+  }
+
+  private resumeBgmIfEligible(): void {
+    if (!this.bgmAudio || !this.bgmReady || !this.bgmSignature) return;
+    if (this.bgmPausedByParent || this.isForegroundActive()) return;
+    try {
+      this.bgmAudio.loop = true;
+      this.bgmAudio.volume = EVENT_MUSIC_VOLUME;
+      const playPromise = this.bgmAudio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          this.bgmIsPlaying = false;
+          this.bgmNeedsGestureRetry = true;
+          this.emitState();
+        });
+      }
+    } catch {
+      this.bgmIsPlaying = false;
+      this.bgmNeedsGestureRetry = true;
+      this.emitState();
+    }
+  }
+
+  stopEventMusic(): void {
+    this.bgmToken += 1;
+    this.bgmSignature = null;
+    this.bgmReady = false;
+    this.bgmPausedByParent = false;
+    this.bgmNeedsGestureRetry = false;
+    if (this.bgmAudio) {
+      try {
+        this.bgmAudio.pause();
+        this.bgmAudio.currentTime = 0;
+        this.bgmAudio.removeAttribute('src');
+        this.bgmAudio.load();
+      } catch {
+        // Ignore
+      }
+    }
+    if (this.bgmObjectUrl) {
+      URL.revokeObjectURL(this.bgmObjectUrl);
+      this.bgmObjectUrl = null;
+    }
+    if (this.bgmIsPlaying) {
+      this.bgmIsPlaying = false;
+      this.emitState();
+    }
+  }
+
+  syncEventMusic(spec: EventMusicPlaybackSpec | null): void {
+    if (!spec || spec.music.kind === 'none') {
+      this.stopEventMusic();
+      return;
+    }
+    const nextSignature = buildMusicSignature(spec.runKey, spec.music);
+    if (!nextSignature) {
+      this.stopEventMusic();
+      return;
+    }
+
+    // Same running event & same track: only toggle pause/resume cleanly without resetting position
+    if (nextSignature === this.bgmSignature) {
+      this.bgmPausedByParent = spec.paused;
+      if (spec.paused) {
+        this.pauseBgmInPlace();
+      } else {
+        this.resumeBgmIfEligible();
+      }
+      return;
+    }
+
+    // Switching to a new event run or different track: tear down old track first
+    this.stopEventMusic();
+    const audio = this.ensureBgmAudioElement();
+    if (!audio) return;
+
+    const token = this.bgmToken;
+    this.bgmSignature = nextSignature;
+    this.bgmPausedByParent = spec.paused;
+
+    if (spec.music.kind === 'builtin') {
+      const url = resolveBuiltInMusicUrl(spec.music.trackId);
+      audio.src = url;
+      audio.currentTime = 0;
+      audio.load();
+      this.bgmReady = true;
+      if (!spec.paused) {
+        this.resumeBgmIfEligible();
+      }
+      return;
+    }
+
+    // Custom music stored in IndexedDB
+    const blobId = spec.music.blobId;
+    void (async () => {
+      try {
+        const blob = await loadAudioBlob(blobId);
+        if (token !== this.bgmToken) return;
+        if (!blob) {
+          this.bgmReady = false;
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        if (token !== this.bgmToken) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        this.bgmObjectUrl = url;
+        audio.src = url;
+        audio.currentTime = 0;
+        audio.load();
+        this.bgmReady = true;
+        if (!this.bgmPausedByParent) {
+          this.resumeBgmIfEligible();
+        }
+      } catch {
+        if (token === this.bgmToken) {
+          this.bgmReady = false;
+        }
+      }
+    })();
+  }
+
   stopCurrent(): void {
     this.playbackToken += 1;
+    this.drainGeneration += 1;
     this.queue = [];
     this.activeStoryKey = null;
     this.previewingVoiceId = null;
+    this.previewingMusicKey = null;
+    if (this.activeWaitCancel) {
+      const cancel = this.activeWaitCancel;
+      this.activeWaitCancel = null;
+      cancel();
+    }
+    if (this.activeAudioCancel) {
+      const cancelAudio = this.activeAudioCancel;
+      this.activeAudioCancel = null;
+      cancelAudio();
+    }
     if (this.currentAudio) {
       try {
         this.currentAudio.onended = null;
@@ -102,6 +342,29 @@ class SoundPlayer {
     }
     this.isPlaying = false;
     this.emitState();
+  }
+
+  stopAll(): void {
+    this.stopEventMusic();
+    this.stopCurrent();
+  }
+
+  private waitCancellable(ms: number, token: number): Promise<void> {
+    if (token !== this.playbackToken) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (this.activeWaitCancel === finish) {
+          this.activeWaitCancel = null;
+        }
+        resolve();
+      };
+      const timer = window.setTimeout(finish, ms);
+      this.activeWaitCancel = finish;
+    });
   }
 
   private playUrlOnce(
@@ -118,7 +381,15 @@ class SoundPlayer {
       const audio = new Audio(url);
       this.currentAudio = audio;
       this.emitState();
+      let settled = false;
       const cleanup = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        if (this.activeAudioCancel === cancelAudio) {
+          this.activeAudioCancel = null;
+        }
+        audio.onended = null;
+        audio.onerror = null;
         if (this.currentAudio === audio) {
           this.currentAudio = null;
         }
@@ -128,6 +399,16 @@ class SoundPlayer {
         this.emitState();
         resolve(ok);
       };
+      const cancelAudio = () => {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {
+          // Ignore
+        }
+        cleanup(false);
+      };
+      this.activeAudioCancel = cancelAudio;
       audio.onended = () => cleanup(true);
       audio.onerror = () => cleanup(false);
       audio
@@ -160,17 +441,39 @@ class SoundPlayer {
     onStarted?: () => void
   ): Promise<boolean> {
     if (!fileKey || token !== this.playbackToken) return false;
-    const base = import.meta.env.BASE_URL || '/';
-    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    const normalizedBase = getNormalizedBaseUrl();
     const pack = voicePackId || DEFAULT_VOICE_PACK_ID;
     return this.playUrlOnce(`${normalizedBase}audio/${pack}/${fileKey}.mp3`, token, false, onStarted);
   }
 
   async playSavedBlob(blobId: string): Promise<boolean> {
     this.stopCurrent();
+    this.pauseBgmInPlace();
     this.unlockAudioOnUserGesture();
     const token = this.playbackToken;
     return this.playBlobIdIfExists(blobId, token);
+  }
+
+  async previewEventMusic(previewKey: string, music: EventMusicConfig): Promise<boolean> {
+    if (music.kind === 'none') return false;
+    this.stopAll();
+    this.unlockAudioOnUserGesture();
+    const token = this.playbackToken;
+    this.previewingMusicKey = previewKey;
+    this.emitState();
+
+    let ok = false;
+    if (music.kind === 'builtin') {
+      ok = await this.playUrlOnce(resolveBuiltInMusicUrl(music.trackId), token, false);
+    } else {
+      ok = await this.playBlobIdIfExists(music.blobId, token);
+    }
+
+    if (token === this.playbackToken) {
+      this.previewingMusicKey = null;
+      this.emitState();
+    }
+    return ok;
   }
 
   enqueueCues(
@@ -180,10 +483,14 @@ class SoundPlayer {
     options?: { interruptPrevious?: boolean }
   ): void {
     if (cues.length === 0) return;
-    // Always interrupt story previews, voice previews, or explicitly requested interruptions so audio never overlaps
+    // Pause event BGM cleanly so voice prompts and music NEVER overlap
+    this.pauseBgmInPlace();
+
+    // Always interrupt story previews, voice previews, music previews, or explicitly requested interruptions
     if (
       this.activeStoryKey !== null ||
       this.previewingVoiceId !== null ||
+      this.previewingMusicKey !== null ||
       options?.interruptPrevious
     ) {
       this.stopCurrent();
@@ -218,16 +525,21 @@ class SoundPlayer {
                 : cue.slot === 'lastMin'
                 ? ev.prompts.lastMinKey
                 : ev.prompts.doneKey;
+            let spokeNickname = false;
             if (cue.prependNickname && profile.nicknameAudioId) {
-              await this.playBlobIdIfExists(profile.nicknameAudioId, token);
+              spokeNickname = await this.playBlobIdIfExists(profile.nicknameAudioId, token);
             }
             if (token !== this.playbackToken) return;
             if (prepackagedKey) {
               await this.playPrepackagedFile(prepackagedKey, voicePackId, token);
+            } else if (!spokeNickname) {
+              // Give chime-only cues a brief moment to finish before event music glides in
+              await this.waitCancellable(480, token);
             }
           } else {
             if (cue.cueKey === 'resume_chime') {
               this.playGentleChime('chime');
+              await this.waitCancellable(480, token);
               return;
             }
             this.playGentleChime('chime');
@@ -248,7 +560,7 @@ class SoundPlayer {
     voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID,
     onEnded?: () => void
   ): Promise<boolean> {
-    this.stopCurrent();
+    this.stopAll();
     this.unlockAudioOnUserGesture();
     const token = this.playbackToken;
     this.activeStoryKey = storyAudioKey;
@@ -264,7 +576,7 @@ class SoundPlayer {
   }
 
   async playVoicePackPreview(voicePackId: VoicePackId, onStarted?: () => void): Promise<boolean> {
-    this.stopCurrent();
+    this.stopAll();
     this.unlockAudioOnUserGesture();
     const token = this.playbackToken;
     this.previewingVoiceId = voicePackId;
@@ -278,7 +590,7 @@ class SoundPlayer {
   }
 
   async playTestVoice(profile: ChildProfile): Promise<boolean> {
-    this.stopCurrent();
+    this.stopAll();
     this.unlockAudioOnUserGesture();
     const token = this.playbackToken;
     const voicePackId = profile.voicePackId || DEFAULT_VOICE_PACK_ID;
@@ -299,17 +611,22 @@ class SoundPlayer {
 
   private async drainQueue(): Promise<void> {
     if (this.isPlaying) return;
+    const gen = ++this.drainGeneration;
     this.isPlaying = true;
+    this.pauseBgmInPlace();
     this.emitState();
-    while (this.queue.length > 0) {
+    while (this.queue.length > 0 && gen === this.drainGeneration) {
       const item = this.queue.shift();
       if (!item || item.token !== this.playbackToken) {
         continue;
       }
       await item.run();
     }
-    this.isPlaying = false;
-    this.emitState();
+    if (gen === this.drainGeneration) {
+      this.isPlaying = false;
+      this.emitState();
+      this.resumeBgmIfEligible();
+    }
   }
 }
 

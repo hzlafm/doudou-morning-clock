@@ -1,6 +1,9 @@
 import type {
+  BuiltInMusicId,
+  BuiltInMusicTrack,
   ChildProfile,
   EventDefinition,
+  EventMusicConfig,
   FlowDefinition,
   ScheduleOverrideConfig,
   StarLedger,
@@ -10,6 +13,37 @@ import type {
 } from './types';
 
 export const DEFAULT_VOICE_PACK_ID: VoicePackId = 'xiaoxiao';
+
+export const DEFAULT_WAKEUP_MUSIC_ID: BuiltInMusicId = 'kindergarten_wakeup';
+
+export const BUILT_IN_MUSIC_TRACKS: BuiltInMusicTrack[] = [
+  {
+    id: 'kindergarten_wakeup',
+    title: '幼儿园起床歌',
+    fileName: 'kindergarten_wakeup.mp3',
+  },
+];
+
+export const BUILT_IN_MUSIC_BY_ID: Record<BuiltInMusicId, BuiltInMusicTrack> = {
+  kindergarten_wakeup: BUILT_IN_MUSIC_TRACKS[0],
+};
+
+export function getDefaultEventMusic(eventId: string, isBuiltIn: boolean): EventMusicConfig {
+  if (isBuiltIn && eventId === 'wakeup') {
+    return { kind: 'builtin', trackId: DEFAULT_WAKEUP_MUSIC_ID };
+  }
+  return { kind: 'none' };
+}
+
+export function getEventMusicTitle(music?: EventMusicConfig): string | null {
+  if (!music || music.kind === 'none') return null;
+  if (music.kind === 'builtin') {
+    return BUILT_IN_MUSIC_BY_ID[music.trackId]?.title ?? '内置音乐';
+  }
+  const trimmed = music.fileName.trim();
+  const withoutExt = trimmed.replace(/\.[^.]+$/, '').trim();
+  return withoutExt || trimmed || '自定义音乐';
+}
 
 export const VOICE_PACKS: VoicePackOption[] = [
   {
@@ -65,6 +99,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       startText: '早上好呀，太阳出来啦！快走出房间拍拍我，叫醒豆豆兔起床吧。',
       doneText: '哇，你这么快就起床啦，豆豆兔也掀开小被子坐起来咯！',
     },
+    music: { kind: 'builtin', trackId: DEFAULT_WAKEUP_MUSIC_ID },
     isBuiltIn: true,
   },
   {
@@ -89,6 +124,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       lastMinText: '还剩最后一分钟，看看袜子和衣领整理好了吗？',
       doneText: '衣服穿得真精神！豆豆兔也穿得整整齐齐啦。',
     },
+    music: { kind: 'none' },
     isBuiltIn: true,
   },
   {
@@ -113,6 +149,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       lastMinText: '还有一分钟，拿小毛巾把脸蛋和小手擦干吧。',
       doneText: '脸蛋亮晶晶、牙齿白又香，真干净呀！',
     },
+    music: { kind: 'none' },
     isBuiltIn: true,
   },
   {
@@ -133,6 +170,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       startText: '不着急慢慢来，豆豆兔在旁边安安静静看画书陪着你。',
       doneText: '冲冲水，再搓搓肥皂泡泡把小手洗干净，做得真好！',
     },
+    music: { kind: 'none' },
     isBuiltIn: true,
   },
   {
@@ -157,6 +195,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       lastMinText: '早点还剩最后一分钟啦，吃完最后几口拿纸巾擦擦小嘴巴吧。',
       doneText: '小肚子吃得饱饱的，今天一整天都有力气啦！',
     },
+    music: { kind: 'none' },
     isBuiltIn: true,
   },
   {
@@ -180,6 +219,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       doneText: '小书包小水壶都带齐啦，我们开心去上幼儿园咯！',
       checklistNote: '小书包、小水壶今天带齐了吗？',
     },
+    music: { kind: 'none' },
     isBuiltIn: true,
   },
 ];

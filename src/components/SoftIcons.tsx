@@ -172,3 +172,17 @@ export const AudioStoryIcon: React.FC<IconProps> = ({ size = 24 }) => (
     <rect x="16.5" y="12.5" width="4" height="6.5" rx="2" fill="#FFFFFF" />
   </svg>
 );
+
+export const SoftMusicNoteIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path
+      d="M10 17.5V6.6L19 4.5V15.3"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="7.4" cy="17.8" r="2.8" fill="currentColor" />
+    <circle cx="16.4" cy="15.6" r="2.8" fill="currentColor" />
+  </svg>
+);

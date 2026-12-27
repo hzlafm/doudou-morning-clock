@@ -9,6 +9,7 @@ import {
 } from '../../art/sceneManifest';
 import {
   ADVENTURE_STORIES,
+  BUILT_IN_MUSIC_TRACKS,
   DEFAULT_EVENTS,
   SYSTEM_AUDIO_KEYS,
   VOICE_PACKS,
@@ -19,6 +20,7 @@ const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(CURRENT_DIR, '../../..');
 const SCENES_DIR = path.join(ROOT_DIR, 'public/scenes');
 const AUDIO_DIR = path.join(ROOT_DIR, 'public/audio');
+const MUSIC_DIR = path.join(ROOT_DIR, 'public/music');
 
 const SAMPLE_RATE_TABLES: Record<number, number[]> = {
   3: [44100, 48000, 32000], // MPEG 1
@@ -253,5 +255,46 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
         ).toBeGreaterThanOrEqual(24_000);
       }
     }
+  });
+
+  it('内置幼儿园起床歌音频守卫：文件齐全、合法高质量 MP3、起床事件默认绑定且孩子主屏不引入音乐播放控件', () => {
+    expect(BUILT_IN_MUSIC_TRACKS.length).toBeGreaterThanOrEqual(1);
+    const wakeupEv = DEFAULT_EVENTS.find((ev) => ev.id === 'wakeup');
+    expect(wakeupEv?.music).toEqual({ kind: 'builtin', trackId: 'kindergarten_wakeup' });
+
+    for (const track of BUILT_IN_MUSIC_TRACKS) {
+      const fullPath = path.join(MUSIC_DIR, track.fileName);
+      expect(
+        fs.existsSync(fullPath),
+        `缺少内置音乐文件 public/music/${track.fileName}，请运行 scripts/generate_wakeup_music.m 重新生成`
+      ).toBe(true);
+      const bytes = fs.readFileSync(fullPath);
+      expect(
+        bytes.length,
+        `内置音乐文件过小或为空：public/music/${track.fileName}`
+      ).toBeGreaterThan(200_000);
+      const sampleRate = parseFirstMp3SampleRate(bytes);
+      expect(sampleRate, `内置音乐不是合法 MP3：public/music/${track.fileName}`).not.toBeNull();
+      expect(sampleRate!).toBeGreaterThanOrEqual(44_100);
+    }
+
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
+    expect(appCode, '主屏必须同步管理事件音乐并在离开/完成时停止音乐').toContain('soundPlayer.syncEventMusic(');
+    expect(appCode, '主屏必须支持在家长应急条临时静音当前事件音乐').toContain('暂时静音本次音乐');
+
+    const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
+    expect(
+      cssCode,
+      '孩子主屏的伴奏音乐标签必须是纯展示不可点击（pointer-events: none），守住防沉迷底线'
+    ).toMatch(/\.event-music-pill\s*\{[^}]*pointer-events:\s*none/s);
+
+    const adminCode = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/ParentAdminModal.tsx'),
+      'utf8'
+    );
+    expect(adminCode, '家长后台事件卡片必须支持插入音乐与恢复内置起床歌').toContain('恢复内置起床歌');
+    expect(adminCode, '删除自定义事件时必须同步清理本地 IndexedDB 音乐附件').toContain(
+      'target?.music?.kind === \'custom\''
+    );
   });
 });
