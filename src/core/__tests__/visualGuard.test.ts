@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ALL_REQUIRED_SCENE_FILES,
+  ANIMATED_SCENE_FILES,
   resolvePlushSceneFileName,
   type SpecialSceneMode,
 } from '../../art/sceneManifest';
@@ -74,6 +75,58 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
       const header = String.fromCharCode(...bytes.slice(0, 12));
       expect(header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP').toBe(true);
     }
+  });
+
+  it('已升级为慢定格循环动画的场景图必须是轻量多帧动画 WebP，且样式不晃动整幅背景家具', () => {
+    for (const fileName of ANIMATED_SCENE_FILES) {
+      const fullPath = path.join(SCENES_DIR, fileName);
+      const bytes = fs.readFileSync(fullPath);
+      expect(
+        bytes.length,
+        `动画场景图体积过大（>450KB），请检查是否误用无损编码：public/scenes/${fileName}`
+      ).toBeLessThanOrEqual(450_000);
+      const hasFourCC = (fourCC: string): boolean => {
+        const c0 = fourCC.charCodeAt(0);
+        const c1 = fourCC.charCodeAt(1);
+        const c2 = fourCC.charCodeAt(2);
+        const c3 = fourCC.charCodeAt(3);
+        for (let i = 0; i <= bytes.length - 4; i += 1) {
+          if (bytes[i] === c0 && bytes[i + 1] === c1 && bytes[i + 2] === c2 && bytes[i + 3] === c3) {
+            return true;
+          }
+        }
+        return false;
+      };
+      const countFourCC = (fourCC: string): number => {
+        const c0 = fourCC.charCodeAt(0);
+        const c1 = fourCC.charCodeAt(1);
+        const c2 = fourCC.charCodeAt(2);
+        const c3 = fourCC.charCodeAt(3);
+        let count = 0;
+        for (let i = 0; i <= bytes.length - 4; i += 1) {
+          if (bytes[i] === c0 && bytes[i + 1] === c1 && bytes[i + 2] === c2 && bytes[i + 3] === c3) {
+            count += 1;
+            i += 3;
+          }
+        }
+        return count;
+      };
+      expect(
+        hasFourCC('VP8X') && hasFourCC('ANIM'),
+        `动画场景图缺少 WebP ANIM 动画头（可能被静图误覆盖）：public/scenes/${fileName}`
+      ).toBe(true);
+      const anmfCount = countFourCC('ANMF');
+      expect(
+        anmfCount,
+        `动画场景图帧数不足 2 帧：public/scenes/${fileName}`
+      ).toBeGreaterThanOrEqual(2);
+    }
+
+    const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
+    expect(
+      cssCode,
+      '背景场景图不应使用整图缩放呼吸动画 plushAmbientBreathe，以免房间家具一起晃动'
+    ).not.toContain('plushAmbientBreathe');
   });
 
   it('所有事件阶段与特殊休眠状态都能映射到清单内的合法场景图', () => {

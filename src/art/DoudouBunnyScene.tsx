@@ -14,8 +14,8 @@ interface DoudouBunnySceneProps {
 /**
  * Full-bleed Soft-Light Plush Dollhouse Theater Stage (方案一).
  * Positions the miniature room & plush bunny comfortably in the left 60% of the iPad Landscape screen
- * with a warm sunlit ambient blend into the frosted cream right island, plus gentle 3.2s breathing motion
- * and smooth crossfade transitions between stages. Zero click reactions (anti-screen-addiction).
+ * with a warm sunlit ambient blend into the frosted cream right island, keeping the room background
+ * rock-steady while active scenes play gentle stop-motion loops. Zero click reactions (anti-screen-addiction).
  */
 export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = ({
   sceneId,

@@ -37,6 +37,17 @@ export const ALL_REQUIRED_SCENE_FILES = [
 
 export type SceneFileName = (typeof ALL_REQUIRED_SCENE_FILES)[number];
 
+/**
+ * Scenes upgraded to gentle background-locked stop-motion animated WebP loops.
+ * Guard-tested in visualGuard.test.ts to prevent accidental overwrite with static frames or bloated lossless files.
+ */
+export const ANIMATED_SCENE_FILES: readonly SceneFileName[] = [
+  'wash_0.webp',
+  'wash_1.webp',
+  'breakfast_0.webp',
+  'breakfast_1.webp',
+] as const;
+
 export function resolvePlushSceneFileName(params: {
   sceneId?: SceneId;
   stageIndex?: number;
