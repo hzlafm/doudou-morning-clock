@@ -206,7 +206,7 @@
         color: var(--ink);
       }
 
-      /* View 1: Cat-Cursor Fullscreen Playground + 11 Bottom Action Icons + Draggable Yarn */
+      /* View 1: Interactive Playground */
       #view-play {
         position: relative;
         height: calc(100vh - 64px);
@@ -293,7 +293,7 @@
         font-weight: 700;
       }
 
-      /* View 2: All 16 Clips Sprite Sheet, Frame Scrubber, 8-Direction & Voice Lip-Sync */
+      /* View 2: All 16 Clips Sprite Sheet */
       #view-sheet {
         position: relative;
         z-index: 12;
@@ -545,13 +545,11 @@
       </div>
     </header>
 
-    <!-- View 1: Interactive Playground (matches Cat-Cursor Playground + Yarn Ball + 11 Bottom Action Icons) -->
     <main id="view-play">
       <canvas id="play-canvas" aria-label="立体豆豆兔互动游乐场"></canvas>
       <div class="moves-dock" id="moves-dock" role="group" aria-label="动作触发栏"></div>
     </main>
 
-    <!-- View 2: All 16 Clips Sprite Sheet & Mechanism Inspector -->
     <main id="view-sheet" hidden>
       <section class="player-grid">
         <canvas id="player-canvas" aria-label="高清逐帧动作与骨骼检视器"></canvas>
@@ -619,18 +617,20 @@
     <script>
       (() => {
         // ====================================================================
-        // 1. PURE VECTOR HIGH-DPI 3D CAPSULE-FUSION BUNNY ENGINE (ZERO BLUR!)
+        // 1. ZERO-GC PURE VECTOR 3D CAPSULE-FUSION BUNNY ENGINE (60FPS LOCKED)
         // ====================================================================
         const DEG = Math.PI / 180;
         const TAU = Math.PI * 2;
         const ELEV = 22 * DEG;
         const SE = Math.sin(ELEV), CE = Math.cos(ELEV);
+        const SE_POW = Math.pow(SE, 0.62);
         const AUDIO_BASE = './audio';
 
         const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
         const lerp = (a, b, t) => a + (b - a) * t;
         const frac = (v) => v - Math.floor(v);
         const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const softClip = (v, lim) => lim * Math.tanh(v / lim);
         const ss = (a, b, x) => {
           const t = clamp((x - a) / (b - a), 0, 1);
           return t * t * (3 - 2 * t);
@@ -679,7 +679,7 @@
           sakura: {
             label: '樱花粉豆豆兔',
             fur: '#F3A8B7',
-            rim: '#C57687',
+            rim: '#D6899A',
             light: '#FFF6F8',
             pink: '#FCD2DC',
             nose: '#DD5F77',
@@ -692,7 +692,7 @@
           grey: {
             label: '灰蓝兔（参考站原色）',
             fur: '#98A2AF',
-            rim: '#78828F',
+            rim: '#7D8794',
             light: '#EDEFF2',
             pink: '#F0A9AC',
             nose: '#E07C86',
@@ -705,7 +705,7 @@
           cream: {
             label: '奶白糯米兔',
             fur: '#EAE0D5',
-            rim: '#BDA996',
+            rim: '#C8B6A5',
             light: '#FFFFFF',
             pink: '#F5BAC4',
             nose: '#DF7183',
@@ -718,7 +718,7 @@
           caramel: {
             label: '奶油橘兔',
             fur: '#E8B278',
-            rim: '#B87B3E',
+            rim: '#C48A4F',
             light: '#FFF5E8',
             pink: '#F4B4B8',
             nose: '#CF5F6C',
@@ -735,12 +735,14 @@
           skull: [22.5, 20.5, 21.5],
           cheek: [9.0, 8.5, 9.5],
           cx: 12, cy: -8, cz: 8,
-          earLen: 34.5, earW: 6.5, earT: 4.0,
+          earLen: 35.0, earW: 6.6, earT: 4.0,
           earX: 8.5, earY: 12, earZ: -3,
           thigh: 11, shin: 10, upper: 10.5, fore: 10.5,
           eyeAz: 0.51, eyeEl: 0.12, eyeR: 5.5, eyeW: 1.55,
           outline: 3.1,
         };
+
+        const LEGS = ['legFL', 'legFR', 'legBL', 'legBR'];
 
         function restPose() {
           return {
@@ -773,17 +775,115 @@
           return dst;
         }
         const overPose = (base, patch) => mergePose(clonePose(base), patch);
-        function lerpPose(a, b, t) {
-          const out = restPose();
-          const angs = new Set(['root.yaw', 'root.pitch', 'root.roll', 'head.yaw']);
-          for (const g in out) {
-            for (const k in out[g]) {
-              const va = a[g]?.[k] ?? out[g][k];
-              const vb = b[g]?.[k] ?? out[g][k];
-              out[g][k] = angs.has(`${g}.${k}`) ? va + wrap(vb - va) * t : lerp(va, vb, t);
+
+        // Pose Channel Descriptor for Velocity-Continuous C2 Quintic Crossfades
+        const ANGLE_CH = new Set(['root.yaw', 'root.roll', 'root.pitch', 'head.yaw', 'tail.phase']);
+        const SKIP_CH = new Set(['eyes.phase', 'fx.phase', 'spinner.phase', 'spinner.alpha']);
+        const FOLLOW_CH = new Set(['earL', 'earR', 'tail']);
+        const CHANNELS = [];
+        {
+          const r0 = restPose();
+          for (const g in r0) {
+            for (const k in r0[g]) {
+              const id = `${g}.${k}`;
+              if (!SKIP_CH.has(id)) CHANNELS.push([g, k, ANGLE_CH.has(id), FOLLOW_CH.has(g)]);
             }
           }
-          return out;
+        }
+        const N_CH = CHANNELS.length;
+        const CH_ROOT_YAW = CHANNELS.findIndex((c) => c[0] === 'root' && c[1] === 'yaw');
+
+        function packPose(pose, buf) {
+          for (let i = 0; i < N_CH; i++) buf[i] = pose[CHANNELS[i][0]][CHANNELS[i][1]];
+          return buf;
+        }
+        function unpackPose(buf, pose) {
+          for (let i = 0; i < N_CH; i++) pose[CHANNELS[i][0]][CHANNELS[i][1]] = buf[i];
+          return pose;
+        }
+        function quinticDecay(dur, t) {
+          const u = Math.min(1, t / dur);
+          const u3 = u * u * u, u4 = u3 * u, u5 = u4 * u;
+          return [1 - 10 * u3 + 15 * u4 - 6 * u5, (u - 6 * u3 + 8 * u4 - 3 * u5) * dur];
+        }
+
+        // Reusable Quintic Pose Smoother (used by BOTH Playground & Sheet View!)
+        function createPoseSmoother() {
+          const prev = new Float64Array(N_CH);
+          const prevPrev = new Float64Array(N_CH);
+          const cur = new Float64Array(N_CH);
+          const d0 = new Float64Array(N_CH);
+          const v0 = new Float64Array(N_CH);
+          let initialized = false;
+          let prevDt = 1 / 60;
+          let xfade = null;
+
+          return {
+            trigger(dur) {
+              xfade = { dur: Math.max(0.04, dur), t: 0, fresh: true };
+            },
+            absorbRootYaw() {
+              const y = prev[CH_ROOT_YAW];
+              prevPrev[CH_ROOT_YAW] -= y;
+              prev[CH_ROOT_YAW] = 0;
+              return y;
+            },
+            reset(pose) {
+              packPose(pose, prev);
+              prevPrev.set(prev);
+              xfade = null;
+              initialized = true;
+            },
+            apply(pose, dt) {
+              packPose(pose, cur);
+              if (!initialized) {
+                prev.set(cur);
+                prevPrev.set(cur);
+                initialized = true;
+                return pose;
+              }
+              if (xfade) {
+                if (xfade.fresh) {
+                  xfade.fresh = false;
+                  const invDt = 1 / Math.max(0.004, prevDt);
+                  for (let i = 0; i < N_CH; i++) {
+                    let df = prev[i] - cur[i];
+                    let vl = prev[i] - prevPrev[i];
+                    if (CHANNELS[i][2]) { df = wrap(df); vl = wrap(vl); }
+                    vl *= invDt;
+                    const maxV = (3 * Math.abs(df)) / xfade.dur;
+                    d0[i] = df;
+                    v0[i] = vl * df > 0
+                      ? Math.sign(vl) * Math.min(Math.abs(vl), maxV * 0.5)
+                      : Math.sign(vl) * Math.min(Math.abs(vl), maxV);
+                  }
+                }
+                xfade.t += dt;
+                const kMain = quinticDecay(xfade.dur, xfade.t);
+                const kTail = quinticDecay(xfade.dur * 1.45, xfade.t);
+                for (let i = 0; i < N_CH; i++) {
+                  const k = CHANNELS[i][3] ? kTail : kMain;
+                  cur[i] += d0[i] * k[0] + v0[i] * k[1];
+                }
+                unpackPose(cur, pose);
+                for (const fk of ['zzz', 'hearts', 'stars', 'impactL', 'impactR', 'purr', 'meow', 'loud']) {
+                  pose.fx[fk] = clamp(pose.fx[fk], 0, 1);
+                }
+                pose.eyes.open = clamp(pose.eyes.open, 0, 1.25);
+                pose.eyes.happy = clamp(pose.eyes.happy, 0, 1);
+                pose.eyes.dizzy = clamp(pose.eyes.dizzy, 0, 1);
+                for (const lk of LEGS) {
+                  pose[lk].curl = clamp(pose[lk].curl, 0, 1);
+                  if (!pose.root.roll) pose[lk].y = Math.max(0, pose[lk].y);
+                }
+                if (xfade.t >= xfade.dur * 1.45) xfade = null;
+              }
+              prevPrev.set(prev);
+              prev.set(cur);
+              prevDt = Math.max(0.004, dt);
+              return pose;
+            },
+          };
         }
 
         function adaptRabbitProportions(raw) {
@@ -803,6 +903,8 @@
           C.y += 7 * liftReach; C.z += 5 * liftReach;
           H.y += 7 * liftReach; H.z += 4 * liftReach;
 
+          const eo = p.eyes.open;
+          p.eyes.open = eo < 0.42 ? 0.1 * eo : lerp(0.042, Math.max(eo, 0.6), ss(0.42, 0.5, eo));
           p._earTip = clamp(p.tail.wave || 0, -1.6, 2.2);
           p._noseTwitch = Math.sin(p.tail.phase || 0);
           return p;
@@ -859,7 +961,7 @@
           return 0.62 + 0.38 * Math.sin(Math.min(1, t / 0.62) * Math.PI / 2) - 0.5 * Math.pow(clamp((t - 0.62) / 0.38, 0, 1), 2);
         }
 
-        function buildEarChain(side, ep, tipWave, segs = 12) {
+        function buildEarChain(side, ep, tipWave, segs = 10) {
           const pts = [];
           const cur = { x: side * SPEC.earX, y: SPEC.earY, z: SPEC.earZ };
           const step = SPEC.earLen / segs;
@@ -955,13 +1057,9 @@
             const footL = add(ik.paw, footDir, 1.8);
             footL.y -= 0.2;
             legs[key] = {
-              side,
-              isFront,
-              hip: F.pt(hipL),
-              knee: F.pt(ik.knee),
-              paw: F.pt(ik.paw),
-              foot: F.pt(footL),
-              toe: F.pt(add(footL, footDir, 6.5)),
+              side, isFront,
+              hip: F.pt(hipL), knee: F.pt(ik.knee), paw: F.pt(ik.paw),
+              foot: F.pt(footL), toe: F.pt(add(footL, footDir, 6.5)),
               dir: F.dir(footDir),
             };
           };
@@ -975,8 +1073,8 @@
           const tailBase = F.pt(tailRootL);
           const tailTip = add(tailBase, nrm(tailBackDir), 7.5);
 
-          const earLChain = buildEarChain(1, pose.earL, pose._earTip, 12);
-          const earRChain = buildEarChain(-1, pose.earR, pose._earTip, 12);
+          const earLChain = buildEarChain(1, pose.earL, pose._earTip, 10);
+          const earRChain = buildEarChain(-1, pose.earR, pose._earTip, 10);
 
           return {
             pose, F,
@@ -1001,7 +1099,8 @@
           const dzDx = sdx * invXX + sdy * invXY, dzDy = sdx * invXY + sdy * invYY;
           const dzAmp = Math.sqrt(Math.max(0.25, sdd - (sdx * dzDx + sdy * dzDy)));
           const rx = Math.sqrt(sxx), ry = Math.sqrt(syy);
-          return { part, cx: c2.x, cy: c2.y, cz: c2.depth, invXX, invXY, invYY, dzDx, dzDy, dzAmp, rx, ry, rAvg: 0.5 * (rx + ry) };
+          const maxR = Math.max(rx, ry);
+          return { part, cx: c2.x, cy: c2.y, cz: c2.depth, invXX, invXY, invYY, dzDx, dzDy, dzAmp, rx, ry, rAvg: 0.5 * (rx + ry), maxR2: (maxR + 1.5) * (maxR + 1.5) };
         }
 
         function buildPrimitives(sk) {
@@ -1009,10 +1108,15 @@
           const addCapChain = (part, pts3D, radii) => {
             const p2 = pts3D.map(project);
             for (let i = 0; i < p2.length - 1; i++) {
+              const ax = p2[i].x, ay = p2[i].y, az = p2[i].depth, rA = radii[i];
+              const bx = p2[i + 1].x, by = p2[i + 1].y, bz = p2[i + 1].depth, rB = radii[i + 1];
+              const vx = bx - ax, vy = by - ay;
+              const maxR = Math.max(rA, rB);
               caps.push({
-                part,
-                ax: p2[i].x, ay: p2[i].y, az: p2[i].depth, rA: radii[i],
-                bx: p2[i + 1].x, by: p2[i + 1].y, bz: p2[i + 1].depth, rB: radii[i + 1],
+                part, ax, ay, az, rA, bx, by, bz, rB,
+                vx, vy, invVV: 1 / (vx * vx + vy * vy + 1e-6),
+                x0: Math.min(ax, bx) - maxR, x1: Math.max(ax, bx) + maxR,
+                y0: Math.min(ay, by) - maxR, y1: Math.max(ay, by) + maxR,
               });
             }
           };
@@ -1025,13 +1129,13 @@
           const rNeck = lerp(11.5, 13.0, up);
 
           const torsoPts = [], torsoR = [];
-          for (let i = 0; i <= 8; i++) {
-            const t = i / 8;
+          for (let i = 0; i <= 6; i++) {
+            const t = i / 6;
             torsoPts.push(bez(sk.pelvis, sk.mid, sk.chest, t));
             torsoR.push((1 - t) * (1 - t) * rPel + 2 * t * (1 - t) * rMid + t * t * rCh);
           }
-          for (let i = 1; i <= 4; i++) {
-            const t = i / 4;
+          for (let i = 1; i <= 3; i++) {
+            const t = i / 3;
             torsoPts.push(bez(sk.chest, sk.neckCtl, sk.head, t));
             torsoR.push(lerp(rCh, rNeck, Math.sqrt(t)));
           }
@@ -1042,7 +1146,7 @@
             addCapChain(0, [add(L.foot, L.dir, -1), add(L.foot, L.dir, 6.5)], [4.4, 3.9]);
           }
 
-          ['legFL', 'legFR', 'legBL', 'legBR'].forEach((k, idx) => {
+          LEGS.forEach((k, idx) => {
             const L = sk.legs[k], pid = 1 + idx;
             const root = mixV(L.hip, L.isFront ? sk.chest : sk.pelvis, 0.22);
             const ctl = V(
@@ -1054,8 +1158,8 @@
             const r1 = L.isFront ? 5.4 : lerp(8.5, 10.5, up);
             const r2 = 4.6;
             const pts = [], rads = [];
-            for (let i = 0; i <= 6; i++) {
-              const t = i / 6;
+            for (let i = 0; i <= 5; i++) {
+              const t = i / 5;
               pts.push(bez(root, ctl, L.paw, t));
               rads.push((1 - t) * (1 - t) * r0 + 2 * t * (1 - t) * r1 + t * t * r2);
             }
@@ -1094,6 +1198,57 @@
           return { caps, ells };
         }
 
+        // Exact analytic Z-depth query (eliminates 9 per-frame depth grids!)
+        function analyticDepth(px, py, excludeMask, onlyPart, caps, ells) {
+          let best = -1e9;
+          for (let i = 0; i < caps.length; i++) {
+            const c = caps[i];
+            if (onlyPart >= 0 ? c.part !== onlyPart : ((excludeMask >> c.part) & 1)) continue;
+            if (px < c.x0 - 1.2 || px > c.x1 + 1.2 || py < c.y0 - 1.2 || py > c.y1 + 1.2) continue;
+            const t = clamp(((px - c.ax) * c.vx + (py - c.ay) * c.vy) * c.invVV, 0, 1);
+            const dx = px - (c.ax + c.vx * t), dy = py - (c.ay + c.vy * t);
+            const rad = c.rA + (c.rB - c.rA) * t;
+            const h2 = rad * rad - (dx * dx + dy * dy);
+            if (h2 > -2.5) {
+              const zf = c.az + (c.bz - c.az) * t + (h2 > 0 ? Math.sqrt(h2) : 0);
+              if (zf > best) best = zf;
+            }
+          }
+          for (let i = 0; i < ells.length; i++) {
+            const e = ells[i];
+            if (onlyPart >= 0 ? e.part !== onlyPart : ((excludeMask >> e.part) & 1)) continue;
+            const dx = px - e.cx, dy = py - e.cy;
+            if (dx * dx + dy * dy > e.maxR2) continue;
+            const r2 = dx * (e.invXX * dx + e.invXY * dy) + dy * (e.invXY * dx + e.invYY * dy);
+            if (r2 <= 1.15) {
+              const zf = e.cz + e.dzDx * dx + e.dzDy * dy + Math.sqrt(Math.max(0, 1.15 - r2)) * e.dzAmp;
+              if (zf > best) best = zf;
+            }
+          }
+          return best;
+        }
+
+        // Persistent Zero-GC Typed Array Pool
+        const POOL = {
+          cap: 0,
+          pFields: [],
+          total: null,
+          unblurred: null,
+          tmp: null,
+          nextEdge: null,
+          ensure(N) {
+            if (N > this.cap) {
+              const sz = Math.ceil(N * 1.35);
+              this.cap = sz;
+              this.pFields = Array.from({ length: 9 }, () => new Float32Array(sz));
+              this.total = new Float32Array(sz);
+              this.unblurred = new Float32Array(sz);
+              this.tmp = new Float32Array(sz);
+              this.nextEdge = new Int32Array(sz * 2);
+            }
+          },
+        };
+
         function blurField(f, gw, gh, passes, tmp) {
           for (let p = 0; p < passes; p++) {
             for (let r = 0; r < gh; r++) {
@@ -1108,11 +1263,19 @@
           }
         }
 
-        function traceIsoLoops(field, gw, gh, ox, oy, gs, iso, smoothPasses = 3) {
-          const nextEdge = new Int32Array(gw * gh * 2).fill(-1);
-          for (let r = 0; r < gh - 1; r++) {
-            for (let c = 0; c < gw - 1; c++) {
-              const i = r * gw + c;
+        function traceIsoLoops(field, gw, gh, ox, oy, gs, iso, smoothPasses = 3, box = null) {
+          const cMin = box ? Math.max(0, box[0] - 1) : 0;
+          const rMin = box ? Math.max(0, box[1] - 1) : 0;
+          const cMax = box ? Math.min(gw - 2, box[2] + 1) : gw - 2;
+          const rMax = box ? Math.min(gh - 2, box[3] + 1) : gh - 2;
+          const nextEdge = POOL.nextEdge;
+          const fillStart = rMin * gw * 2;
+          const fillEnd = Math.min(gw * gh * 2, (rMax + 2) * gw * 2);
+          nextEdge.fill(-1, fillStart, fillEnd);
+          for (let r = rMin; r <= rMax; r++) {
+            const row = r * gw;
+            for (let c = cMin; c <= cMax; c++) {
+              const i = row + c;
               const m = (field[i] < iso ? 1 : 0) | (field[i + 1] < iso ? 2 : 0) | (field[i + gw + 1] < iso ? 4 : 0) | (field[i + gw] < iso ? 8 : 0);
               if (m === 0 || m === 15) continue;
               const top = i * 2, right = (i + 1) * 2 + 1, bot = (i + gw) * 2, left = i * 2 + 1;
@@ -1136,8 +1299,7 @@
           }
 
           const loops = [];
-          const total = gw * gh * 2;
-          for (let start = 0; start < total; start++) {
+          for (let start = fillStart; start < fillEnd; start++) {
             if (nextEdge[start] < 0) continue;
             let pts = [];
             for (let e = start; e >= 0 && nextEdge[e] >= 0; ) {
@@ -1252,6 +1414,42 @@
           '!': [1.4, [[0.8, -0.6], [0.4, 6.4]], [[0.2, 9.6], [0.5, 10]]],
         };
 
+        // Dynamic posture-matched soft ground shadow
+        function drawDynamicShadow(ctx, sk, pose) {
+          const alpha = clamp(pose.shadow.alpha, 0, 1) * 0.15;
+          if (alpha <= 0.002) return;
+          const shS = pose.shadow.scale == null ? 1 : pose.shadow.scale;
+          const rx = pose.root.x, rz = pose.root.z;
+          const blobs = [
+            [sk.pelvis, 18],
+            [sk.chest, 15],
+            [sk.head, 15],
+            [sk.legs.legFL.foot, 7.5],
+            [sk.legs.legFR.foot, 7.5],
+            [sk.legs.legBL.foot, 8.5],
+            [sk.legs.legBR.foot, 8.5],
+          ];
+          ctx.save();
+          ctx.transform(1, 0, 0, SE, 0, 0);
+          const layers = 6;
+          ctx.fillStyle = `rgba(0,0,0,${(1 - Math.pow(1 - alpha, 1 / layers)).toFixed(4)})`;
+          for (let l = 0; l < layers; l++) {
+            const grow = lerp(-3.2, 4.2, l / (layers - 1));
+            ctx.beginPath();
+            for (let i = 0; i < blobs.length; i++) {
+              const pt = blobs[i][0], baseR = blobs[i][1];
+              const hSpread = 0.55 + Math.max(0, pt.y) / 42;
+              const r = Math.max(2, (baseR * shS + grow * hSpread));
+              const bx = rx + (pt.x - rx) * shS;
+              const bz = rz + (pt.z - rz) * shS;
+              ctx.moveTo(bx + r, bz);
+              ctx.arc(bx, bz, r, 0, TAU);
+            }
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
         function drawBunny(ctx, rawPose, opts = {}) {
           const {
             x = 120, y = 160, scale = 1.6,
@@ -1266,64 +1464,71 @@
           const { caps, ells } = buildPrimitives(sk);
 
           let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
-          for (const c of caps) {
-            const r = Math.max(c.rA, c.rB) + 8;
-            minX = Math.min(minX, c.ax - r, c.bx - r);
-            maxX = Math.max(maxX, c.ax + r, c.bx + r);
-            minY = Math.min(minY, c.ay - r, c.by - r);
-            maxY = Math.max(maxY, c.ay + r, c.by + r);
+          for (let i = 0; i < caps.length; i++) {
+            const c = caps[i];
+            if (c.x0 - 8 < minX) minX = c.x0 - 8;
+            if (c.x1 + 8 > maxX) maxX = c.x1 + 8;
+            if (c.y0 - 8 < minY) minY = c.y0 - 8;
+            if (c.y1 + 8 > maxY) maxY = c.y1 + 8;
           }
-          for (const e of ells) {
-            minX = Math.min(minX, e.cx - e.rx - 8);
-            maxX = Math.max(maxX, e.cx + e.rx + 8);
-            minY = Math.min(minY, e.cy - e.ry - 8);
-            maxY = Math.max(maxY, e.cy + e.ry + 8);
+          for (let i = 0; i < ells.length; i++) {
+            const e = ells[i];
+            if (e.cx - e.rx - 8 < minX) minX = e.cx - e.rx - 8;
+            if (e.cx + e.rx + 8 > maxX) maxX = e.cx + e.rx + 8;
+            if (e.cy - e.ry - 8 < minY) minY = e.cy - e.ry - 8;
+            if (e.cy + e.ry + 8 > maxY) maxY = e.cy + e.ry + 8;
           }
 
-          const gs = clamp(1.38 / Math.max(0.9, scale * 0.85), 0.62, 1.25);
+          const gs = clamp(1.85 / Math.max(0.85, scale * 0.85), 0.95, 1.48);
           const gw = Math.ceil((maxX - minX) / gs) + 2;
           const gh = Math.ceil((maxY - minY) / gs) + 2;
           const N = gw * gh;
+          POOL.ensure(N);
 
-          const pFields = Array.from({ length: 9 }, () => new Float32Array(N).fill(40));
-          const pDepths = Array.from({ length: 9 }, () => new Float32Array(N).fill(-1e9));
-          const tmp = new Float32Array(N);
+          const pFields = POOL.pFields;
+          for (let p = 0; p < 9; p++) pFields[p].fill(40, 0, N);
+          const pBoxes = Array.from({ length: 9 }, () => [gw - 1, gh - 1, 0, 0]);
+          const totalField = POOL.total;
+          const unblurred = POOL.unblurred;
+          const tmp = POOL.tmp;
 
-          for (const cp of caps) {
-            const f = pFields[cp.part], zd = pDepths[cp.part];
+          for (let ci = 0; ci < caps.length; ci++) {
+            const cp = caps[ci];
+            const f = pFields[cp.part];
             const pad = Math.max(cp.rA, cp.rB) + 6.5;
             const c0 = Math.max(0, Math.floor((Math.min(cp.ax, cp.bx) - pad - minX) / gs));
             const c1 = Math.min(gw - 1, Math.ceil((Math.max(cp.ax, cp.bx) + pad - minX) / gs));
             const r0 = Math.max(0, Math.floor((Math.min(cp.ay, cp.by) - pad - minY) / gs));
             const r1 = Math.min(gh - 1, Math.ceil((Math.max(cp.ay, cp.by) + pad - minY) / gs));
-            const vx = cp.bx - cp.ax, vy = cp.by - cp.ay;
-            const vv = vx * vx + vy * vy + 1e-6;
+            const pb = pBoxes[cp.part];
+            if (c0 < pb[0]) pb[0] = c0; if (r0 < pb[1]) pb[1] = r0;
+            if (c1 > pb[2]) pb[2] = c1; if (r1 > pb[3]) pb[3] = r1;
+            const vx = cp.vx, vy = cp.vy, invVV = cp.invVV;
+            const isTorso = cp.part === 0;
 
             for (let r = r0; r <= r1; r++) {
               const py = minY + r * gs, row = r * gw;
               for (let c = c0; c <= c1; c++) {
                 const px = minX + c * gs;
-                const t = clamp(((px - cp.ax) * vx + (py - cp.ay) * vy) / vv, 0, 1);
+                const t = clamp(((px - cp.ax) * vx + (py - cp.ay) * vy) * invVV, 0, 1);
                 const dx = px - (cp.ax + vx * t), dy = py - (cp.ay + vy * t);
-                const rad = cp.rA + (cp.rB - cp.rA) * t;
-                const dist = Math.hypot(dx, dy) - rad;
+                const dist = Math.hypot(dx, dy) - (cp.rA + (cp.rB - cp.rA) * t);
                 const idx = row + c;
-                f[idx] = cp.part === 0 ? smin(f[idx], dist, 2.2) : Math.min(f[idx], dist);
-                if (dist < 1.5) {
-                  const h2 = Math.max(0, rad * rad - (dx * dx + dy * dy));
-                  const zf = lerp(cp.az, cp.bz, t) + Math.sqrt(h2);
-                  if (zf > zd[idx]) zd[idx] = zf;
-                }
+                f[idx] = isTorso ? smin(f[idx], dist, 2.2) : (dist < f[idx] ? dist : f[idx]);
               }
             }
           }
 
-          for (const el of ells) {
-            const f = pFields[el.part], zd = pDepths[el.part];
+          for (let ei = 0; ei < ells.length; ei++) {
+            const el = ells[ei];
+            const f = pFields[el.part];
             const c0 = Math.max(0, Math.floor((el.cx - el.rx - 6.5 - minX) / gs));
             const c1 = Math.min(gw - 1, Math.ceil((el.cx + el.rx + 6.5 - minX) / gs));
             const r0 = Math.max(0, Math.floor((el.cy - el.ry - 6.5 - minY) / gs));
             const r1 = Math.min(gh - 1, Math.ceil((el.cy + el.ry + 6.5 - minY) / gs));
+            const pb = pBoxes[el.part];
+            if (c0 < pb[0]) pb[0] = c0; if (r0 < pb[1]) pb[1] = r0;
+            if (c1 > pb[2]) pb[2] = c1; if (r1 > pb[3]) pb[3] = r1;
             const selfK = el.part === 6 ? 3.2 : (el.part >= 7 ? 1.4 : 1.6);
 
             for (let r = r0; r <= r1; r++) {
@@ -1331,14 +1536,10 @@
               for (let c = c0; c <= c1; c++) {
                 const dx = (minX + c * gs) - el.cx;
                 const r2 = dx * (el.invXX * dx + el.invXY * dy) + dy * (el.invXY * dx + el.invYY * dy);
-                if (r2 < 3.6) {
-                  const dist = (Math.sqrt(Math.max(0, r2)) - 1.0) * el.rAvg;
+                if (r2 < 3.4) {
+                  const dist = (Math.sqrt(r2 > 0 ? r2 : 0) - 1.0) * el.rAvg;
                   const idx = row + c;
                   f[idx] = smin(f[idx], dist, selfK);
-                  if (r2 <= 1.05) {
-                    const zf = el.cz + el.dzDx * dx + el.dzDy * dy + Math.sqrt(Math.max(0, 1.05 - r2)) * el.dzAmp;
-                    if (zf > zd[idx]) zd[idx] = zf;
-                  }
                 }
               }
             }
@@ -1346,61 +1547,40 @@
 
           const crouchMelt = (1 - ss(17, 24, sk.pelvis.y - sk.pose.root.y)) * (1 - ss(0.2, 0.6, Math.abs(sk.pose.root.roll)));
           const legMelt = 0.7 + 3.6 * (1 - crouchMelt);
-          const totalField = new Float32Array(N);
+          const f0 = pFields[0], f1 = pFields[1], f2 = pFields[2], f3 = pFields[3], f4 = pFields[4], f5 = pFields[5], f6 = pFields[6], f7 = pFields[7], f8 = pFields[8];
           for (let i = 0; i < N; i++) {
-            const dBody = pFields[0][i], dHead = pFields[6][i];
+            const dBody = f0[i], dHead = f6[i];
             let d = smin(dBody, dHead, 4.0);
-            for (let k = 1; k <= 4; k++) {
-              const dl = smin(dBody, pFields[k][i], legMelt);
-              if (dl < d) d = dl;
-            }
-            const dEars = Math.min(pFields[7][i], pFields[8][i]);
-            d = Math.min(d, smin(dHead, dEars, 3.0));
-            d = smin(d, pFields[5][i], 4.5);
-            totalField[i] = d;
+            let dl = smin(dBody, f1[i], legMelt); if (dl < d) d = dl;
+            dl = smin(dBody, f2[i], legMelt); if (dl < d) d = dl;
+            dl = smin(dBody, f3[i], legMelt); if (dl < d) d = dl;
+            dl = smin(dBody, f4[i], legMelt); if (dl < d) d = dl;
+            const dEars = f7[i] < f8[i] ? f7[i] : f8[i];
+            const dHE = smin(dHead, dEars, 3.0);
+            if (dHE < d) d = dHE;
+            totalField[i] = unblurred[i] = smin(d, f5[i], 4.5);
           }
 
-          const unblurred = new Float32Array(totalField);
           blurField(totalField, gw, gh, 2, tmp);
-          const tipL = project(sk.hp(sk.earLChain[12].x, sk.earLChain[12].y, sk.earLChain[12].z));
-          const tipR = project(sk.hp(sk.earRChain[12].x, sk.earRChain[12].y, sk.earRChain[12].z));
+          const tipL = project(sk.hp(sk.earLChain[10].x, sk.earLChain[10].y, sk.earLChain[10].z));
+          const tipR = project(sk.hp(sk.earRChain[10].x, sk.earRChain[10].y, sk.earRChain[10].z));
           for (let r = 0, idx = 0; r < gh; r++) {
             const py = minY + r * gs;
             for (let c = 0; c < gw; c++, idx++) {
               const px = minX + c * gs;
-              const dTip = Math.sqrt(Math.min((px - tipL.x) ** 2 + (py - tipL.y) ** 2, (px - tipR.x) ** 2 + (py - tipR.y) ** 2));
-              if (dTip < 12) totalField[idx] = lerp(unblurred[idx], totalField[idx], ss(4, 12, dTip));
+              const d2 = Math.min((px - tipL.x) ** 2 + (py - tipL.y) ** 2, (px - tipR.x) ** 2 + (py - tipR.y) ** 2);
+              if (d2 < 144) totalField[idx] = lerp(unblurred[idx], totalField[idx], ss(4, 12, Math.sqrt(d2)));
             }
           }
 
-          const depthAt = (px, py, excludeMask = 0) => {
-            const c = clamp(Math.round((px - minX) / gs), 0, gw - 1);
-            const r = clamp(Math.round((py - minY) / gs), 0, gh - 1);
-            const idx = r * gw + c;
-            let best = -1e9;
-            for (let p = 0; p < 9; p++) {
-              if ((excludeMask >> p) & 1) continue;
-              if (pDepths[p][idx] > best) best = pDepths[p][idx];
-            }
-            return best;
-          };
+          const depthAt = (px, py, excludeMask = 0) => analyticDepth(px, py, excludeMask, -1, caps, ells);
 
           ctx.save();
           ctx.translate(x, y);
           ctx.scale(scale, scale);
 
           const pose = sk.pose;
-          if (shadow && pose.shadow.alpha > 0.01) {
-            const shS = pose.shadow.scale == null ? 1 : pose.shadow.scale;
-            const a = clamp(pose.shadow.alpha, 0, 1) * 0.14;
-            for (let i = 0; i < 6; i++) {
-              const k = 0.76 + i * 0.09;
-              ctx.fillStyle = `rgba(0,0,0,${(a / 5.2).toFixed(4)})`;
-              ctx.beginPath();
-              ctx.ellipse(pose.root.x, pose.root.z * SE + 2, 24 * shS * k, 24 * SE * shS * k, 0, 0, TAU);
-              ctx.fill();
-            }
-          }
+          if (shadow) drawDynamicShadow(ctx, sk, pose);
 
           if (outline) {
             const outLoops = traceIsoLoops(totalField, gw, gh, minX, minY, gs, SPEC.outline, 5);
@@ -1418,12 +1598,12 @@
           fillLoops(ctx, bodyLoops);
           ctx.clip();
 
-          // 3a. Crisp round pear-shaped light tummy (visible when sitting upright or on back; zero shoulder leak in side walk!)
+          // 3a. Clean pear-shaped light tummy (only visible when upright or belly-up!)
           const torsoMid2 = project(mixV(sk.pelvis, sk.chest, 0.54));
-          const bellyNormal = sk.F.dir(V(0, -0.55, 0.84));
+          const bellyNormal = sk.F.dir(V(0, -0.94, 0.34));
           const bellyFacing = bellyNormal.y * SE + bellyNormal.z * CE;
           const notBall = 1 - ss(0.75, 1.15, pose._earTip);
-          const bellyVis = notBall * Math.max(ss(0.52, 0.88, sk.up) * ss(-0.05, 0.35, sk.F.dir(V(0, 0, 1)).z * CE), ss(0.32, 0.65, bellyFacing));
+          const bellyVis = notBall * Math.max(ss(0.52, 0.88, sk.up) * ss(-0.05, 0.35, sk.F.dir(V(0, 0, 1)).z * CE), ss(0.30, 0.60, bellyFacing));
 
           if (bellyVis > 0.03) {
             const fwdDir = sk.F.dir(V(0, 0, 1));
@@ -1432,9 +1612,8 @@
             ctx.ellipse(torsoMid2.x + fwdDir.x * 5.2, torsoMid2.y + 3.2, 11.8 * bellyVis, 13.8 * clamp(bellyVis + 0.25, 0.4, 1), 0, 0, TAU);
             ctx.fill();
 
-            // Re-mask hind legs & ONLY raised front paws (so sitting rabbit keeps a clean round pear tummy!)
             ctx.fillStyle = C.fur;
-            for (const k of ['legFL', 'legFR', 'legBL', 'legBR']) {
+            for (const k of LEGS) {
               const L = sk.legs[k];
               const frontMask = L.isFront ? Math.max(ss(12, 24, L.paw.y - pose.root.y), 1 - ss(0.35, 0.55, sk.up)) : 1;
               const knee2 = project(L.isFront ? mixV(L.hip, sk.chest, 0.22) : L.knee);
@@ -1447,12 +1626,13 @@
             }
           }
 
-          // 3b. Head & crisp vector lower-cheek light fur patch
+          // 3b. Head & soft light lower-cheek patch
           const headDepth = project(sk.head).depth;
+          let cachedHeadLoops = null;
           if (headDepth > torsoMid2.depth - 9) {
-            const headLoops = traceIsoLoops(pFields[6], gw, gh, minX, minY, gs, 0, 2);
+            cachedHeadLoops = traceIsoLoops(pFields[6], gw, gh, minX, minY, gs, 0, 2, pBoxes[6]);
             ctx.save();
-            fillLoops(ctx, headLoops);
+            fillLoops(ctx, cachedHeadLoops);
             ctx.fillStyle = C.fur;
             ctx.fill();
             ctx.clip();
@@ -1461,16 +1641,16 @@
             const fVis = (hdFwd.y * SE + hdFwd.z * CE) * notBall;
             if (fVis > 0.02) {
               const chinC = project(sk.hp(0, -10.5, 11.5));
-              const ckL = project(sk.hp(13.5, -8.5, 8.5));
-              const ckR = project(sk.hp(-13.5, -8.5, 8.5));
+              const ckL = project(sk.hp(13.2, -8.2, 8.5));
+              const ckR = project(sk.hp(-13.2, -8.2, 8.5));
               const noseBridge = project(sk.hp(0, -2.4, 19.5));
               ctx.fillStyle = C.light;
               ctx.beginPath();
-              ctx.moveTo(ckR.x - 5, ckR.y + 9);
-              ctx.quadraticCurveTo(ckR.x - 3, ckR.y - 4.5, (ckR.x + noseBridge.x) * 0.5, noseBridge.y + 0.6);
+              ctx.moveTo(ckR.x - 4, ckR.y + 7.5);
+              ctx.quadraticCurveTo(ckR.x - 2.5, ckR.y - 4.2, (ckR.x + noseBridge.x) * 0.5, noseBridge.y + 0.6);
               ctx.quadraticCurveTo(noseBridge.x, noseBridge.y - 1.2, (ckL.x + noseBridge.x) * 0.5, noseBridge.y + 0.6);
-              ctx.quadraticCurveTo(ckL.x + 3, ckL.y - 4.5, ckL.x + 5, ckL.y + 9);
-              ctx.quadraticCurveTo(chinC.x, chinC.y + 12, ckR.x - 5, ckR.y + 9);
+              ctx.quadraticCurveTo(ckL.x + 2.5, ckL.y - 4.2, ckL.x + 4, ckL.y + 7.5);
+              ctx.quadraticCurveTo(chinC.x, chinC.y + 8.5, ckR.x - 4, ckR.y + 7.5);
               ctx.closePath();
               ctx.fill();
             }
@@ -1487,7 +1667,7 @@
             }
           }
 
-          // 3c. Crisp vector pink inner ears
+          // 3c. Pink inner ears
           const earRenderList = [1, -1].map((side) => {
             const chain = side > 0 ? sk.earLChain : sk.earRChain;
             const innerL = [], innerR = [], full = [];
@@ -1508,8 +1688,8 @@
               const faceN = nrm(add(add(V(0,0,0), eZ, Math.cos(twist)), eX, Math.sin(twist)));
               const fVal = faceN.y * SE + faceN.z * CE;
               full.push([project(P3), vq.hw * SPEC.headScale]);
-              if (idx > 1 && idx < 12) {
-                const openW = Math.pow(Math.sin(Math.PI * clamp((idx - 1) / 11.4, 0, 1)), 0.7) * 0.56 * ss(0.02, 0.4, fVal);
+              if (idx > 1 && idx < 10) {
+                const openW = Math.pow(Math.sin(Math.PI * clamp((idx - 1) / 9.4, 0, 1)), 0.7) * 0.56 * ss(0.02, 0.4, fVal);
                 maxFace = Math.max(maxFace, openW);
                 const surf = add(add(P3, eZ, vq.th * Math.cos(twist)), eX, vq.hw * Math.sin(twist) * 0.68);
                 const tang = add(add(V(0,0,0), eX, Math.cos(twist)), eZ, -Math.sin(twist));
@@ -1517,13 +1697,13 @@
                 innerR.push(project(add(surf, tang, -vq.hw * openW)));
               }
             });
-            return { depth: full[8][0].depth, poly: innerL.concat(innerR.reverse()), full, face: maxFace };
+            return { depth: full[7][0].depth, poly: innerL.concat(innerR.reverse()), full, face: maxFace };
           }).sort((a, b) => a.depth - b.depth);
 
           earRenderList.forEach((er, idx) => {
             if (idx === 1 && earRenderList[0].face >= 0.05) {
               ctx.fillStyle = C.fur;
-              for (let i = 2; i < 12; i++) {
+              for (let i = 2; i < 10; i++) {
                 const r0 = er.full[i][1] * ss(-12, -4, er.full[i][0].depth - headDepth);
                 const r1 = er.full[i + 1][1] * ss(-12, -4, er.full[i + 1][0].depth - headDepth);
                 if (r0 > 0.2 && r1 > 0.2) drawCapsule2D(ctx, er.full[i][0], r0, er.full[i + 1][0], r1);
@@ -1542,7 +1722,7 @@
             ctx.fill();
           });
 
-          // 3d. Crisp round light tail puff
+          // 3d. Round light tail puff
           const tTip2 = project(sk.tailTip);
           const tVis = notBall * ss(0, 5, tTip2.depth + 11 - depthAt(tTip2.x, tTip2.y, 1 << 5)) * ss(-17.5, -14, tTip2.depth - project(sk.pelvis).depth);
           if (tVis > 0.04) {
@@ -1552,13 +1732,16 @@
             ctx.fill();
           }
 
-          // 4. Crisp Variable-Width Vector Overlap Rims
+          // 4. Subtle, Soft Variable-Width Overlap Rims (tight bbox + cached headLoops!)
           ctx.fillStyle = C.rim;
           for (const partId of [1, 2, 3, 4, 6, 7, 8]) {
-            const partLoops = traceIsoLoops(pFields[partId], gw, gh, minX, minY, gs, 0, 2);
+            const partLoops = (partId === 6 && cachedHeadLoops)
+              ? cachedHeadLoops
+              : traceIsoLoops(pFields[partId], gw, gh, minX, minY, gs, 0, 2, pBoxes[partId]);
             const excl = partId <= 5 ? (1 << partId) : (partId === 6 ? ((1 << 6) | (1 << 7) | (1 << 8)) : ((1 << partId) | (1 << 6)));
-            const minGap = partId >= 7 ? 4.5 : (partId === 6 ? 1.0 : 0.8);
-            const maxGap = partId >= 7 ? 13.0 : 4.8;
+            const minGap = partId >= 7 ? 5.2 : (partId === 6 ? 3.2 : 1.1);
+            const maxGap = partId >= 7 ? 14.0 : (partId === 6 ? 8.5 : 5.2);
+            const maxW = partId === 6 ? 1.12 : (partId >= 7 ? 1.0 : 1.25);
 
             for (const lp of partLoops) {
               const n = lp.length >> 1;
@@ -1573,15 +1756,15 @@
                 const px = lp[i * 2], py = lp[i * 2 + 1];
                 const c = clamp(Math.round((px - minX) / gs), 0, gw - 1);
                 const r = clamp(Math.round((py - minY) / gs), 0, gh - 1);
-                const zSelf = pDepths[partId][r * gw + c];
-                const zBehind = depthAt(px + nxArr[i] * 0.7, py + nyArr[i] * 0.7, excl);
                 const insideBody = -totalField[r * gw + c];
-                if (zBehind > -1e8 && zSelf > zBehind + minGap && insideBody > 0.7) {
-                  let w = ss(minGap, maxGap, zSelf - zBehind) * ss(0.7, 2.4, insideBody) * 1.45;
+                if (insideBody <= 0.9) continue;
+                const zSelf = analyticDepth(px, py, 0, partId, caps, ells);
+                const zBehind = depthAt(px + nxArr[i] * 0.8, py + nyArr[i] * 0.8, excl);
+                if (zBehind > -1e8 && zSelf > zBehind + minGap) {
+                  let w = ss(minGap, maxGap, zSelf - zBehind) * ss(0.9, 2.8, insideBody) * maxW;
                   if (partId >= 7) {
                     const earTip = partId === 7 ? tipL : tipR;
                     w *= 1 - ss(6, 14, Math.hypot(px - earTip.x, py - earTip.y));
-                    w = Math.min(w, 1.15);
                   }
                   if (w > 0.08) { wArr[i] = w; any = true; }
                 }
@@ -1602,7 +1785,7 @@
                   peak = Math.max(peak, smW[u]);
                   e++;
                 }
-                if (arcLen > 7 && peak > 0.35) {
+                if (arcLen > 8 && peak > 0.32) {
                   for (let k = s; k < e; k++) {
                     const u = (start + k) % n;
                     if (k === s) ctx.moveTo(lp[u * 2], lp[u * 2 + 1]);
@@ -1622,12 +1805,12 @@
 
           if (!outline) {
             ctx.strokeStyle = C.rim;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 1.4;
             fillLoops(ctx, bodyLoops);
             ctx.stroke();
           }
 
-          // 5. Crisp Vector Eyes, Pink Nose, Forehead Spinner & Voice Mouth
+          // 5. Eyes, Pink Nose, Forehead Spinner & Voice Mouth
           const eyes = pose.eyes;
           const wOpen = clamp(eyes.open == null ? 1 : eyes.open, 0, 1.25);
           const wHappy = clamp(eyes.happy || 0, 0, 1);
@@ -1636,7 +1819,7 @@
           ctx.lineJoin = 'round';
 
           for (const side of [1, -1]) {
-            const ed = makeSkullDecal(sk, side * SPEC.eyeAz + clamp(eyes.lookX || 0, -1, 1) * 0.09, SPEC.eyeEl + clamp(eyes.lookY || 0, -1, 1) * 0.09, depthAt);
+            const ed = makeSkullDecal(sk, side * SPEC.eyeAz + clamp(eyes.lookX || 0, -1, 1) * 0.11, SPEC.eyeEl + clamp(eyes.lookY || 0, -1, 1) * 0.10, depthAt);
             const vis = ss(0.08, 0.26, ed(0, 0).f);
             if (vis <= 0.01) continue;
             ctx.save();
@@ -1678,7 +1861,7 @@
                   ctx.closePath();
                   ctx.fill();
 
-                  const hl = ed(-1.45 + clamp(eyes.lookX || 0, -1, 1) * 0.5, 1.55 + clamp(eyes.lookY || 0, -1, 1) * 0.4);
+                  const hl = ed(-1.45 + clamp(eyes.lookX || 0, -1, 1) * 0.55, 1.55 + clamp(eyes.lookY || 0, -1, 1) * 0.45);
                   if (hl.ok) {
                     ctx.fillStyle = '#FFFFFF';
                     ctx.beginPath();
@@ -1761,7 +1944,7 @@
             }
           }
 
-          ctx.restore(); // end body silhouette clip
+          ctx.restore();
 
           // 6. Crisp Vector FX Overlays
           if (fx) {
@@ -1866,7 +2049,6 @@
               }
             }
 
-            // Orbiting stars ALWAYS above the dizzy head in screen space!
             if (fxd.stars > 0.02) {
               for (let i = 0; i < 3; i++) {
                 const ang = fxPh * TAU + (i * TAU) / 3;
@@ -1943,8 +2125,8 @@
             drawChain([sk.chest, sk.legs.legFR.hip, sk.legs.legFR.knee, sk.legs.legFR.paw, sk.legs.legFR.toe], '#FF5D73');
             drawChain([sk.pelvis, sk.legs.legBR.hip, sk.legs.legBR.knee, sk.legs.legBR.paw, sk.legs.legBR.toe], '#FF5D73');
             drawChain([sk.pelvis, sk.tailBase, sk.tailTip], '#B07CFF');
-            drawChain([sk.head, sk.hp(sk.earLChain[0].x, sk.earLChain[0].y, sk.earLChain[0].z), sk.hp(sk.earLChain[12].x, sk.earLChain[12].y, sk.earLChain[12].z)], '#5FD38D');
-            drawChain([sk.head, sk.hp(sk.earRChain[0].x, sk.earRChain[0].y, sk.earRChain[0].z), sk.hp(sk.earRChain[12].x, sk.earRChain[12].y, sk.earRChain[12].z)], '#5FD38D');
+            drawChain([sk.head, sk.hp(sk.earLChain[0].x, sk.earLChain[0].y, sk.earLChain[0].z), sk.hp(sk.earLChain[10].x, sk.earLChain[10].y, sk.earLChain[10].z)], '#5FD38D');
+            drawChain([sk.head, sk.hp(sk.earRChain[0].x, sk.earRChain[0].y, sk.earRChain[0].z), sk.hp(sk.earRChain[10].x, sk.earRChain[10].y, sk.earRChain[10].z)], '#5FD38D');
             drawChain([sk.pelvis, sk.spine, sk.chest, sk.head], '#EAB73C');
           }
 
@@ -1953,7 +2135,7 @@
         }
 
         // ====================================================================
-        // 2. ALL 16 ANIMATION CLIPS
+        // 2. ALL 16 ANIMATION CLIPS (FAITHFUL TIMING, EAR FOLLOW-THROUGH)
         // ====================================================================
         const S = (t) => Math.sin(t * TAU);
         const C = (t) => Math.cos(t * TAU);
@@ -1995,8 +2177,8 @@
 
         const baseQuad = overPose(restPose(), { pelvis: { y: 28, z: -16.5 }, chest: { y: 29.5, z: 14 }, head: { y: 53, z: 23 } });
         const sitBase = overPose(restPose(), {
-          pelvis: { y: 15, z: -6 }, chest: { y: 34, z: 3.5 },
-          head: { y: 63.5, z: 12, yaw: 0.42, roll: 0.09, pitch: -0.04 },
+          pelvis: { y: 16, z: -6 }, chest: { y: 35, z: 3.5 },
+          head: { y: 64.5, z: 12, yaw: 0.42, roll: 0.03, pitch: -0.04 },
           legFL: { x: 7.5, z: 18 }, legFR: { x: -7.5, z: 18 },
           legBL: { x: 16, z: 8 }, legBR: { x: -16, z: 8 },
         });
@@ -2078,6 +2260,7 @@
           }
           const earB = 0.35 * bump(t, 0.3, 0.14) - 0.3 * bump(t, 0.47, 0.1);
           p.earL.pitch += earB; p.earR.pitch += earB;
+          p.tail.wave = 0.9 * earB;
           if (t >= 0.45) {
             const imp = Math.pow(clamp(1 - (t - 0.45) / 0.36, 0, 1), 1.4);
             if (side > 0) p.fx.impactL = imp;
@@ -2086,7 +2269,6 @@
           return p;
         }
 
-        // Adorable four-paws-in-the-air tumble on back ('Shake hard'!)
         const spinFallSeq = (() => {
           const wide = overPose(baseQuad, { legFL: { x: 14, z: 19 }, legFR: { x: -14, z: 19 }, legBL: { x: 14, z: -19 }, legBR: { x: -14, z: -19 } });
           const p1 = overPose(baseQuad, { root: { yaw: -26 * DEG }, chest: { y: 22 }, pelvis: { y: 21 }, head: { y: 42, yaw: -14 * DEG } });
@@ -2108,22 +2290,22 @@
         })();
 
         const CLIPS = {
-          idle:     { label: '自然待机', en: 'Idle', duration: 4.0, frames: 32, loop: true },
-          walk:     { label: '蹦跳走路', en: 'Walk', duration: 0.72, frames: 16, loop: true },
-          run:      { label: '撒欢快跑', en: 'Run', duration: 0.46, frames: 12, loop: true },
-          sit:      { label: '乖巧端坐', en: 'Sit', duration: 4.0, frames: 32, loop: true },
-          loading:  { label: '思考加载', en: 'Loading', duration: 3.2, frames: 32, loop: true },
-          lieDown:  { label: '趴下休息', en: 'Lie down', duration: 2.0, frames: 32, loop: false, next: 'sleep' },
-          sleep:    { label: '团身熟睡', en: 'Sleep', duration: 3.6, frames: 32, loop: true },
-          wake:     { label: '睡醒伸展', en: 'Wake up', duration: 2.6, frames: 36, loop: false, next: 'idle' },
-          pawLeft:  { label: '左爪拍拍', en: 'Left paw', duration: 0.46, frames: 16, loop: false, next: 'idle' },
-          pawRight: { label: '右爪挥拍', en: 'Right paw', duration: 0.46, frames: 16, loop: false, next: 'idle' },
-          pawBoth:  { label: '双爪欢呼', en: 'Both paws', duration: 0.58, frames: 20, loop: false, next: 'idle' },
-          spinFall: { label: '转晕摔倒', en: 'Spin & fall', duration: 3.6, frames: 48, loop: false, next: 'idle' },
-          purr360:  { label: '开心凌空转', en: 'Binky 360°', duration: 2.6, frames: 40, loop: false, next: 'idle' },
-          stretch:  { label: '趴低伸懒腰', en: 'Stretch', duration: 2.8, frames: 24, loop: true },
-          meow:     { label: '跺脚发声', en: 'Thump', duration: 1.15, frames: 28, loop: false, next: 'idle' },
-          roll:     { label: '团球打滚', en: 'Roll', duration: 0.66, frames: 24, loop: true },
+          idle:     { label: '自然待机', duration: 4.0,  frames: 32, loop: true },
+          walk:     { label: '蹦跳走路', duration: 0.72, frames: 16, loop: true, stride: 42 },
+          run:      { label: '撒欢快跑', duration: 0.44, frames: 12, loop: true, stride: 86 },
+          sit:      { label: '乖巧端坐', duration: 4.0,  frames: 32, loop: true },
+          loading:  { label: '思考加载', duration: 3.2,  frames: 32, loop: true },
+          lieDown:  { label: '趴下休息', duration: 2.0,  frames: 32, loop: false, next: 'sleep' },
+          sleep:    { label: '团身熟睡', duration: 3.6,  frames: 32, loop: true },
+          wake:     { label: '睡醒伸展', duration: 2.6,  frames: 36, loop: false, next: 'idle' },
+          pawLeft:  { label: '左爪拍拍', duration: 0.44, frames: 16, loop: false, next: 'idle', hit: 0.46 },
+          pawRight: { label: '右爪挥拍', duration: 0.44, frames: 16, loop: false, next: 'idle', hit: 0.46 },
+          pawBoth:  { label: '双爪欢呼', duration: 0.54, frames: 20, loop: false, next: 'idle', hit: 0.48 },
+          spinFall: { label: '转晕摔倒', duration: 3.6,  frames: 48, loop: false, next: 'idle' },
+          purr360:  { label: '开心凌空转', duration: 2.6, frames: 40, loop: false, next: 'idle' },
+          stretch:  { label: '趴低伸懒腰', duration: 2.8, frames: 24, loop: true },
+          meow:     { label: '跺脚发声', duration: 1.15, frames: 28, loop: false, next: 'idle' },
+          roll:     { label: '团球打滚', duration: 0.64, frames: 24, loop: true },
         };
 
         CLIPS.idle.pose = (t) => {
@@ -2144,7 +2326,7 @@
           const p = clonePose(baseQuad);
           const phases = { legBL: [0, 0.44], legBR: [0.02, 0.44], legFL: [0.52, 0.4], legFR: [0.6, 0.4] };
           for (const k in phases) {
-            const g = stepArc(t - phases[k][0], phases[k][1], 40, k[3] === 'F' ? 9 : 10);
+            const g = stepArc(t - phases[k][0], phases[k][1], CLIPS.walk.stride, k[3] === 'F' ? 9 : 10);
             p[k].x = (k[4] === 'L' ? 1 : -1) * 8.6;
             p[k].z = (k[3] === 'F' ? 17 : -17) + g.z;
             p[k].y = g.y; p[k].curl = 0.6 * g.curl;
@@ -2154,7 +2336,7 @@
           Object.assign(p.chest,  { x: 0, y: 28.5 + 5.0 * C(t - 0.28), z: 13.5 + 3 * b, roll: 0 });
           Object.assign(p.head,   { x: 0, y: 53.0 + 5.5 * C(t - 0.33), z: 24.0 + 3 * b, pitch: (3 - 7 * C(t - 0.24)) * DEG });
           p.earL.pitch = p.earR.pitch = 0.3 + 0.26 * C(t - 0.4);
-          p.earL.splay = p.earR.splay = -0.14;
+          p.earL.splay = p.earR.splay = -0.16;
           p.tail.wave = 0.15 + 0.4 * C(t - 0.52);
           p.tail.phase = TAU * 2 * t;
           p.shadow.scale = 1 - 0.05 * (0.5 + 0.5 * b);
@@ -2166,7 +2348,7 @@
           const phases = { legBL: 0, legBR: 0.07, legFR: 0.43, legFL: 0.51 };
           for (const k in phases) {
             const isF = k[3] === 'F';
-            const g = stepArc(t - phases[k], 0.28, 86, isF ? 13 : 12);
+            const g = stepArc(t - phases[k], 0.28, CLIPS.run.stride, isF ? 13 : 12);
             p[k].x = (k[4] === 'L' ? 1 : -1) * (isF ? 7.5 : 9);
             p[k].z = (isF ? 22 : -16) + g.z;
             p[k].y = g.y; p[k].curl = 0.9 * g.curl;
@@ -2218,8 +2400,8 @@
 
         CLIPS.lieDown.pose = (t) => {
           const a = CLIPS.idle.pose(0), b = CLIPS.sit.pose(0), c = sleepShape(restPose());
-          const wSit = ss(0.05, 0.35, t) * (1 - ss(0.45, 0.75, t));
-          const wSlp = ss(0.42, 0.92, t);
+          const wSit = ss(0.05, 0.30, t) * (1 - ss(0.42, 0.68, t));
+          const wSlp = ss(0.46, 0.90, t);
           const p = clonePose(a);
           for (const g in p) for (const k in p[g]) p[g][k] = a[g][k] + (b[g][k] - a[g][k]) * wSit + (c[g][k] - a[g][k]) * wSlp;
           p.eyes.open = 1 - ss(0.55, 0.9, t);
@@ -2248,6 +2430,8 @@
           for (const g in p) for (const k in p[g]) p[g][k] = lerp(slp[g][k], lerp(idl[g][k], str[g][k], wStr), wWake);
           p.eyes.open = ss(0.25, 0.55, t) * (1 - 0.85 * wStr);
           p.eyes.happy = wStr;
+          p.earL.pitch += 0.5 * win(t, 0.38, 0.70, 0.1);
+          p.earR.pitch += 0.5 * win(t, 0.38, 0.70, 0.1);
           return p;
         };
 
@@ -2296,18 +2480,25 @@
           tail:   { wave: 1.3, ground: 0 },
         });
 
+        function overlayThump(pose, env, t) {
+          const thump = bump(t, 0.22, 0.10) + bump(t, 0.52, 0.10);
+          pose.pelvis.y += -2 * env + 7 * thump;
+          pose.pelvis.roll += 0.14 * thump;
+          pose.chest.y += 2.5 * env;
+          pose.head.y += 3.5 * env;
+          pose.head.pitch -= 6 * DEG * env;
+          pose.legBL.y += 18 * thump; pose.legBL.z -= 4 * thump; pose.legBL.x += 2.5 * thump;
+          pose.earL.pitch = lerp(pose.earL.pitch, 0.06 + 0.16 * thump, env);
+          pose.earR.pitch = lerp(pose.earR.pitch, 0.06 + 0.16 * thump, env);
+          pose.eyes.open = Math.max(pose.eyes.open, lerp(pose.eyes.open, 1.12, env));
+          pose.fx.meow = Math.max(pose.fx.meow || 0, env);
+          return pose;
+        }
+
         CLIPS.meow.pose = (t) => {
           const p = clonePose(baseQuad);
           const env = ss(0.03, 0.17, t) * (1 - ss(0.72, 0.95, t));
-          const thump = bump(t, 0.22, 0.10) + bump(t, 0.52, 0.10);
-          p.pelvis.y += -2 * env + 7 * thump;
-          p.pelvis.roll += 0.14 * thump;
-          p.chest.y += 2.5 * env;
-          p.head.y += 3.5 * env;
-          p.head.pitch -= 6 * DEG * env;
-          p.legBL.y += 18 * thump; p.legBL.z -= 4 * thump; p.legBL.x += 2.5 * thump;
-          p.eyes.open = lerp(1, 1.12, env);
-          p.fx.meow = env;
+          overlayThump(p, env, t);
           p.tail.phase = TAU * 4 * t;
           return p;
         };
@@ -2322,11 +2513,20 @@
             if (u > 0 && u < 1) bank += (t0 < 0.3 ? 1 : -1) * Math.sin(TAU * u) * Math.sin(Math.PI * u);
           }
           p.root.yaw = spin;
-          p.root.y = 26 * air;
+          p.root.y = 27 * air;
           p.shadow.scale = 1 - 0.3 * air;
           p.shadow.alpha = 1 - 0.45 * air;
-          p.pelvis.roll = 0.45 * bank; p.chest.roll = -0.28 * bank; p.root.roll = 0.24 * bank; p.head.roll += 0.32 * bank;
+          p.pelvis.roll = 0.5 * bank; p.chest.roll = -0.3 * bank; p.root.roll = 0.26 * bank; p.head.roll += 0.35 * bank;
+          p.legBL.x += 7 * bank; p.legBR.x += 7 * bank;
+          const earKick = (tt) => {
+            let v = 0;
+            for (const t0 of [0.12, 0.45]) v += 0.55 * bump(tt, t0 + 0.05, 0.07) - 0.35 * bump(tt, t0 + 0.18, 0.07) + 0.45 * bump(tt, t0 + 0.27, 0.05);
+            return v;
+          };
+          const ek = earKick(t) + 0.12 * win(t, 0.74, 0.95, 0.06);
+          p.earL.pitch += ek; p.earR.pitch += ek;
           p.earL.splay += 0.25 * air; p.earR.splay += 0.25 * air;
+          p.tail.wave = 1.2 * earKick(t - 0.02) * win(t, 0.02, 0.98, 0.04);
           p.eyes.happy = ss(0.09, 0.14, t) * (1 - ss(0.9, 0.95, t));
           p.fx.purr = win(t, 0.08, 0.94, 0.1);
           p.fx.hearts = win(t, 0.16, 0.96, 0.1);
@@ -2353,42 +2553,667 @@
           return p;
         };
 
+        // Precompute mid-z for stride stretch on walk & run
+        const GAIT_META = {};
+        for (const gn of ['walk', 'run']) {
+          const mid = {};
+          for (const lk of LEGS) {
+            let mn = 1e9, mx = -1e9;
+            for (let i = 0; i < 48; i++) {
+              const z = CLIPS[gn].pose(i / 48)[lk].z;
+              if (z < mn) mn = z;
+              if (z > mx) mx = z;
+            }
+            mid[lk] = 0.5 * (mn + mx);
+          }
+          GAIT_META[gn] = { stride: CLIPS[gn].stride, mid };
+        }
+
         // ====================================================================
-        // 3. INTERACTIVE BALL OF YARN + AUDIO + UI STATE
+        // 3. FLUID PHYSICS CONTROLLER (TOW-SPRING, STRIDE-LOCK, LOOK-AT, IK PIN)
         // ====================================================================
+        const SCALE_PLAY = 1.52;
+        const REACH = 22;
+
+        function createFluidController(startX, startY) {
+          const toWX = (sx) => sx / SCALE_PLAY;
+          const toWZ = (sy) => sy / (SCALE_PLAY * SE);
+          const toSX = (wx) => wx * SCALE_PLAY;
+          const toSY = (wz) => wz * SCALE_PLAY * SE;
+
+          const smoother = createPoseSmoother();
+          const root = { x: toWX(startX), z: toWZ(startY) };
+          const vel = { x: 0, z: 0 };
+          let yaw = -0.65, yawRate = 0;
+          const goal = { x: root.x + REACH * Math.sin(yaw), z: root.z + REACH * Math.cos(yaw) };
+          let lastGoal = { x: goal.x, z: goal.z };
+
+          // State machine
+          let mode = 'idle'; // 'idle'|'sit'|'loading'|'lieDown'|'sleep'|'wake'|'roll'|'purr360'|'spinFall'
+          let modeT = 0;
+          let gait = 'idle'; // 'idle'|'walk'|'run'
+          let gaitPhase = 0;
+          let idleClock = 0;
+          let quietTime = 0;
+          let speedSmooth = 0;
+          let walkStopTimer = 0;
+          let runRampTimer = 0;
+          let airLiftSmooth = 0;
+          let wakePop = 0;
+          let demoOrbit = null;
+
+          // Layered overlays (non-blocking!)
+          let pawAction = null;     // { side: 'left'|'right'|'both', t, hit, hx, hz, mv, chained }
+          const pawQueue = [];
+          let thumpOverlay = null;  // { t }
+          let stretchGrip = null;   // { on, g, t, x, z }
+          let rollRate = 0;
+          let rollUntil = 0;
+          let fxPhase = 0;
+          let dizzyPhase = 0;
+
+          // Secondary inertia spring + Head/Eye look-at
+          const spring = { vx: 0, vz: 0, tx: 0, tz: 0, ax: 0, az: 0 };
+          const look = { yaw: 0, ex: 0, ey: 0, w: 1 };
+
+          // Ground-contact foot pinning
+          const feet = {};
+          for (const lk of LEGS) feet[lk] = null;
+
+          // Shake stroke detector
+          const strokes = [];
+          let lastPt = null, curStroke = null;
+
+          function setMode(next, fadeDur = 0.16, startT = 0) {
+            if (mode === 'purr360' || mode === 'spinFall' || mode === 'lieDown') {
+              yaw = wrap(yaw + smoother.absorbRootYaw());
+              yawRate = 0;
+            }
+            mode = next;
+            modeT = startT;
+            smoother.trigger(fadeDur);
+          }
+
+          function wakeUp(fast = false) {
+            if (mode === 'sit' || mode === 'loading' || mode === 'roll') {
+              setMode('idle', 0.17);
+              gait = 'idle';
+            } else if (mode === 'purr360') {
+              setMode('idle', 0.14);
+              gait = 'idle';
+            } else if (mode === 'sleep' || mode === 'lieDown') {
+              setMode('wake', mode === 'sleep' ? 0.08 : 0.14);
+              if (fast) wakePop = 1;
+            }
+          }
+
+          function queuePaw(side, sx, sy) {
+            if (mode === 'spinFall') return;
+            quietTime = 0;
+            demoOrbit = null;
+            if (sx != null && sy != null) {
+              goal.x = toWX(sx);
+              goal.z = toWZ(sy);
+            }
+            if (mode !== 'idle') {
+              setMode('idle', 0.13);
+              gait = 'idle';
+            }
+            if (!pawAction) {
+              pawAction = { side, t: 0, hit: false, hx: goal.x, hz: goal.z, mv: gait === 'idle' ? 0 : 1, chained: false };
+            } else if (pawQueue.length < 2) {
+              pawQueue.push({ side, hx: goal.x, hz: goal.z });
+            }
+          }
+
+          function triggerThump() {
+            if (mode === 'spinFall') return;
+            quietTime = 0;
+            if (mode === 'sleep' || mode === 'lieDown' || mode === 'wake') setMode('idle', 0.16);
+            thumpOverlay = { t: 0 };
+          }
+
+          function recordPointer(sx, sy, now, onShake) {
+            goal.x = toWX(sx);
+            goal.z = toWZ(sy);
+            demoOrbit = null;
+
+            // Stroke-based shake detector (distinguishes soft pet vs hard shake!)
+            if (!lastPt) {
+              lastPt = { x: sx, y: sy, t: now };
+              curStroke = { px: sx, py: sy, pt: now, ex: sx, ey: sy, et: now };
+              return;
+            }
+            const stepD = Math.hypot(sx - lastPt.x, sy - lastPt.y);
+            if (stepD < 2.5) return;
+            lastPt = { x: sx, y: sy, t: now };
+            const dx = curStroke.ex - curStroke.px, dy = curStroke.ey - curStroke.py;
+            const dLen = Math.hypot(dx, dy);
+            if (dLen < 5) {
+              curStroke.ex = sx; curStroke.ey = sy; curStroke.et = now;
+              return;
+            }
+            const proj = ((sx - curStroke.ex) * dx + (sy - curStroke.ey) * dy) / dLen;
+            if (proj >= 0) {
+              curStroke.ex = sx; curStroke.ey = sy; curStroke.et = now;
+              return;
+            }
+            if (-proj < Math.max(5, 0.1 * dLen)) return;
+
+            strokes.push({
+              len: dLen,
+              dur: Math.max(0.008, (curStroke.et - curStroke.pt) / 1000),
+              ux: dx / dLen, uy: dy / dLen,
+              t0: curStroke.pt, t: curStroke.et,
+            });
+            if (strokes.length > 14) strokes.shift();
+            curStroke = { px: curStroke.ex, py: curStroke.ey, pt: curStroke.et, ex: sx, ey: sy, et: now };
+
+            // Check alternating chain
+            const chain = [];
+            for (let i = strokes.length - 1; i >= 0; i--) {
+              const s = strokes[i], prev = chain[chain.length - 1];
+              if (now - s.t > 900 || s.len < 10) break;
+              if (prev && (s.ux * prev.ux + s.uy * prev.uy > -0.65 || prev.t0 - s.t > 120)) break;
+              chain.push(s);
+            }
+            if (mode !== 'spinFall' && !stretchGrip?.on) {
+              if (chain.length >= 4) {
+                const sub4 = chain.slice(0, 4);
+                const sumL = sub4.reduce((a, b) => a + b.len, 0);
+                const sumT = sub4.reduce((a, b) => a + b.dur, 0);
+                if (sumT <= 0.95 && sumL / 4 >= 48 && sumL / sumT >= 950) {
+                  strokes.length = 0;
+                  onShake('hard');
+                  return;
+                }
+              }
+              if (chain.length >= 3 && mode !== 'purr360') {
+                const sub3 = chain.slice(0, 3);
+                const sumL = sub3.reduce((a, b) => a + b.len, 0);
+                const sumT = sub3.reduce((a, b) => a + b.dur, 0);
+                const spd = sumL / sumT;
+                if (sumT >= 0.35 && sumT <= 2.2 && spd >= 65 && spd < 850) {
+                  strokes.length = 0;
+                  onShake('gentle');
+                }
+              }
+            }
+          }
+
+          function addScroll(delta, now) {
+            if (mode === 'spinFall') return;
+            const d = clamp(delta, -400, 400);
+            rollRate = clamp(Math.abs(d) * 5.5, 450, 2600) * Math.sign(d || 1);
+            rollUntil = now + 260;
+            quietTime = 0;
+            if (mode !== 'roll') setMode('roll', 0.14);
+          }
+
+          function startDemoOrbit(W, H) {
+            demoOrbit = {
+              t: 0, dur: 2.2,
+              cx: toWX(W * 0.5), cz: toWZ(H * 0.47),
+              rx: Math.min(115, toWX(W * 0.24)), rz: Math.min(115, toWZ(H * 0.16)),
+              a0: Math.atan2(root.z - toWZ(H * 0.47), root.x - toWX(W * 0.5)),
+            };
+            wakeUp(true);
+            quietTime = 0;
+          }
+
+          function update(dt, now, yarnTarget) {
+            // Determine active chase target (demo orbit / yarn / cursor)
+            if (demoOrbit) {
+              demoOrbit.t += dt;
+              const u = demoOrbit.t / demoOrbit.dur;
+              if (u >= 1) demoOrbit = null;
+              else {
+                const ang = demoOrbit.a0 + u * TAU;
+                goal.x = demoOrbit.cx + Math.cos(ang) * demoOrbit.rx;
+                goal.z = demoOrbit.cz + Math.sin(ang) * demoOrbit.rz;
+              }
+            } else if (yarnTarget) {
+              goal.x = toWX(yarnTarget.x);
+              goal.z = toWZ(yarnTarget.y);
+            }
+
+            const goalVelX = (goal.x - lastGoal.x) / Math.max(0.004, dt);
+            const goalVelZ = (goal.z - lastGoal.z) / Math.max(0.004, dt);
+            lastGoal.x = goal.x; lastGoal.z = goal.z;
+
+            // Wake up if cursor moved meaningfully while resting
+            const curHotX = root.x + REACH * Math.sin(yaw);
+            const curHotZ = root.z + REACH * Math.cos(yaw);
+            const distToGoal = Math.hypot(goal.x - curHotX, (goal.z - curHotZ) * SE_POW);
+
+            if ((mode === 'sit' || mode === 'sleep' || mode === 'lieDown' || mode === 'loading') && distToGoal > 18) {
+              wakeUp(distToGoal > 60);
+              quietTime = 0;
+            }
+
+            // Roll mode update
+            if (mode === 'roll') {
+              const rolling = now < rollUntil;
+              const rate = rolling ? clamp(Math.abs(rollRate) / 600, 1.15, 3.0) : 1.6;
+              modeT += (dt / CLIPS.roll.duration) * rate;
+              if (rolling) {
+                const moveDir = Math.sign(rollRate || 1);
+                const dirYaw = distToGoal > 12 ? Math.atan2(goal.x - root.x, goal.z - root.z) : yaw;
+                yaw = wrap(yaw + wrap(dirYaw - yaw) * (1 - Math.exp(-dt / 0.14)));
+                const spd = 120 * rate * moveDir;
+                root.x += Math.sin(yaw) * spd * dt;
+                root.z += Math.cos(yaw) * spd * dt;
+                vel.x = Math.sin(yaw) * spd;
+                vel.z = Math.cos(yaw) * spd;
+              } else {
+                vel.x *= Math.exp(-dt / 0.08);
+                vel.z *= Math.exp(-dt / 0.08);
+                if (frac(modeT) < 0.08 || modeT > 2.8) {
+                  setMode('idle', 0.16);
+                  gait = 'idle';
+                }
+              }
+            } else if (mode === 'idle') {
+              // Tow-spring locomotion on isometric ground plane!
+              const dx = goal.x - root.x;
+              const dz = goal.z - root.z;
+              const dRaw = Math.hypot(dx, dz);
+              const wantDist = Math.max(0, dRaw - REACH);
+
+              if (wantDist > 3.5) {
+                const desiredYaw = Math.atan2(dx, dz);
+                const yawErr = wrap(desiredYaw - yaw);
+                const maxTurn = clamp(16 * dt, 0, Math.abs(yawErr));
+                const turnStep = clamp(yawErr * (1 - Math.exp(-dt * 15)), -maxTurn, maxTurn);
+                yawRate = turnStep / Math.max(0.004, dt);
+                yaw = wrap(yaw + turnStep);
+
+                // Smooth spring pull toward target (natural ease-in & soft landing!)
+                const targetX = goal.x - REACH * Math.sin(desiredYaw);
+                const targetZ = goal.z - REACH * Math.cos(desiredYaw);
+                const pullK = 1 - Math.exp(-dt / (wantDist > 120 ? 0.095 : 0.135));
+                const nextX = root.x + (targetX - root.x) * pullK;
+                const nextZ = root.z + (targetZ - root.z) * pullK;
+                vel.x = (nextX - root.x) / Math.max(0.004, dt);
+                vel.z = (nextZ - root.z) / Math.max(0.004, dt);
+                root.x = nextX;
+                root.z = nextZ;
+                quietTime = 0;
+              } else {
+                vel.x *= Math.exp(-dt / 0.05);
+                vel.z *= Math.exp(-dt / 0.05);
+                yawRate *= Math.exp(-dt / 0.06);
+                quietTime += dt;
+              }
+
+              // Stride-locked gait switching with hysteresis
+              const cy = Math.cos(yaw), sy = Math.sin(yaw);
+              const fwdSpd = vel.x * sy + vel.z * cy;
+              const latSpd = vel.x * cy - vel.z * sy;
+              const effSpd = Math.hypot(fwdSpd, latSpd * 0.45);
+              speedSmooth += (effSpd - speedSmooth) * (1 - Math.exp(-dt / 0.045));
+              const visSpd = speedSmooth * Math.hypot(sy, cy * 0.72);
+
+              const prevGait = gait;
+              walkStopTimer = visSpd < 9 ? walkStopTimer + dt : 0;
+              if (gait === 'run') {
+                if (visSpd < 115) gait = visSpd < 18 ? 'idle' : 'walk';
+              } else if (visSpd > 165 && !stretchGrip?.on) {
+                runRampTimer += dt;
+                if (runRampTimer > 0.05) gait = 'run';
+              } else {
+                runRampTimer = 0;
+                if (gait === 'walk') {
+                  if (walkStopTimer > 0.06) gait = 'idle';
+                } else if (visSpd > 19) {
+                  gait = 'walk';
+                }
+              }
+              if (gait !== prevGait) {
+                if (gait === 'idle') {
+                  idleClock = 0;
+                  smoother.trigger(0.18);
+                } else {
+                  smoother.trigger(prevGait === 'idle' ? 0.13 : 0.11);
+                }
+              }
+
+              if (gait === 'idle') {
+                idleClock += dt / CLIPS.idle.duration;
+                if (!pawAction && !thumpOverlay && !stretchGrip?.on && !yarnTarget && !demoOrbit) {
+                  if (quietTime > 2.2) setMode('sit', 0.34);
+                }
+              } else {
+                const meta = GAIT_META[gait];
+                const stretch = clamp(speedSmooth / (meta.stride * (gait === 'walk' ? 2.4 : 2.9)), 1, 1.48);
+                const maxRate = gait === 'walk' ? 3.5 : 4.6;
+                let rate = clamp(Math.abs(fwdSpd) / (meta.stride * stretch), gait === 'run' ? 1.6 : 0.6, maxRate);
+                gaitPhase = frac(gaitPhase + rate * dt);
+              }
+            } else {
+              // Non-idle clip progression (sit / loading / lieDown / sleep / wake / purr360 / spinFall)
+              vel.x *= Math.exp(-dt / 0.05);
+              vel.z *= Math.exp(-dt / 0.05);
+              yawRate *= Math.exp(-dt / 0.06);
+              speedSmooth *= Math.exp(-dt / 0.05);
+              const def = CLIPS[mode];
+              modeT += dt / def.duration;
+              if (mode === 'sit') {
+                quietTime += dt;
+                if (quietTime > 6.8 && !pawAction && !thumpOverlay) setMode('lieDown', 0.28);
+              }
+              if (modeT >= 1) {
+                if (def.loop) {
+                  modeT = frac(modeT);
+                } else {
+                  const nxt = def.next || 'idle';
+                  setMode(nxt, nxt === 'sleep' ? 0.12 : 0.16);
+                  gait = 'idle';
+                  idleClock = 0;
+                }
+              }
+            }
+
+            // Clamp inside viewport cleanly
+            const padX = toWX(46), padTop = toWZ(82), padBot = toWZ(window.innerHeight - 122);
+            root.x = clamp(root.x, padX, toWX(window.innerWidth - 46));
+            root.z = clamp(root.z, padTop, Math.max(padTop + 20, padBot));
+
+            // 1. Sample Base Pose
+            let pose;
+            if (mode === 'idle') {
+              if (gait === 'idle') {
+                pose = CLIPS.idle.pose(frac(idleClock));
+              } else {
+                pose = CLIPS[gait].pose(gaitPhase);
+                const meta = GAIT_META[gait];
+                const stretch = clamp(speedSmooth / (meta.stride * (gait === 'walk' ? 2.4 : 2.9)), 1, 1.45);
+                if (stretch > 1.01) {
+                  for (const lk of LEGS) pose[lk].z = meta.mid[lk] + (pose[lk].z - meta.mid[lk]) * stretch;
+                }
+              }
+            } else {
+              const def = CLIPS[mode];
+              pose = def.pose(def.loop ? frac(modeT) : Math.min(1, modeT));
+            }
+
+            // 2. Layered Paw Swipe Overlay (non-blocking & aims toward target!)
+            const activePawLegs = [];
+            if (pawAction) {
+              const clipKey = pawAction.side === 'right' ? 'pawRight' : pawAction.side === 'both' ? 'pawBoth' : 'pawLeft';
+              const def = CLIPS[clipKey];
+              const speedMult = pawQueue.length ? 1.55 : 1.0;
+              pawAction.t += (dt / def.duration) * (pawAction.t < def.hit ? speedMult : speedMult * 1.2);
+              if (pawAction.t >= def.hit && !pawAction.hit) {
+                pawAction.hit = true;
+                pawAction.hx = goal.x;
+                pawAction.hz = goal.z;
+              }
+              if (pawQueue.length && pawAction.hit && pawAction.t > def.hit + 0.08) {
+                const nxt = pawQueue.shift();
+                pawAction = { side: nxt.side, t: 0.1, hit: false, hx: nxt.hx, hz: nxt.hz, mv: pawAction.mv, chained: true };
+                smoother.trigger(0.07);
+              }
+              if (pawAction.t >= 1) {
+                pawAction = null;
+              } else {
+                const pSwipe = def.pose(clamp(pawAction.t, 0, 1));
+                const pBase = def.pose(0);
+                const moving = gait === 'idle' ? 0 : 1;
+                pawAction.mv += (moving - pawAction.mv) * (1 - Math.exp(-dt / 0.05));
+                const env = (pawAction.chained ? 1 : ss(0, 0.1, pawAction.t)) * (1 - ss(0.76, 1, pawAction.t));
+                const pLegs = pawAction.side === 'right' ? ['legFR'] : pawAction.side === 'both' ? ['legFL', 'legFR'] : ['legFL'];
+                for (const l of pLegs) activePawLegs.push(l);
+                for (const g in pSwipe) {
+                  if (g === 'spinner' || g === 'shadow') continue;
+                  const w = pLegs.includes(g) ? env : env * (g === 'head' ? 1 - 0.15 * pawAction.mv : g === 'chest' ? 1 - 0.3 * pawAction.mv : 1 - 0.55 * pawAction.mv);
+                  for (const k in pSwipe[g]) {
+                    if (g === 'fx' && k === 'phase') continue;
+                    pose[g][k] += (pSwipe[g][k] - pBase[g][k]) * w;
+                  }
+                }
+              }
+            }
+
+            // 3. Layered Stretch Overlay (for yarn stalking)
+            if (stretchGrip) {
+              stretchGrip.t += dt;
+              const targetG = stretchGrip.on && mode === 'idle' ? 1 : 0;
+              stretchGrip.g += (targetG - stretchGrip.g) * (1 - Math.exp(-dt / 0.085));
+              if (!stretchGrip.on && stretchGrip.g < 0.01) {
+                stretchGrip = null;
+              } else {
+                const sPose = CLIPS.stretch.pose(frac(stretchGrip.t / CLIPS.stretch.duration));
+                const g = stretchGrip.g;
+                for (const [k, w] of [['pelvis', 0.85], ['chest', 0.9], ['head', 0.9], ['earL', 1], ['earR', 1], ['tail', 0.9]]) {
+                  for (const prop in pose[k]) pose[k][prop] = lerp(pose[k][prop], sPose[k][prop], g * w);
+                }
+                pose.legBL.z -= 5 * g; pose.legBR.z -= 5 * g;
+                for (const lk of ['legFL', 'legFR']) {
+                  for (const prop in pose[lk]) pose[lk][prop] = lerp(pose[lk][prop], sPose[lk][prop], g);
+                  activePawLegs.push(lk);
+                }
+              }
+            }
+
+            // 4. Layered Thump Overlay
+            if (thumpOverlay) {
+              thumpOverlay.t += dt / CLIPS.meow.duration;
+              if (thumpOverlay.t >= 1 || mode === 'spinFall') {
+                thumpOverlay = null;
+              } else {
+                const env = ss(0.03, 0.17, thumpOverlay.t) * (1 - ss(0.72, 0.95, thumpOverlay.t));
+                overlayThump(pose, env, thumpOverlay.t);
+              }
+            }
+
+            // 5. Velocity-Continuous C2 Quintic Crossfade!
+            smoother.apply(pose, dt);
+
+            // Continuous FX & dizzy phase
+            if (mode === 'sleep' || mode === 'spinFall' || mode === 'purr360') fxPhase = pose.fx.phase;
+            else { fxPhase = frac(fxPhase + dt * 0.35); pose.fx.phase = fxPhase; }
+            if (mode === 'spinFall') dizzyPhase = pose.eyes.phase;
+            else pose.eyes.phase = dizzyPhase;
+
+            // 6. Secondary Body Inertia Spring + Live Head & Eye Look-At!
+            const isActiveLook = mode === 'idle' || mode === 'sit' || mode === 'loading';
+            const targetW = mode === 'idle' ? 1 : (mode === 'sit' || mode === 'loading' ? 0.45 : 0);
+            look.w += (targetW - look.w) * (1 - Math.exp(-dt / 0.09));
+            const subDt = dt / 4;
+            for (let i = 0; i < 4; i++) {
+              spring.vx += (vel.x - spring.vx) * (1 - Math.exp(-subDt / 0.03));
+              spring.vz += (vel.z - spring.vz) * (1 - Math.exp(-subDt / 0.03));
+              spring.ax += ((spring.vx - spring.tx) * 290 - spring.ax * 17) * subDt;
+              spring.az += ((spring.vz - spring.tz) * 290 - spring.az * 17) * subDt;
+              spring.tx += spring.ax * subDt;
+              spring.tz += spring.az * subDt;
+            }
+            const cy = Math.cos(yaw), sy = Math.sin(yaw);
+            const lagX = spring.tx - spring.vx, lagZ = spring.tz - spring.vz;
+            const fwdLag = softClip((lagX * sy + lagZ * cy) * 0.022, 6) * look.w;
+            const latLag = softClip((lagX * cy - lagZ * sy) * 0.018, 4.5) * look.w;
+            pose.pelvis.z += fwdLag * 0.4;
+            pose.chest.z  += fwdLag * 0.8;
+            pose.head.z   += fwdLag * 1.35;
+            pose.head.y   -= Math.abs(fwdLag) * 0.28;
+            pose.chest.y  -= Math.abs(fwdLag) * 0.14;
+            pose.head.pitch += fwdLag * 0.022;
+            pose.pelvis.x += latLag * 0.3;
+            pose.chest.x  += latLag * 0.6;
+            pose.head.x   += latLag * 1.1;
+            pose.head.roll -= latLag * 0.02;
+            const earDrag = Math.max(0, -fwdLag) * 0.026;
+            pose.earL.pitch += earDrag;
+            pose.earR.pitch += earDrag;
+
+            // Live Head & Eye Look-At Cursor/Yarn
+            const lx = goal.x + goalVelX * 0.08 - root.x;
+            const lz = goal.z + goalVelZ * 0.08 - root.z;
+            const lDist = Math.hypot(lx, lz);
+            let wantHeadYaw = 0, wantEX = 0, wantEY = 0;
+            if (isActiveLook && lDist > 10) {
+              const relAng = wrap(Math.atan2(lx, lz) - yaw);
+              wantHeadYaw = clamp(relAng, -0.82, 0.82) * (Math.abs(relAng) > 2.6 ? 0.3 : 1);
+              wantEX = clamp(relAng * 1.35, -1, 1);
+              wantEY = -clamp((REACH - lDist) / REACH, 0, 0.55);
+            }
+            const lAlpha = 1 - Math.exp(-dt / 0.06);
+            look.yaw += (wantHeadYaw * 0.78 - look.yaw) * lAlpha;
+            look.ex  += (wantEX - look.ex) * lAlpha;
+            look.ey  += (wantEY - look.ey) * lAlpha;
+            pose.head.yaw += look.yaw * look.w;
+            pose.head.roll -= look.yaw * 0.12 * look.w;
+            pose.eyes.lookX = clamp(pose.eyes.lookX + look.ex * look.w, -1, 1);
+            pose.eyes.lookY = clamp(pose.eyes.lookY + look.ey * look.w, -1, 1);
+
+            // Turn/wake hop lift
+            wakePop = Math.max(0, wakePop - dt / 0.3);
+            const turnLift = 4.2 * ss(8, 15, Math.abs(yawRate)) * (mode === 'idle' ? 1 : 0);
+            const extraY = 10 * Math.sin(Math.PI * wakePop) + turnLift;
+            if (extraY > 0.05) {
+              pose.root.y += extraY;
+              pose.shadow.scale *= 1 - 0.012 * extraY;
+              pose.shadow.alpha *= 1 - 0.015 * extraY;
+            }
+
+            // 7. Ground-Contact Foot Pinning & Natural Micro-Stepping + Target Paw Reach!
+            const totalYaw = yaw + pose.root.yaw;
+            const cT = Math.cos(totalYaw), sT = Math.sin(totalYaw);
+            const rxW = root.x + pose.root.x, rzW = root.z + pose.root.z;
+            const allowPin = (mode === 'idle' || mode === 'sit' || mode === 'loading') && extraY < 1.2;
+            const settling = speedSmooth < 14 && Math.abs(yawRate) < 0.6;
+            const stepDur = clamp(0.16 - speedSmooth * 0.0002, 0.09, 0.16);
+            const candidates = [];
+            let steppingCount = 0;
+
+            for (const lk of LEGS) {
+              const lp = pose[lk];
+              const bx = rxW + lp.x * cT + lp.z * sT;
+              const bz = rzW - lp.x * sT + lp.z * cT;
+              const f = feet[lk] || (feet[lk] = { x: bx, z: bz, rx: 0, rz: 0, h: 0, step: null, down: true });
+              if (f.step) steppingCount++;
+              f.bx = bx; f.bz = bz; f.curl = lp.curl;
+
+              const isPaw = activePawLegs.includes(lk);
+              if (!allowPin || lp.y > 0.9 || isPaw) {
+                f.step = null; f.down = false;
+                const dec = Math.exp(-dt / (isPaw ? 0.03 : 0.045));
+                f.rx *= dec; f.rz *= dec; f.h *= dec;
+              } else if (f.step) {
+                const st = f.step;
+                st.u = Math.min(1, st.u + dt / st.dur);
+                const sU = ss(0, 1, st.u);
+                const leadX = bx + clamp(vel.x * st.dur * 0.55, -12, 12);
+                const leadZ = bz + clamp(vel.z * st.dur * 0.55, -12, 12);
+                f.rx = lerp(st.x, leadX, sU) - bx;
+                f.rz = lerp(st.z, leadZ, sU) - bz;
+                f.h = st.h * Math.sin(Math.PI * st.u);
+                f.curl = Math.max(f.curl, 0.45 * Math.sin(Math.PI * st.u));
+                if (st.u >= 1) { f.step = null; f.down = true; f.h = 0; }
+              } else {
+                if (f.down) { f.rx = f.x - bx; f.rz = f.z - bz; }
+                else f.down = true;
+                f.h *= Math.exp(-dt / 0.03);
+                candidates.push([Math.hypot(f.rx, f.rz * SE_POW), lk, f]);
+              }
+            }
+
+            candidates.sort((a, b) => b[0] - a[0]);
+            const pair = { legFL: 'legFR', legFR: 'legFL', legBL: 'legBR', legBR: 'legBL' };
+            const stepMin = settling && gait === 'idle' ? 2.4 : 8.5;
+            const stepMax = gait === 'run' ? 22 : 16;
+            for (const [err, lk, f] of candidates) {
+              if (err > stepMax || (err > stepMin && steppingCount < 2 && !feet[pair[lk]]?.step)) {
+                f.step = { u: 0, dur: err > stepMax ? stepDur * 0.75 : stepDur, x: f.x, z: f.z, h: clamp(3 + err * 0.35, 3, 8.5) };
+                steppingCount++;
+              }
+            }
+
+            for (const lk of LEGS) {
+              const f = feet[lk], lp = pose[lk];
+              let wx = f.bx + f.rx, wz = f.bz + f.rz;
+              if (pawAction && activePawLegs.includes(lk)) {
+                const reachEnv = ss(0.10, 0.46, pawAction.t) * (1 - ss(0.56, 0.86, pawAction.t));
+                const tx = pawAction.hit ? pawAction.hx : goal.x;
+                const tz = pawAction.hit ? pawAction.hz : goal.z;
+                let ox = tx - (root.x + REACH * sy), oz = tz - (root.z + REACH * cy);
+                const od = Math.hypot(ox, oz);
+                if (od > 24) { ox *= 24 / od; oz *= 24 / od; }
+                wx += ox * reachEnv; wz += oz * reachEnv;
+                pose.chest.x += (ox * cy - oz * sy) * (0.22 / activePawLegs.length) * reachEnv;
+                pose.chest.z += (ox * sy + oz * cy) * (0.22 / activePawLegs.length) * reachEnv;
+              }
+              f.x = wx; f.z = wz;
+              const dxW = wx - rxW, dzW = wz - rzW;
+              lp.x = dxW * cT - dzW * sT;
+              lp.z = dxW * sT + dzW * cT;
+              lp.y = lp.y + f.h;
+              lp.curl = f.curl;
+            }
+
+            pose.root.yaw += yaw;
+            return {
+              pose,
+              x: toSX(root.x),
+              y: toSY(root.z),
+              yaw,
+              mode,
+              gait,
+            };
+          }
+
+          return {
+            update,
+            setMode,
+            queuePaw,
+            triggerThump,
+            recordPointer,
+            addScroll,
+            startDemoOrbit,
+            setStretch(on) {
+              if (on) {
+                if (mode !== 'idle') setMode('idle', 0.16);
+                stretchGrip = { on: true, g: stretchGrip ? stretchGrip.g : 0, t: 0 };
+              } else if (stretchGrip) {
+                stretchGrip.on = false;
+              }
+            },
+            triggerAction(clipName) {
+              demoOrbit = null;
+              quietTime = 0;
+              if (clipName === 'purr360' || clipName === 'spinFall' || clipName === 'loading' || clipName === 'lieDown') {
+                pawAction = null; pawQueue.length = 0;
+                setMode(clipName, 0.18);
+              }
+            },
+            getScreenPos() { return { x: toSX(root.x), y: toSY(root.z), yaw }; },
+          };
+        }
+
+        // ====================================================================
+        // 4. INTERACTIVE BALL OF YARN + AUDIO + UI STATE
+        // ====================================================================
+        const ctrl = createFluidController(window.innerWidth * 0.46, window.innerHeight * 0.48);
+        const sheetSmoother = createPoseSmoother();
+
         const app = {
-          view: 'play',       // 'play' | 'sheet'
-          theme: 'sticker',   // 'sticker' | 'room'
+          view: 'play',
+          theme: 'sticker',
           coat: 'sakura',
           soundOn: true,
           voice: 'xiaoxiao',
           mouthOpen: 0,
           isSpeaking: false,
-          // Playground controller
           activeMove: 'move',
-          x: window.innerWidth * 0.46,
-          y: window.innerHeight * 0.48,
-          yaw: -0.65,
-          ptrX: window.innerWidth * 0.46,
-          ptrY: window.innerHeight * 0.48,
-          clip: 'idle',
-          prevClip: 'idle',
-          blend: 1,
-          clipT: 0,
-          idleTime: 0,
-          rollUntil: 0,
           chaseYarnUntil: 0,
-          // Yarn ball physics & trailing thread!
           yarn: {
-            x: Math.min(window.innerWidth - 95, window.innerWidth * 0.84),
+            x: Math.min(window.innerWidth - 95, window.innerWidth * 0.82),
             y: window.innerHeight * 0.48,
             vx: 0, vy: 0, rot: 0.3,
             dragging: false,
-            tail: Array.from({ length: 8 }, (_, i) => ({ x: Math.min(window.innerWidth - 95, window.innerWidth * 0.84) - i * 8, y: window.innerHeight * 0.48 + 14 })),
+            tail: Array.from({ length: 8 }, (_, i) => ({ x: Math.min(window.innerWidth - 95, window.innerWidth * 0.82) - i * 8, y: window.innerHeight * 0.48 + 14 })),
           },
-          // Shake detector
-          shakePts: [],
-          // Sheet player
           shClip: 'walk',
           shDir: 6,
           shSpeed: 1,
@@ -2426,13 +3251,11 @@
 
         function drawYarnBall(ctx, yObj, outline) {
           ctx.save();
-          // Shadow
           ctx.fillStyle = 'rgba(0,0,0,0.10)';
           ctx.beginPath();
           ctx.ellipse(yObj.x + 4, yObj.y + 19, 20, 7, 0, 0, TAU);
           ctx.fill();
 
-          // Trailing yarn string
           const tl = yObj.tail;
           const drawTail = () => {
             ctx.beginPath();
@@ -2447,7 +3270,6 @@
           }
           ctx.strokeStyle = '#DDA229'; ctx.lineWidth = 2.6; drawTail(); ctx.stroke();
 
-          // Ball body
           ctx.translate(yObj.x, yObj.y);
           ctx.rotate(yObj.rot);
           if (outline) {
@@ -2475,7 +3297,7 @@
           ctx.restore();
         }
 
-        // --- Audio Engine (Cute synthesized paw/thump SFX + 4 Natural Offline Voice Packs!) ---
+        // Audio Engine
         let audioCtx = null, analyser = null, timeData = null, activeSource = null, playToken = 0;
         const audioCache = new Map();
 
@@ -2561,90 +3383,78 @@
           }
         }
 
-        // --- 11 Playground Action Definitions (matching User's Screenshot 1!) ---
+        // 11 Playground Actions
         const PLAY_MOVES = [
-          { id: 'move',     label: '跟随走跳',   iconClip: 'idle',     iconT: 0.2,  iconYaw: -0.55 },
-          { id: 'left',     label: '左爪拍拍',   iconClip: 'pawLeft',  iconT: 0.28, iconYaw: -0.22 },
-          { id: 'right',    label: '右爪挥拍',   iconClip: 'pawRight', iconT: 0.28, iconYaw: 0.22 },
-          { id: 'middle',   label: '双爪欢呼',   iconClip: 'pawBoth',  iconT: 0.28, iconYaw: 0.0 },
-          { id: 'yarn',     label: '扑毛线球',   iconClip: 'stretch',  iconT: 0.3,  iconYaw: -0.78 },
-          { id: 'load',     label: '思考加载',   iconClip: 'loading',  iconT: 0.25, iconYaw: -0.18 },
-          { id: 'scroll',   label: '团球打滚',   iconClip: 'roll',     iconT: 0.02, iconYaw: -0.55 },
-          { id: 'volume',   label: '跺脚发声',   iconClip: 'meow',     iconT: 0.35, iconYaw: -0.45 },
-          { id: 'gentle',   label: '开心凌空转', iconClip: 'purr360',  iconT: 0.21, iconYaw: -0.25 },
-          { id: 'hard',     label: '转晕四脚朝天', iconClip: 'spinFall', iconT: 0.70, iconYaw: 0.0 },
-          { id: 'rest',     label: '趴下睡觉',   iconClip: 'sleep',    iconT: 0.45, iconYaw: -0.65 },
+          { id: 'move',   label: '跟随走跳',   iconClip: 'idle',     iconT: 0.2,  iconYaw: -0.55 },
+          { id: 'left',   label: '左爪拍拍',   iconClip: 'pawLeft',  iconT: 0.28, iconYaw: -0.22 },
+          { id: 'right',  label: '右爪挥拍',   iconClip: 'pawRight', iconT: 0.28, iconYaw: 0.22 },
+          { id: 'middle', label: '双爪欢呼',   iconClip: 'pawBoth',  iconT: 0.28, iconYaw: 0.0 },
+          { id: 'yarn',   label: '扑毛线球',   iconClip: 'stretch',  iconT: 0.3,  iconYaw: -0.78 },
+          { id: 'load',   label: '思考加载',   iconClip: 'loading',  iconT: 0.25, iconYaw: -0.18 },
+          { id: 'scroll', label: '团球打滚',   iconClip: 'roll',     iconT: 0.02, iconYaw: -0.55 },
+          { id: 'volume', label: '跺脚发声',   iconClip: 'meow',     iconT: 0.35, iconYaw: -0.45 },
+          { id: 'gentle', label: '开心凌空转', iconClip: 'purr360',  iconT: 0.21, iconYaw: -0.25 },
+          { id: 'hard',   label: '转晕四脚朝天', iconClip: 'spinFall', iconT: 0.70, iconYaw: 0.0 },
+          { id: 'rest',   label: '趴下睡觉',   iconClip: 'sleep',    iconT: 0.45, iconYaw: -0.65 },
         ];
 
-        function triggerPlayClip(clipName, moveId) {
-          app.prevClip = app.clip;
-          app.clip = clipName;
-          app.clipT = 0;
-          app.blend = 0;
-          app.idleTime = 0;
-          if (moveId) {
-            app.activeMove = moveId;
-            document.querySelectorAll('.move-item').forEach((b) => b.classList.toggle('active', b.dataset.move === moveId));
-          }
+        function highlightMove(id) {
+          app.activeMove = id;
+          document.querySelectorAll('.move-item').forEach((b) => b.classList.toggle('active', b.dataset.move === id));
         }
 
         function triggerPlaygroundMove(id) {
           const now = performance.now();
           app.chaseYarnUntil = 0;
-          app.rollUntil = 0;
+          ctrl.setStretch(false);
+          highlightMove(id);
           switch (id) {
-            case 'move': {
-              // Demo hop in a cute arc around center!
-              const ang = Math.random() * TAU;
-              app.ptrX = clamp(window.innerWidth * 0.5 + Math.cos(ang) * 180, 90, window.innerWidth - 90);
-              app.ptrY = clamp(window.innerHeight * 0.46 + Math.sin(ang) * 110, 120, window.innerHeight - 140);
-              triggerPlayClip('walk', 'move');
+            case 'move':
+              ctrl.startDemoOrbit(window.innerWidth, window.innerHeight);
               break;
-            }
             case 'left':
               playCuteTone('paw');
-              triggerPlayClip('pawLeft', 'left');
+              ctrl.queuePaw('left');
               break;
             case 'right':
               playCuteTone('paw');
-              triggerPlayClip('pawRight', 'right');
+              ctrl.queuePaw('right');
               break;
             case 'middle':
               playCuteTone('paw');
-              triggerPlayClip('pawBoth', 'middle');
+              ctrl.queuePaw('both');
               break;
             case 'yarn':
-              app.chaseYarnUntil = now + 3800;
-              app.yarn.vx = (Math.random() - 0.5) * 260;
-              app.yarn.vy = (Math.random() - 0.5) * 180;
-              triggerPlayClip('stretch', 'yarn');
+              app.chaseYarnUntil = now + 4200;
+              app.yarn.vx = (Math.random() - 0.5) * 240;
+              app.yarn.vy = (Math.random() - 0.5) * 160;
+              ctrl.setStretch(true);
               break;
             case 'load':
-              triggerPlayClip('loading', 'load');
+              ctrl.triggerAction('loading');
               break;
             case 'scroll':
-              app.rollUntil = now + 1800;
-              triggerPlayClip('roll', 'scroll');
+              ctrl.addScroll(280, now + 1350);
               break;
             case 'volume':
-              triggerPlayClip('meow', 'volume');
+              ctrl.triggerThump();
               playVoice('sys_sound_test');
               break;
             case 'gentle':
               playCuteTone('binky');
-              triggerPlayClip('purr360', 'gentle');
+              ctrl.triggerAction('purr360');
               break;
             case 'hard':
               playCuteTone('dizzy');
-              triggerPlayClip('spinFall', 'hard');
+              ctrl.triggerAction('spinFall');
               break;
             case 'rest':
-              triggerPlayClip('lieDown', 'rest');
+              ctrl.triggerAction('lieDown');
               break;
           }
         }
 
-        // Build Bottom 11-Action Dock with Live Crisp Vector Bunny Icons!
+        // Bottom Dock Icons
         const dockEl = document.getElementById('moves-dock');
         function renderDockIcons() {
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2680,7 +3490,7 @@
           dockEl.appendChild(btn);
         });
 
-        // Build Sheet View 16 Clip Chips & Multi-Frame Sprite Strip Rows!
+        // Sheet View Setup
         const clipChipsEl = document.getElementById('clip-chips');
         const sheetRowsEl = document.getElementById('sheet-rows');
         const stripCanvases = [];
@@ -2696,6 +3506,7 @@
             app.shClip = key;
             app.shClock = 0;
             app.shFrame = 0;
+            sheetSmoother.trigger(0.18);
             updateSheetControls();
           });
           clipChipsEl.appendChild(chip);
@@ -2712,6 +3523,7 @@
             app.shPlaying = false;
             app.shFrame = Math.round((idx / (cols - 1)) * (def.frames - 1));
             app.shClock = (app.shFrame / def.frames) * def.duration;
+            sheetSmoother.reset(def.pose(clamp(app.shClock / def.duration, 0, 1)));
             updateSheetControls();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           });
@@ -2764,24 +3576,26 @@
           document.getElementById('frame-readout').textContent = `第 ${app.shFrame + 1} / ${def.frames} 帧`;
         }
 
-        // --- Playground Input Listeners (Move, Left/Right/Middle Click, Scroll, Yarn Drag, Gentle/Hard Shake!) ---
+        // Playground Inputs
         const playCv = document.getElementById('play-canvas');
         playCv.addEventListener('contextmenu', (e) => e.preventDefault());
 
         playCv.addEventListener('pointerdown', (e) => {
           if (app.view !== 'play') return;
           const dYarn = Math.hypot(e.clientX - app.yarn.x, e.clientY - app.yarn.y);
-          if (dYarn < 32) {
+          if (dYarn < 34) {
             app.yarn.dragging = true;
             app.chaseYarnUntil = performance.now() + 4000;
+            ctrl.setStretch(true);
+            highlightMove('yarn');
             playCv.setPointerCapture(e.pointerId);
             return;
           }
-          app.ptrX = e.clientX;
-          app.ptrY = clamp(e.clientY, 85, window.innerHeight - 115);
-          if (e.button === 2) triggerPlaygroundMove('right');
-          else if (e.button === 1) triggerPlaygroundMove('middle');
-          else triggerPlaygroundMove('left');
+          const py = clamp(e.clientY, 82, window.innerHeight - 118);
+          playCuteTone('paw');
+          if (e.button === 2) { highlightMove('right'); ctrl.queuePaw('right', e.clientX, py); }
+          else if (e.button === 1) { highlightMove('middle'); ctrl.queuePaw('both', e.clientX, py); }
+          else { highlightMove('left'); ctrl.queuePaw('left', e.clientX, py); }
         });
 
         window.addEventListener('pointermove', (e) => {
@@ -2791,54 +3605,40 @@
             app.yarn.vx = (e.clientX - app.yarn.x) * 14;
             app.yarn.vy = (e.clientY - app.yarn.y) * 14;
             app.yarn.x = e.clientX;
-            app.yarn.y = clamp(e.clientY, 85, window.innerHeight - 115);
+            app.yarn.y = clamp(e.clientY, 82, window.innerHeight - 118);
             app.chaseYarnUntil = now + 2600;
             return;
           }
-          app.ptrX = e.clientX;
-          app.ptrY = clamp(e.clientY, 85, window.innerHeight - 115);
+          const py = clamp(e.clientY, 82, window.innerHeight - 118);
+          ctrl.recordPointer(e.clientX, py, now, (kind) => {
+            if (kind === 'hard') {
+              playCuteTone('dizzy');
+              highlightMove('hard');
+              ctrl.triggerAction('spinFall');
+            } else {
+              playCuteTone('binky');
+              highlightMove('gentle');
+              ctrl.triggerAction('purr360');
+            }
+          });
+        });
 
-          // Shake detector (gentle vs hard shake!)
-          app.shakePts.push({ x: e.clientX, t: now });
-          while (app.shakePts.length > 0 && now - app.shakePts[0].t > 650) app.shakePts.shift();
-          if (app.shakePts.length >= 6 && app.clip !== 'spinFall' && app.clip !== 'purr360') {
-            let reversals = 0, pathLen = 0, lastDir = 0;
-            for (let i = 1; i < app.shakePts.length; i++) {
-              const dx = app.shakePts[i].x - app.shakePts[i - 1].x;
-              if (Math.abs(dx) > 12) {
-                const dir = dx > 0 ? 1 : -1;
-                if (lastDir && dir !== lastDir) reversals++;
-                lastDir = dir;
-                pathLen += Math.abs(dx);
-              }
-            }
-            if (reversals >= 4 && pathLen > 340) {
-              app.shakePts.length = 0;
-              triggerPlaygroundMove('hard');
-            } else if (reversals >= 3 && pathLen > 120 && pathLen < 280) {
-              app.shakePts.length = 0;
-              triggerPlaygroundMove('gentle');
-            }
-          }
-
-          if (app.clip === 'sleep' || app.clip === 'lieDown') {
-            if (Math.hypot(app.ptrX - app.x, app.ptrY - app.y) > 45) {
-              triggerPlayClip('wake', 'move');
-            }
+        window.addEventListener('pointerup', () => {
+          if (app.yarn.dragging) {
+            app.yarn.dragging = false;
+            ctrl.setStretch(false);
           }
         });
 
-        window.addEventListener('pointerup', () => { app.yarn.dragging = false; });
-
         window.addEventListener('wheel', (e) => {
           if (app.view !== 'play') return;
-          if (Math.abs(e.deltaY) > 6) {
-            app.rollUntil = performance.now() + 900;
-            if (app.clip !== 'roll') triggerPlayClip('roll', 'scroll');
+          if (Math.abs(e.deltaY) > 4) {
+            highlightMove('scroll');
+            ctrl.addScroll(e.deltaY, performance.now());
           }
         }, { passive: true });
 
-        // Drag to rotate on Sheet Player Canvas
+        // Sheet Player Drag-Rotate
         const playerCv = document.getElementById('player-canvas');
         let shDrag = false, shDragX = 0;
         playerCv.addEventListener('pointerdown', (e) => {
@@ -2857,7 +3657,7 @@
         });
         playerCv.addEventListener('pointerup', () => { shDrag = false; });
 
-        // Header & Sheet UI bindings
+        // Header & Sheet Controls
         document.getElementById('view-tabs').addEventListener('click', (e) => {
           const btn = e.target.closest('button[data-view]');
           if (!btn) return;
@@ -2933,6 +3733,7 @@
           app.shPlaying = false;
           app.shFrame = (app.shFrame + delta + def.frames) % def.frames;
           app.shClock = (app.shFrame / def.frames) * def.duration;
+          sheetSmoother.reset(def.pose(clamp(app.shClock / def.duration, 0, 1)));
           updateSheetControls();
         };
         document.getElementById('btn-prev').addEventListener('click', () => stepSheetFrame(-1));
@@ -2942,6 +3743,7 @@
           app.shPlaying = false;
           app.shFrame = +e.target.value;
           app.shClock = (app.shFrame / def.frames) * def.duration;
+          sheetSmoother.reset(def.pose(clamp(app.shClock / def.duration, 0, 1)));
           updateSheetControls();
         });
 
@@ -2969,15 +3771,25 @@
           document.querySelector('[data-view="sheet"]').click();
         }
 
+        // Expose quick perf benchmark hook for verification
+        window.__doudouBench = () => {
+          const t0 = performance.now();
+          const c = playCv.getContext('2d');
+          for (let i = 0; i < 30; i++) {
+            drawBunny(c, CLIPS.walk.pose(i / 30), { x: 240, y: 240, scale: SCALE_PLAY, coat: app.coat, outline: true });
+          }
+          return +((performance.now() - t0) / 30).toFixed(2);
+        };
+
         // ====================================================================
-        // 4. MAIN 60FPS ANIMATION LOOP
+        // 5. MAIN 60FPS ANIMATION LOOP
         // ====================================================================
         let lastTime = performance.now();
         function loop(now) {
-          const dt = Math.min(0.05, (now - lastTime) / 1000);
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
           lastTime = now;
 
-          // Live voice RMS lip-sync
+          // Voice RMS lip-sync
           let targetMouth = 0;
           if (app.isSpeaking && analyser && activeSource) {
             analyser.getByteTimeDomainData(timeData);
@@ -3006,12 +3818,12 @@
             if (app.theme === 'room') drawRoomWall(ctx, W, H);
             else ctx.clearRect(0, 0, W, H);
 
-            // Update Yarn physics & trailing thread!
+            // Yarn physics + trailing thread
             const yn = app.yarn;
             if (!yn.dragging) {
               yn.x += yn.vx * dt;
               yn.y += yn.vy * dt;
-              yn.rot += (yn.vx * 0.025) * dt;
+              yn.rot += yn.vx * 0.025 * dt;
               yn.vx *= Math.pow(0.18, dt);
               yn.vy *= Math.pow(0.18, dt);
               if (yn.x < 40) { yn.x = 40; yn.vx = Math.abs(yn.vx) * 0.7; }
@@ -3030,92 +3842,35 @@
               leadX = seg.x; leadY = seg.y;
             }
 
-            // Playground Bunny AI
             const chasingYarn = now < app.chaseYarnUntil;
-            const goalX = chasingYarn ? yn.x : app.ptrX;
-            const goalY = chasingYarn ? yn.y : app.ptrY;
-            const dx = goalX - app.x, dy = goalY - app.y;
-            const dist = Math.hypot(dx, dy);
+            const snap = ctrl.update(dt, now, chasingYarn ? yn : null);
 
-            const lockedClips = new Set(['pawLeft', 'pawRight', 'pawBoth', 'purr360', 'spinFall', 'meow', 'wake', 'lieDown']);
-            const isLocked = lockedClips.has(app.clip);
-
-            if (now < app.rollUntil) {
-              const desiredYaw = dist > 12 ? Math.atan2(dx, dy / 0.45) : app.yaw;
-              app.yaw += wrap(desiredYaw - app.yaw) * Math.min(1, dt * 8);
-              app.x = clamp(app.x + Math.sin(app.yaw) * 185 * dt, 60, W - 60);
-              app.y = clamp(app.y + Math.cos(app.yaw) * 185 * 0.45 * dt, 85, H - 120);
-            } else if (!isLocked) {
-              if (dist > 46 && app.clip !== 'loading') {
-                app.idleTime = 0;
-                const desiredYaw = Math.atan2(dx, dy / 0.45);
-                app.yaw += wrap(desiredYaw - app.yaw) * Math.min(1, dt * 11);
-                const wantRun = dist > 220;
-                const targetClip = wantRun ? 'run' : 'walk';
-                if (app.clip !== targetClip) triggerPlayClip(targetClip, chasingYarn ? 'yarn' : 'move');
-                const spd = wantRun ? 320 : 165;
-                app.x += (dx / dist) * spd * dt;
-                app.y += (dy / dist) * spd * dt;
-              } else {
-                // Reached target! If chasing yarn, bat the yarn ball!
-                if (chasingYarn && dist <= 52) {
-                  yn.vx += Math.sin(app.yaw) * 210 + (Math.random() - 0.5) * 90;
-                  yn.vy += Math.cos(app.yaw) * 120 + (Math.random() - 0.5) * 70;
-                  playCuteTone('paw');
-                  app.chaseYarnUntil = 0;
-                  triggerPlayClip('pawBoth', 'yarn');
-                } else if (app.clip === 'walk' || app.clip === 'run' || app.clip === 'roll') {
-                  triggerPlayClip(chasingYarn ? 'stretch' : 'idle', app.activeMove);
-                } else if (app.clip === 'idle' || app.clip === 'sit') {
-                  app.idleTime += dt;
-                  if (app.idleTime > 3.2 && app.clip === 'idle') triggerPlayClip('sit', app.activeMove);
-                  else if (app.idleTime > 9.5 && app.clip === 'sit') triggerPlayClip('lieDown', 'rest');
-                }
-              }
+            // Bat yarn ball when close!
+            if (chasingYarn && !yn.dragging && Math.hypot(yn.x - snap.x, yn.y - snap.y) < 58) {
+              yn.vx += Math.sin(snap.yaw) * 230 + (Math.random() - 0.5) * 90;
+              yn.vy += Math.cos(snap.yaw) * 130 + (Math.random() - 0.5) * 70;
+              playCuteTone('paw');
+              app.chaseYarnUntil = 0;
+              ctrl.setStretch(false);
+              ctrl.queuePaw('both', yn.x, yn.y);
             }
 
-            // Advance clip clock & transitions
-            const cDef = CLIPS[app.clip] || CLIPS.idle;
-            app.clipT += dt / cDef.duration;
-            app.blend = Math.min(1, app.blend + dt * 6.5);
-            if (app.clipT >= 1) {
-              if (cDef.loop) {
-                app.clipT = app.clipT % 1;
-              } else {
-                const nxt = cDef.next || 'idle';
-                app.prevClip = app.clip;
-                app.clip = nxt;
-                app.clipT = 0;
-                app.blend = 0;
-              }
-            }
+            if (app.mouthOpen > 0.05) snap.pose.mouth.open = Math.max(snap.pose.mouth.open || 0, app.mouthOpen);
 
-            let pose = cDef.pose(clamp(app.clipT, 0, 1));
-            if (app.blend < 1 && CLIPS[app.prevClip]) {
-              const prevPose = CLIPS[app.prevClip].pose(0.5);
-              pose = lerpPose(prevPose, pose, ss(0, 1, app.blend));
-            }
-            pose.root.yaw += app.yaw;
-            if (app.mouthOpen > 0.05) pose.mouth.open = Math.max(pose.mouth.open || 0, app.mouthOpen);
-
-            // Depth-sort Yarn Ball vs Bunny
-            if (yn.y < app.y) {
+            if (yn.y < snap.y) {
               drawYarnBall(ctx, yn, outline);
-              drawBunny(ctx, pose, { x: app.x, y: app.y, scale: 1.52, coat: app.coat, outline });
+              drawBunny(ctx, snap.pose, { x: snap.x, y: snap.y, scale: SCALE_PLAY, coat: app.coat, outline });
             } else {
-              drawBunny(ctx, pose, { x: app.x, y: app.y, scale: 1.52, coat: app.coat, outline });
+              drawBunny(ctx, snap.pose, { x: snap.x, y: snap.y, scale: SCALE_PLAY, coat: app.coat, outline });
               drawYarnBall(ctx, yn, outline);
             }
 
             ctx.restore();
           } else {
-            // Sheet & Frame-by-Frame Inspector View
             const def = CLIPS[app.shClip];
             if (app.shPlaying) {
               app.shClock += dt * app.shSpeed;
-              if (app.shClock >= def.duration) {
-                app.shClock = app.shClock % def.duration;
-              }
+              if (app.shClock >= def.duration) app.shClock = app.shClock % def.duration;
               const newFrame = Math.min(def.frames - 1, Math.floor((app.shClock / def.duration) * def.frames));
               if (newFrame !== app.shFrame) {
                 app.shFrame = newFrame;
@@ -3141,7 +3896,6 @@
             const sc = Math.min(cssW / 165, cssH / 152);
             const dirYaw = app.shDir * (Math.PI / 4);
 
-            // Turntable compass ring (Cat-Cursor Sprite Sheet style!)
             if (app.theme === 'sticker') {
               const rx = 64 * sc, ry = 64 * sc * SE;
               ctx.fillStyle = 'rgba(0,0,0,0.045)';
@@ -3158,16 +3912,13 @@
 
             const tNorm = clamp(app.shClock / def.duration, 0, 1);
             const pose = def.pose(tNorm);
+            if (app.shPlaying) sheetSmoother.apply(pose, dt);
             pose.root.yaw += dirYaw;
             if (app.mouthOpen > 0.05) pose.mouth.open = Math.max(pose.mouth.open || 0, app.mouthOpen);
 
             drawBunny(ctx, pose, {
-              x: cx,
-              y: cy,
-              scale: sc,
-              coat: app.coat,
-              outline,
-              debug: app.shBones,
+              x: cx, y: cy, scale: sc,
+              coat: app.coat, outline, debug: app.shBones,
             });
             ctx.restore();
 
