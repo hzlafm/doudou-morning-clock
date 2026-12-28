@@ -25,29 +25,29 @@ export const DEFAULT_BREAKFAST_ID: BreakfastVariantId = 'porridge_buns';
 export const OUTFIT_VARIANTS: OutfitVariantOption[] = [
   {
     id: 'sunny_cardigan',
-    label: '鹅黄开衫配浅蓝短裤',
+    label: '鹅黄暖阳小背心套',
     dressStageCaptions: [
-      '豆豆兔拿好浅蓝小短裤准备穿上…',
-      '穿好小裤子啦，正在套鹅黄小开衫咯！',
-      '浅蓝小短裤和鹅黄小开衫都穿得整整齐齐～',
+      '豆豆兔凑近藤编小衣筐，拍拍叠得软软的鹅黄小背心…',
+      '套上暖暖的鹅黄针织小背心啦，抖抖绒毛真合身！',
+      '鹅黄小背心穿得整整齐齐，转个圈照照镜子～',
     ],
   },
   {
     id: 'mint_cardigan',
-    label: '薄荷绿开衫配燕麦短裤',
+    label: '薄荷森系小背心套',
     dressStageCaptions: [
-      '豆豆兔拿好燕麦色小短裤准备穿上…',
-      '穿好小裤子啦，正在套薄荷绿小开衫咯！',
-      '燕麦小短裤和薄荷绿开衫穿得清爽又精神～',
+      '豆豆兔凑近藤编小衣筐，拍拍叠得软软的薄荷绿小背心…',
+      '套上清新的薄荷绿针织小背心啦，抖抖绒毛真精神！',
+      '薄荷绿小背心穿得清爽又合身，转个圈照照镜子～',
     ],
   },
   {
     id: 'sky_cardigan',
-    label: '晴空蓝开衫配暖卡其短裤',
+    label: '晴空云朵小背心套',
     dressStageCaptions: [
-      '豆豆兔拿好暖卡其小短裤准备穿上…',
-      '穿好小裤子啦，正在套晴空蓝小开衫咯！',
-      '暖卡其小短裤和晴空蓝开衫穿得真好看～',
+      '豆豆兔凑近藤编小衣筐，拍拍叠得软软的晴空蓝小背心…',
+      '套上柔软的晴空蓝针织小背心啦，抖抖绒毛真好看！',
+      '晴空蓝小背心穿得整整齐齐，转个圈照照镜子～',
     ],
   },
 ];
@@ -55,29 +55,29 @@ export const OUTFIT_VARIANTS: OutfitVariantOption[] = [
 export const BREAKFAST_VARIANTS: BreakfastVariantOption[] = [
   {
     id: 'porridge_buns',
-    label: '热粥与小包子',
+    label: '脆甜小胡萝卜配菜叶',
     breakfastStageCaptions: [
-      '豆豆兔系好花边围兜，面前满满一碗热粥和小包子～',
-      '已经吃掉半碗早点啦，专心一口一口吃真香！',
-      '小碗吃得干干净净啦，拿小餐巾擦擦嘴巴～',
+      '豆豆兔坐在小木桌旁，双手捧起香脆的胡萝卜闻了闻～',
+      '咔嚓咔嚓咬着脆胡萝卜，专心一口一口吃真香！',
+      '小碟子吃得干干净净啦，抬起小爪擦擦嘴巴～',
     ],
   },
   {
     id: 'milk_toast',
-    label: '温牛奶与荷包蛋烤吐司',
+    label: '红润甜苹果瓣配菜叶',
     breakfastStageCaptions: [
-      '豆豆兔系好花边围兜，今天吃荷包蛋烤吐司、红草莓和温牛奶～',
-      '吐司吃掉一半啦，端起小杯子喝口温牛奶真香！',
-      '早点吃得干干净净啦，拿小餐巾擦擦嘴巴～',
+      '豆豆兔坐在小木桌旁，双手捧起红润的甜苹果瓣闻了闻～',
+      '咔嚓咔嚓啃着甜苹果瓣，专心一口一口吃真香！',
+      '苹果瓣吃得干干净净啦，抬起小爪擦擦嘴巴～',
     ],
   },
   {
     id: 'milk_buns',
-    label: '温牛奶与奶香小包子',
+    label: '嫩绿鲜菜叶配小蔬果',
     breakfastStageCaptions: [
-      '豆豆兔系好花边围兜，今天喝暖暖的温牛奶配白白小包子～',
-      '小包子吃掉一个啦，再端起小杯子喝口温牛奶～',
-      '牛奶和小包子都吃完啦，拿小餐巾擦擦嘴巴～',
+      '豆豆兔坐在小木桌旁，双手捧起水灵灵的嫩绿菜叶闻了闻～',
+      '沙沙沙嚼着鲜嫩青菜叶，专心一口一口吃真香！',
+      '小盘子吃得干干净净啦，抬起小爪擦擦嘴巴～',
     ],
   },
 ];
@@ -177,7 +177,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     actionButtonLabel: '我起床啦',
     sceneId: 'bed_wakeup',
     iconId: 'sun_wake',
-    stageCaptions: ['豆豆兔正在小被窝里揉眼睛伸懒腰…', '豆豆兔掀开小被子坐起来啦！'],
+    stageCaptions: ['豆豆兔在软软的云朵圆窝里伸个大懒腰打哈欠…', '豆豆兔蓄力蹦起一个元气早安跳，精神满满啦！'],
     prompts: {
       startKey: 'wakeup_start',
       doneKey: 'wakeup_done',
@@ -198,7 +198,11 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     actionButtonLabel: '我穿好啦',
     sceneId: 'wardrobe_dress',
     iconId: 'cardigan_dress',
-    stageCaptions: ['豆豆兔拿好浅蓝小短裤准备穿上…', '穿好小裤子啦，正在套鹅黄小开衫咯！', '小短裤和小开衫都穿得整整齐齐～'],
+    stageCaptions: [
+      '豆豆兔凑近藤编小衣筐，拍拍叠得软软的鹅黄小背心…',
+      '套上暖暖的鹅黄针织小背心啦，抖抖绒毛真合身！',
+      '鹅黄小背心穿得整整齐齐，转个圈照照镜子～',
+    ],
     prompts: {
       startKey: 'dress_start',
       midKey: 'dress_mid',
@@ -223,7 +227,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     actionButtonLabel: '我洗好啦',
     sceneId: 'sink_wash',
     iconId: 'toothbrush_wash',
-    stageCaptions: ['豆豆兔踩上小木凳开始刷牙起泡泡啦…', '放下牙刷漱漱口，拿柔软小毛巾擦洗小脸蛋～'],
+    stageCaptions: ['豆豆兔在矮木洗漱台旁，双爪交替揉揉小脸冒泡泡…', '把长耳朵轻轻拢下来理顺绒毛，干净又闪亮～'],
     prompts: {
       startKey: 'wash_start',
       midKey: 'wash_mid',
@@ -248,11 +252,11 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     actionButtonLabel: '上完洗手啦',
     sceneId: 'toilet_sit',
     iconId: 'waterdrop_toilet',
-    stageCaptions: ['豆豆兔捧着画册安静陪着你，不着急慢慢来～', '上完记得冲冲水、搓泡泡把小手洗干净哦！'],
+    stageCaptions: ['豆豆兔乖乖坐在小马桶上慢慢想事情，不着急慢慢来～', '盖好小马桶盖，搓出香香的肥皂泡泡把小爪洗干净！'],
     prompts: {
       startKey: 'toilet_start',
       doneKey: 'toilet_done',
-      startText: '不着急慢慢来，豆豆兔在旁边安安静静看画书陪着你。',
+      startText: '不着急慢慢来，豆豆兔也乖乖坐着安安静静陪着你。',
       doneText: '冲冲水，再搓搓肥皂泡泡把小手洗干净，做得真好！',
     },
     music: { kind: 'none' },
@@ -269,13 +273,17 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     actionButtonLabel: '我吃完啦',
     sceneId: 'table_breakfast',
     iconId: 'porridge_breakfast',
-    stageCaptions: ['豆豆兔系好花边围兜，面前满满一碗热粥和小包子～', '已经吃掉半碗早点啦，专心一口一口吃真香！', '小碗吃得干干净净啦，拿小纸巾擦擦嘴巴～'],
+    stageCaptions: [
+      '豆豆兔坐在小木桌旁，双手捧起香脆的胡萝卜闻了闻～',
+      '咔嚓咔嚓咬着脆胡萝卜，专心一口一口吃真香！',
+      '小碟子吃得干干净净啦，抬起小爪擦擦嘴巴～',
+    ],
     prompts: {
       startKey: 'breakfast_start',
       midKey: 'breakfast_mid',
       lastMinKey: 'breakfast_last',
       doneKey: 'breakfast_done',
-      startText: '开饭啦，坐下来安安静静吃早点吧，豆豆兔也系好小围兜咯。',
+      startText: '开饭啦，坐下来安安静静吃早点吧，豆豆兔也双手捧好脆甜蔬果咯。',
       midText: '豆豆兔已经吃掉半碗早点啦，专心一口一口吃真香呀。',
       lastMinText: '早点还剩最后一分钟啦，吃完最后几口拿纸巾擦擦小嘴巴吧。',
       doneText: '小肚子吃得饱饱的，今天一整天都有力气啦！',
@@ -294,7 +302,7 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     actionButtonLabel: '背好出发啦',
     sceneId: 'door_shoes',
     iconId: 'backpack_shoes',
-    stageCaptions: ['坐在玄关换鞋凳穿上外出小布鞋…', '背好小黄书包、斜挎小水壶，准备出发咯！'],
+    stageCaptions: ['门口小地垫摆好了同色小布鞋，豆豆兔整理齐整等着出发…', '小长凳上放好同色书包和水壶，戴上同色小布帽准备上校车咯！'],
     prompts: {
       startKey: 'shoes_start',
       lastMinKey: 'shoes_last',

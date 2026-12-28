@@ -474,7 +474,12 @@ export function completeEvent(
   const cleanedPaused = { ...state.pausedProgressMap };
   delete cleanedPaused[eventId];
   const isLast = flow.items.find((i) => isFlowItemEnabled(i) && i.eventId === eventId)?.position === 'fixed_last';
-  const durationMs = isLast ? 3000 : def.id === 'toilet' ? 3000 : 2000;
+  const isBeforeDeadlineForLast =
+    isLast &&
+    nowMs <= getDeadlineEndMs(state.dateKey, flow.deadlineClock) &&
+    state.parentSkippedRequiredIds.length === 0;
+  // On-time final departure runs the full 6.2s yellow school bus boarding cinema (+ quick pat lead-in)
+  const durationMs = isBeforeDeadlineForLast ? 7000 : isLast ? 3000 : def.id === 'toilet' ? 3200 : 2200;
   const next: DailySessionState = {
     ...state,
     completedRequiredIds,
