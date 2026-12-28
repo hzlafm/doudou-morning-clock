@@ -3,21 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>豆豆兔 · 方案一 Live2D 级实时可动小样</title>
+    <title>豆豆兔 · 三维融合实时可动模型小样</title>
     <style>
       :root {
-        --bg-page: #f5ead9;
-        --bg-card: #fffaf2;
-        --bg-stage-top: #fdf6e9;
-        --bg-stage-bottom: #f3e1c5;
-        --ink-main: #4b312a;
-        --ink-sub: #7d5f54;
-        --border-soft: rgba(114, 78, 63, 0.14);
-        --accent: #e58e73;
-        --accent-strong: #d47153;
-        --accent-soft: #fce8df;
-        --pill-bg: #f6ebdc;
-        --shadow-card: 0 14px 36px rgba(92, 60, 44, 0.1);
+        --bg-page: #f4eadb;
+        --bg-card: #fffaf3;
+        --ink-main: #432c26;
+        --ink-sub: #7c5f55;
+        --border-soft: rgba(110, 74, 58, 0.14);
+        --accent: #e58a6f;
+        --accent-strong: #d46d4e;
+        --accent-soft: #fde8e0;
+        --pill-bg: #f5ebdd;
+        --shadow-card: 0 14px 36px rgba(88, 56, 40, 0.09);
         --radius-lg: 24px;
         --radius-pill: 999px;
       }
@@ -32,15 +30,15 @@
         margin: 0;
         padding: 0;
         min-height: 100%;
-        background: radial-gradient(circle at 20% 10%, #fdf7ec 0%, var(--bg-page) 62%, #ecddc6 100%);
+        background: radial-gradient(circle at 18% 10%, #fdf8ef 0%, var(--bg-page) 64%, #eadbc4 100%);
         color: var(--ink-main);
         font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       }
 
       .page-shell {
-        max-width: 1060px;
+        max-width: 1120px;
         margin: 0 auto;
-        padding: 20px 18px 32px;
+        padding: 18px 18px 32px;
       }
 
       .top-bar {
@@ -48,13 +46,13 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        margin-bottom: 16px;
+        margin-bottom: 14px;
         flex-wrap: wrap;
       }
 
       .title-wrap {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 10px;
         flex-wrap: wrap;
       }
@@ -63,13 +61,12 @@
         margin: 0;
         font-size: 20px;
         font-weight: 700;
-        letter-spacing: 0.02em;
+        letter-spacing: 0.01em;
       }
 
       .badge {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
         padding: 4px 11px;
         border-radius: var(--radius-pill);
         background: var(--accent-soft);
@@ -100,47 +97,72 @@
 
       .demo-grid {
         display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.92fr);
-        gap: 18px;
+        grid-template-columns: minmax(0, 1.18fr) minmax(320px, 0.92fr);
+        gap: 16px;
         align-items: stretch;
       }
 
       .stage-card {
         position: relative;
-        background: linear-gradient(180deg, var(--bg-stage-top) 0%, var(--bg-stage-bottom) 100%);
+        background: var(--bg-card);
         border: 1px solid var(--border-soft);
         border-radius: var(--radius-lg);
         box-shadow: var(--shadow-card);
         overflow: hidden;
         display: flex;
         flex-direction: column;
-        align-items: center;
         justify-content: space-between;
-        padding: 18px 18px 16px;
-        min-height: 540px;
+        min-height: 580px;
         user-select: none;
       }
 
-      .stage-sunbeam {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background:
-          radial-gradient(circle at 22% 14%, rgba(255, 250, 232, 0.88) 0%, rgba(255, 250, 232, 0) 48%),
-          radial-gradient(circle at 84% 18%, rgba(255, 235, 210, 0.45) 0%, rgba(255, 235, 210, 0) 42%);
+      .stage-top-overlay {
+        position: relative;
+        z-index: 3;
+        padding: 14px 16px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .mode-tabs {
+        display: inline-flex;
+        align-self: flex-start;
+        gap: 4px;
+        padding: 4px;
+        border-radius: var(--radius-pill);
+        background: rgba(255, 251, 244, 0.88);
+        border: 1px solid var(--border-soft);
+        backdrop-filter: blur(8px);
+      }
+
+      .mode-tab {
+        border: 0;
+        background: transparent;
+        color: var(--ink-sub);
+        padding: 6px 13px;
+        border-radius: var(--radius-pill);
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .mode-tab.active {
+        background: var(--ink-main);
+        color: #fff;
+        box-shadow: 0 2px 8px rgba(67, 44, 38, 0.2);
       }
 
       .speech-bubble {
-        position: relative;
-        z-index: 2;
         width: 100%;
-        max-width: 440px;
-        min-height: 62px;
-        background: rgba(255, 253, 248, 0.94);
-        border: 1.5px solid rgba(114, 78, 63, 0.15);
-        border-radius: 20px;
-        padding: 11px 15px;
-        box-shadow: 0 6px 18px rgba(105, 70, 50, 0.08);
+        max-width: 490px;
+        min-height: 56px;
+        background: rgba(255, 253, 249, 0.92);
+        border: 1.5px solid rgba(110, 74, 58, 0.14);
+        border-radius: 18px;
+        padding: 10px 14px;
+        box-shadow: 0 6px 18px rgba(96, 62, 44, 0.07);
+        backdrop-filter: blur(8px);
         display: flex;
         align-items: center;
         gap: 10px;
@@ -148,32 +170,14 @@
       }
 
       .speech-bubble.speaking {
-        border-color: rgba(229, 142, 115, 0.58);
-      }
-
-      .speech-bubble::after {
-        content: "";
-        position: absolute;
-        left: 50%;
-        bottom: -8px;
-        width: 14px;
-        height: 14px;
-        background: rgba(255, 253, 248, 0.94);
-        border-right: 1.5px solid rgba(114, 78, 63, 0.15);
-        border-bottom: 1.5px solid rgba(114, 78, 63, 0.15);
-        transform: translateX(-50%) rotate(45deg);
-      }
-
-      .speech-bubble.speaking::after {
-        border-right-color: rgba(229, 142, 115, 0.58);
-        border-bottom-color: rgba(229, 142, 115, 0.58);
+        border-color: rgba(212, 109, 78, 0.58);
       }
 
       .voice-meter {
         display: inline-flex;
         align-items: center;
         gap: 3px;
-        height: 22px;
+        height: 20px;
         flex-shrink: 0;
       }
 
@@ -181,7 +185,7 @@
         width: 3.5px;
         height: 6px;
         border-radius: 99px;
-        background: #d8c2b2;
+        background: #d7c0b0;
         transition: background 0.15s ease;
       }
 
@@ -191,84 +195,74 @@
 
       .speech-text {
         margin: 0;
-        font-size: 14px;
-        line-height: 1.5;
+        font-size: 13.5px;
+        line-height: 1.48;
         color: var(--ink-main);
         flex: 1;
       }
 
-      .stage-canvas-wrap {
-        position: relative;
-        z-index: 2;
-        width: 100%;
-        max-width: 390px;
-        flex: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      #bunny-canvas {
-        width: 100%;
-        max-width: 350px;
-        aspect-ratio: 500 / 700;
-        display: block;
-        cursor: pointer;
-        touch-action: manipulation;
-      }
-
-      #fx-overlay {
+      #stage-canvas {
         position: absolute;
         inset: 0;
-        pointer-events: none;
-        overflow: hidden;
-      }
-
-      .sparkle-fx {
-        position: absolute;
-        width: 22px;
-        height: 22px;
-        transform: translate(-50%, -50%);
-        pointer-events: none;
-      }
-
-      .stage-hint-row {
-        position: relative;
-        z-index: 2;
         width: 100%;
+        height: 100%;
+        display: block;
+        z-index: 1;
+        cursor: grab;
+        touch-action: none;
+      }
+
+      #stage-canvas:active {
+        cursor: grabbing;
+      }
+
+      .stage-bottom-bar {
+        position: relative;
+        z-index: 3;
+        padding: 10px 16px 14px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
+        flex-wrap: wrap;
+        pointer-events: none;
+      }
+
+      .stage-hint {
         font-size: 12px;
+        font-weight: 600;
         color: var(--ink-sub);
-        padding: 0 4px;
+        background: rgba(255, 251, 245, 0.84);
+        padding: 5px 11px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--border-soft);
+        backdrop-filter: blur(6px);
       }
 
       .status-pill {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 4px 10px;
+        padding: 5px 11px;
         border-radius: var(--radius-pill);
-        background: rgba(255, 250, 242, 0.85);
+        background: rgba(255, 251, 245, 0.88);
         border: 1px solid var(--border-soft);
-        font-weight: 600;
+        font-size: 12px;
+        font-weight: 700;
         color: var(--ink-main);
-        white-space: nowrap;
-        flex-shrink: 0;
+        backdrop-filter: blur(6px);
       }
 
       .status-dot {
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: #87b983;
+        background: #7eb479;
       }
 
       .status-dot.talking {
         background: var(--accent-strong);
-        box-shadow: 0 0 0 4px rgba(229, 142, 115, 0.25);
+        box-shadow: 0 0 0 4px rgba(212, 109, 78, 0.22);
       }
 
       .controls-card {
@@ -276,16 +270,16 @@
         border: 1px solid var(--border-soft);
         border-radius: var(--radius-lg);
         box-shadow: var(--shadow-card);
-        padding: 18px;
+        padding: 16px;
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: 14px;
       }
 
       .control-section {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 7px;
       }
 
       .section-head {
@@ -296,95 +290,121 @@
       }
 
       .section-label {
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 700;
         color: var(--ink-sub);
-        letter-spacing: 0.02em;
+      }
+
+      .btn-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
       }
 
       .btn-grid-2 {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: 6px;
       }
 
       .btn-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 7px;
+        gap: 6px;
       }
 
-      button {
+      button.ctrl-btn {
         font: inherit;
         cursor: pointer;
         border: 1px solid var(--border-soft);
         background: var(--pill-bg);
         color: var(--ink-main);
-        border-radius: 13px;
-        padding: 8px 12px;
-        font-size: 13px;
+        border-radius: 12px;
+        padding: 7px 10px;
+        font-size: 12.5px;
         font-weight: 600;
-        transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 6px;
+        gap: 5px;
       }
 
-      button:hover {
-        background: #efe0cb;
+      button.ctrl-btn:hover {
+        background: #ede0cd;
       }
 
-      button:active {
+      button.ctrl-btn:active {
         transform: scale(0.97);
       }
 
-      button.active {
+      button.ctrl-btn.active {
         background: var(--accent-strong);
         border-color: var(--accent-strong);
         color: #fff;
-        box-shadow: 0 4px 12px rgba(212, 113, 83, 0.26);
+        box-shadow: 0 3px 10px rgba(212, 109, 78, 0.24);
       }
 
-      .line-btn {
+      button.line-btn {
         justify-content: flex-start;
         text-align: left;
-        padding: 10px 12px;
         background: #fff;
-        border-color: rgba(114, 78, 63, 0.16);
+        padding: 8px 10px;
       }
 
-      .line-btn:hover {
-        background: #fdf4ea;
-        border-color: rgba(212, 113, 83, 0.35);
-      }
-
-      .line-btn.playing {
+      button.line-btn.playing {
         background: var(--accent-soft);
         border-color: var(--accent-strong);
         color: var(--accent-strong);
       }
 
-      .line-icon {
-        width: 17px;
-        height: 17px;
+      .swatch-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(75, 48, 42, 0.3);
         flex-shrink: 0;
-        opacity: 0.85;
       }
 
-      .swatch-dot {
-        width: 13px;
-        height: 13px;
-        border-radius: 50%;
-        border: 1.5px solid rgba(90, 58, 51, 0.35);
-        flex-shrink: 0;
+      .turntable-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .dir-pad {
+        display: grid;
+        grid-template-columns: repeat(3, 32px);
+        grid-template-rows: repeat(3, 30px);
+        gap: 4px;
+      }
+
+      .dir-pad button.ctrl-btn {
+        padding: 0;
+        border-radius: 9px;
+        font-size: 13px;
+      }
+
+      .dir-center {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink-sub);
+        font-size: 11px;
+        font-weight: 700;
       }
 
       .stop-btn {
-        padding: 4px 10px;
-        font-size: 12px;
+        padding: 3px 10px;
+        font-size: 11.5px;
         border-radius: var(--radius-pill);
         background: #fff;
+        border: 1px solid var(--border-soft);
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--accent-strong);
       }
 
       .stop-btn[hidden] {
@@ -394,18 +414,14 @@
       .divider {
         height: 1px;
         background: var(--border-soft);
-        margin: 2px 0;
       }
 
-      @media (max-width: 840px) {
+      @media (max-width: 880px) {
         .demo-grid {
           grid-template-columns: 1fr;
         }
         .stage-card {
-          min-height: 460px;
-        }
-        #bunny-canvas {
-          max-width: 290px;
+          min-height: 470px;
         }
       }
     </style>
@@ -414,117 +430,147 @@
     <div class="page-shell">
       <header class="top-bar">
         <div class="title-wrap">
-          <h1>豆豆兔 · 方案一实时可动小样</h1>
-          <span class="badge">原画分层 + 网格柔性变形 + 语音对口型</span>
+          <h1>豆豆兔 · 三维椭球融合实时立体模型</h1>
+          <span class="badge">零图片纯代码 360° 骨骼 · 柔光体积 · 语音对口型</span>
         </div>
         <a class="back-link" href="./">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15 18l-6-6 6-6" />
           </svg>
-          返回当前座钟
+          返回早安座钟
         </a>
       </header>
 
       <main class="demo-grid">
         <section class="stage-card">
-          <div class="stage-sunbeam"></div>
-
-          <div class="speech-bubble" id="speech-bubble">
-            <div class="voice-meter" aria-hidden="true">
-              <span class="voice-bar"></span>
-              <span class="voice-bar"></span>
-              <span class="voice-bar"></span>
-              <span class="voice-bar"></span>
+          <div class="stage-top-overlay">
+            <div class="mode-tabs" id="play-mode-tabs" role="group" aria-label="交互模式">
+              <button type="button" class="mode-tab active" data-playmode="stage">座钟展示转台</button>
+              <button type="button" class="mode-tab" data-playmode="follow">光标跟随小宠（参考站模式）</button>
             </div>
-            <p class="speech-text" id="speech-text">点右侧任意一句语音，看原画豆豆兔跟着人声自然眨眼、晃耳、张嘴说话；也可以直接摸摸它或拨动星星挂件。</p>
+
+            <div class="speech-bubble" id="speech-bubble">
+              <div class="voice-meter" aria-hidden="true">
+                <span class="voice-bar"></span>
+                <span class="voice-bar"></span>
+                <span class="voice-bar"></span>
+                <span class="voice-bar"></span>
+              </div>
+              <p class="speech-text" id="speech-text">横向拖动舞台可 360° 自由旋转小兔子；点右侧切换画风、动作或播放早安语音看实时对口型。</p>
+            </div>
           </div>
 
-          <div class="stage-canvas-wrap" id="canvas-wrap">
-            <canvas id="bunny-canvas" width="1000" height="1400" aria-label="方案一实时可动豆豆兔"></canvas>
-            <div id="fx-overlay"></div>
-          </div>
+          <canvas id="stage-canvas" aria-label="三维融合实时立体豆豆兔舞台"></canvas>
 
-          <div class="stage-hint-row">
-            <span>移动目光会跟随 · 点耳朵/头顶/星星可互动</span>
+          <div class="stage-bottom-bar">
+            <span class="stage-hint" id="stage-hint">左右拖拽自由 360° 转身 · 点击小兔子会开心打招呼</span>
             <span class="status-pill">
               <span class="status-dot" id="status-dot"></span>
-              <span id="status-label">加载原画中…</span>
+              <span id="status-label">乖巧端坐中</span>
             </span>
           </div>
         </section>
 
         <aside class="controls-card">
           <div class="control-section">
-            <div class="section-head">
-              <span class="section-label">1. 选择豆豆兔音色（复用现有 4 套自然人声）</span>
-            </div>
-            <div class="btn-grid-2" id="voice-buttons">
-              <button type="button" data-voice="xiaoxiao" class="active">温柔女声</button>
-              <button type="button" data-voice="xiaoyi">活泼女声</button>
-              <button type="button" data-voice="yunxia">可爱童声</button>
-              <button type="button" data-voice="yunxi">温暖男声</button>
+            <span class="section-label">1. 三种视觉融合画风对比</span>
+            <div class="btn-grid-3" id="look-buttons">
+              <button type="button" class="ctrl-btn active" data-look="room">融入暖木屋</button>
+              <button type="button" class="ctrl-btn" data-look="lit">白边贴纸立体</button>
+              <button type="button" class="ctrl-btn" data-look="flat">扁平色块贴纸</button>
             </div>
           </div>
 
           <div class="control-section">
-            <div class="section-head">
-              <span class="section-label">2. 听语音看实时对口型</span>
-              <button type="button" class="stop-btn" id="stop-audio-btn" hidden>停止播放</button>
+            <span class="section-label">2. 动作与姿态（全身三维骨骼融合零接缝）</span>
+            <div class="btn-row" id="clip-buttons">
+              <button type="button" class="ctrl-btn active" data-clip="sit">乖巧端坐</button>
+              <button type="button" class="ctrl-btn" data-clip="wave">早安挥爪</button>
+              <button type="button" class="ctrl-btn" data-clip="wakeup">揉眼打哈欠</button>
+              <button type="button" class="ctrl-btn" data-clip="stretch">早起伸懒腰</button>
+              <button type="button" class="ctrl-btn" data-clip="hop">开心小跳步</button>
+              <button type="button" class="ctrl-btn" data-clip="idle">四脚待机</button>
+              <button type="button" class="ctrl-btn" data-clip="sleep">团身趴睡</button>
+              <button type="button" class="ctrl-btn" data-clip="spin">开心转圈</button>
             </div>
-            <div class="btn-grid-2" id="line-buttons">
-              <button type="button" class="line-btn" data-key="sys_sound_test" data-mood="wave">
-                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4" /></svg>
-                <span>打招呼试听</span>
+          </div>
+
+          <div class="control-section">
+            <span class="section-label">3. 八方向视角、速度与三维骨骼透视</span>
+            <div class="turntable-row">
+              <div class="dir-pad" id="dir-buttons" aria-label="八方向视角">
+                <button type="button" class="ctrl-btn" data-yaw="-2.356" title="背左">↖</button>
+                <button type="button" class="ctrl-btn" data-yaw="3.1416" title="背面看尾巴">↑</button>
+                <button type="button" class="ctrl-btn" data-yaw="2.356" title="背右">↗</button>
+                <button type="button" class="ctrl-btn" data-yaw="-1.5708" title="左侧面">←</button>
+                <span class="dir-center">视角</span>
+                <button type="button" class="ctrl-btn" data-yaw="1.5708" title="右侧面">→</button>
+                <button type="button" class="ctrl-btn active" data-yaw="-0.38" title="左前微侧">↙</button>
+                <button type="button" class="ctrl-btn" data-yaw="0" title="正视">↓</button>
+                <button type="button" class="ctrl-btn" data-yaw="0.38" title="右前微侧">↘</button>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:150px">
+                <div class="btn-row" id="speed-buttons">
+                  <button type="button" class="ctrl-btn" data-speed="0.35">0.35x</button>
+                  <button type="button" class="ctrl-btn" data-speed="0.65">0.65x</button>
+                  <button type="button" class="ctrl-btn active" data-speed="1">1x</button>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="ctrl-btn" id="auto-turn-btn">自动慢转</button>
+                  <button type="button" class="ctrl-btn" id="bones-btn">显示骨骼</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-section">
+            <span class="section-label">4. 毛色与每日随机小开衫</span>
+            <div class="btn-row" id="coat-buttons">
+              <button type="button" class="ctrl-btn active" data-coat="sakura">
+                <span class="swatch-dot" style="background:#F6B8C4"></span>樱花粉
               </button>
-              <button type="button" class="line-btn" data-key="wakeup_start" data-mood="sleepy">
-                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2" /></svg>
-                <span>早安叫起床</span>
+              <button type="button" class="ctrl-btn" data-coat="cream">
+                <span class="swatch-dot" style="background:#F7EFE6"></span>奶白兔
               </button>
-              <button type="button" class="line-btn" data-key="dress_start" data-mood="happy">
-                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l4 3-2 4-2-1v10H8V10l-2 1-2-4 4-3 2 2h4l2-2z" /></svg>
-                <span>一起换衣服</span>
+              <button type="button" class="ctrl-btn" data-coat="caramel">
+                <span class="swatch-dot" style="background:#E6BE9A"></span>奶茶兔
               </button>
-              <button type="button" class="line-btn" data-key="wash_done" data-mood="happy">
-                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z" /></svg>
-                <span>洗漱完夸奖</span>
+            </div>
+            <div class="btn-row" id="outfit-buttons">
+              <button type="button" class="ctrl-btn active" data-outfit="sunny">
+                <span class="swatch-dot" style="background:#F7DC80"></span>鹅黄开衫
               </button>
-              <button type="button" class="line-btn" data-key="shoes_done" data-mood="cheer">
-                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7" /></svg>
-                <span>背书包出发</span>
+              <button type="button" class="ctrl-btn" data-outfit="mint">
+                <span class="swatch-dot" style="background:#A9DCBC"></span>薄荷绿
               </button>
-              <button type="button" class="line-btn" data-key="story_01" data-mood="talk">
-                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z" /></svg>
-                <span>讲一段探险故事</span>
+              <button type="button" class="ctrl-btn" data-outfit="sky">
+                <span class="swatch-dot" style="background:#A3CBEF"></span>晴空蓝
               </button>
+              <button type="button" class="ctrl-btn" data-outfit="none">原味白肚皮</button>
             </div>
           </div>
 
           <div class="divider"></div>
 
           <div class="control-section">
-            <span class="section-label">3. 表情与柔性动作测试</span>
-            <div class="btn-row" id="mood-buttons">
-              <button type="button" data-mood="idle" class="active">自然待机</button>
-              <button type="button" data-mood="happy">开心笑眼</button>
-              <button type="button" data-mood="wink">眨眼歪耳</button>
-              <button type="button" data-mood="wave">柔和挥手</button>
-              <button type="button" data-mood="cheer">开心跳一下</button>
-              <button type="button" data-mood="sleepy">刚醒犯困</button>
+            <div class="section-head">
+              <span class="section-label">5. 听 4 套离线自然人声看实时对口型</span>
+              <button type="button" class="stop-btn" id="stop-audio-btn" hidden>停止语音</button>
             </div>
-          </div>
-
-          <div class="control-section">
-            <span class="section-label">4. 每日随机衣服一键切换（保留原画褶皱阴影）</span>
-            <div class="btn-row" id="outfit-buttons">
-              <button type="button" data-outfit="sunny" class="active">
-                <span class="swatch-dot" style="background:#F8DD82"></span>鹅黄开衫
-              </button>
-              <button type="button" data-outfit="mint">
-                <span class="swatch-dot" style="background:#A6D8B8"></span>薄荷绿开衫
-              </button>
-              <button type="button" data-outfit="sky">
-                <span class="swatch-dot" style="background:#9BC7EE"></span>晴空蓝开衫
-              </button>
+            <div class="btn-row" id="voice-buttons">
+              <button type="button" class="ctrl-btn active" data-voice="xiaoxiao">温柔女声</button>
+              <button type="button" class="ctrl-btn" data-voice="xiaoyi">活泼女声</button>
+              <button type="button" class="ctrl-btn" data-voice="yunxia">可爱童声</button>
+              <button type="button" class="ctrl-btn" data-voice="yunxi">温暖男声</button>
+            </div>
+            <div class="btn-grid-2" id="line-buttons">
+              <button type="button" class="ctrl-btn line-btn" data-key="sys_sound_test" data-clip="wave">▶ 打招呼试听</button>
+              <button type="button" class="ctrl-btn line-btn" data-key="wakeup_start" data-clip="wakeup">▶ 早安叫起床</button>
+              <button type="button" class="ctrl-btn line-btn" data-key="dress_start" data-clip="sit">▶ 一起换衣服</button>
+              <button type="button" class="ctrl-btn line-btn" data-key="wash_done" data-clip="wave">▶ 洗漱完夸奖</button>
+              <button type="button" class="ctrl-btn line-btn" data-key="shoes_done" data-clip="spin">▶ 背书包出发</button>
+              <button type="button" class="ctrl-btn line-btn" data-key="story_01" data-clip="sit">▶ 30秒探险故事</button>
             </div>
           </div>
         </aside>
@@ -533,31 +579,116 @@
 
     <script>
       (() => {
-        const ATLAS_URL = './bunny-rig/doudou_atlas.webp';
+        const DEG = Math.PI / 180;
+        const TAU = Math.PI * 2;
+        const ELEV = 21 * DEG;
+        const SE = Math.sin(ELEV), CE = Math.cos(ELEV);
         const AUDIO_BASE = './audio';
 
-        const ATLAS = {
-          w: 1024,
-          h: 1024,
-          rigW: 500,
-          rigH: 700,
-          parts: {
-            body:        { ax: 8,   ay: 8,   w: 358, h: 325, rx: 67,  ry: 343 },
-            head:        { ax: 374, ay: 8,   w: 281, h: 250, rx: 91,  ry: 169 },
-            ear_r:       { ax: 663, ay: 8,   w: 107, h: 199, rx: 236, ry: 38  },
-            ear_l_up:    { ax: 778, ay: 8,   w: 130, h: 192, rx: 68,  ry: 55  },
-            ear_l_flop:  { ax: 8,   ay: 341, w: 147, h: 126, rx: 52,  ry: 126 },
-            eyes_closed: { ax: 163, ay: 341, w: 220, h: 104, rx: 126, ry: 258 },
-            eyes_sleepy: { ax: 391, ay: 341, w: 220, h: 104, rx: 126, ry: 258 },
-            eyes_happy:  { ax: 619, ay: 341, w: 220, h: 104, rx: 126, ry: 258 },
-            eyes_wink:   { ax: 8,   ay: 475, w: 220, h: 104, rx: 126, ry: 258 },
-            tail:        { ax: 236, ay: 475, w: 62,  h: 75,  rx: 99,  ry: 523 },
-            star:        { ax: 306, ay: 475, w: 42,  h: 65,  rx: 327, ry: 540 },
-            mouth_small: { ax: 356, ay: 475, w: 94,  h: 62,  rx: 198, ry: 332 },
-            mouth_round: { ax: 458, ay: 475, w: 94,  h: 62,  rx: 198, ry: 332 },
-            mouth_mid:   { ax: 560, ay: 475, w: 94,  h: 62,  rx: 198, ry: 332 },
-            mouth_wide:  { ax: 662, ay: 475, w: 94,  h: 62,  rx: 198, ry: 332 },
+        const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const smoothstep = (e0, e1, x) => {
+          const t = clamp((x - e0) / (e1 - e0), 0, 1);
+          return t * t * (3 - 2 * t);
+        };
+        const smin = (a, b, k) => {
+          const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
+          return lerp(b, a, h) - k * h * (1 - h);
+        };
+
+        const v3 = (x, y, z) => ({ x, y, z });
+        const add3 = (a, b, s = 1) => ({ x: a.x + b.x * s, y: a.y + b.y * s, z: a.z + b.z * s });
+        const sub3 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+        const mix3 = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) });
+        const dot3 = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+        const cross3 = (a, b) => ({
+          x: a.y * b.z - a.z * b.y,
+          y: a.z * b.x - a.x * b.z,
+          z: a.x * b.y - a.y * b.x,
+        });
+        const len3 = (a) => Math.hypot(a.x, a.y, a.z);
+        const norm3 = (a, fb = { x: 0, y: 1, z: 0 }) => {
+          const l = len3(a);
+          return l > 1e-6 ? { x: a.x / l, y: a.y / l, z: a.z / l } : fb;
+        };
+        const bez3 = (a, b, c, t) => {
+          const u = 1 - t;
+          return {
+            x: u * u * a.x + 2 * u * t * b.x + t * t * c.x,
+            y: u * u * a.y + 2 * u * t * b.y + t * t * c.y,
+            z: u * u * a.z + 2 * u * t * b.z + t * t * c.z,
+          };
+        };
+
+        const project = (p) => ({
+          x: p.x,
+          y: p.z * SE - p.y * CE,
+          depth: p.z * CE + p.y * SE,
+        });
+
+        const COATS = {
+          sakura: {
+            label: '樱花粉豆豆兔',
+            fur: '#F6B8C4',
+            rim: '#C87D8D',
+            cream: '#FFF7F2',
+            innerEar: '#FDE6EA',
+            innerEarDeep: '#F29AAE',
+            nose: '#E06C82',
+            blush: 'rgba(240, 118, 142, 0.34)',
+            iris: '#3D2321',
+            irisGlow: '#8C5246',
+            lid: '#4B2C29',
+            mouthLine: '#7C4848',
+            mouthIn: '#B84A5E',
+            tongue: '#F79AA6',
+            shade: [194, 126, 145],
+            glow: [255, 245, 238],
           },
+          cream: {
+            label: '奶白糯米兔',
+            fur: '#F7EFE6',
+            rim: '#BCA795',
+            cream: '#FFFFFF',
+            innerEar: '#FAD4DC',
+            innerEarDeep: '#EC95A8',
+            nose: '#E27386',
+            blush: 'rgba(242, 132, 152, 0.34)',
+            iris: '#3A2220',
+            irisGlow: '#895042',
+            lid: '#472B27',
+            mouthLine: '#784A46',
+            mouthIn: '#B84A5E',
+            tongue: '#F79AA6',
+            shade: [192, 173, 156],
+            glow: [255, 252, 246],
+          },
+          caramel: {
+            label: '奶茶小兔',
+            fur: '#E6BE9A',
+            rim: '#A87954',
+            cream: '#FFF6EB',
+            innerEar: '#F7C9CE',
+            innerEarDeep: '#E38D9B',
+            nose: '#CC5F6E',
+            blush: 'rgba(235, 118, 132, 0.32)',
+            iris: '#361F1C',
+            irisGlow: '#824A3A',
+            lid: '#422621',
+            mouthLine: '#6D3E36',
+            mouthIn: '#AE4455',
+            tongue: '#F495A0',
+            shade: [172, 125, 92],
+            glow: [255, 244, 226],
+          },
+        };
+
+        const OUTFITS = {
+          none: null,
+          sunny: { fill: '#F7DC80', trim: '#E0BE58', btn: '#B68F3C' },
+          mint:  { fill: '#A9DCBC', trim: '#82BE99', btn: '#5B9673' },
+          sky:   { fill: '#A3CBEF', trim: '#7AAAD7', btn: '#5382B0' },
         };
 
         const LINES = {
@@ -569,429 +700,1356 @@
           story_01: '今天豆豆兔坐着黄色小校车来到森林幼儿园，和小松鼠一起在院子里捡了五片形状不一样的落叶，拼成了一只展翅飞翔的小蝴蝶。老师夸豆豆兔看得真仔细，它还把最漂亮的一片红叶夹进画册带回来送给你呢！',
         };
 
-        // Selective garment tint modes (0 = original sunny, 1 = mint+oatmeal, 2 = sky+khaki)
-        const OUTFIT_MODES = { sunny: 0, mint: 1, sky: 2 };
+        function restPose() {
+          return {
+            root: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, squash: 1 },
+            pelvis: { x: 0, y: 17, z: -10, roll: 0 },
+            chest: { x: 0, y: 24, z: 9, roll: 0 },
+            head: { x: 0, y: 45, z: 15, yaw: 0, pitch: 0, roll: 0 },
+            earL: { pitch: 0.14, splay: 0.18, tip: 0.12 },
+            earR: { pitch: 0.14, splay: 0.18, tip: 0.12 },
+            legFL: { x: 8.5, y: 0, z: 13 },
+            legFR: { x: -8.5, y: 0, z: 13 },
+            legBL: { x: 10.5, y: 0, z: -11 },
+            legBR: { x: -10.5, y: 0, z: -11 },
+            tail: { lift: 0.55, side: 0 },
+            eyes: { open: 1, happy: 0, sleepy: 0, winkL: 0, winkR: 0, lookX: 0, lookY: 0 },
+            mouth: { open: 0, smile: 1 },
+            nose: { twitch: 0 },
+            shadow: { alpha: 1, scale: 1 },
+            fx: { hearts: 0, zzz: 0, phase: 0 },
+          };
+        }
 
-        const canvas = document.getElementById('bunny-canvas');
-        const fxOverlay = document.getElementById('fx-overlay');
+        function lerpPose(a, b, t) {
+          const out = restPose();
+          const angleKeys = new Set(['root.yaw', 'root.pitch', 'root.roll', 'head.yaw', 'head.pitch', 'head.roll']);
+          for (const grp of Object.keys(out)) {
+            for (const k of Object.keys(out[grp])) {
+              const va = a[grp][k], vb = b[grp][k];
+              out[grp][k] = angleKeys.has(`${grp}.${k}`)
+                ? va + wrapAngle(vb - va) * t
+                : lerp(va, vb, t);
+            }
+          }
+          return out;
+        }
+
+        const CLIPS = {
+          sit: {
+            label: '乖巧端坐中',
+            duration: 3.4,
+            loop: true,
+            pose(t) {
+              const p = restPose();
+              const a = t * TAU;
+              Object.assign(p.pelvis, { x: 0, y: 14.5, z: -6 });
+              Object.assign(p.chest,  { x: 0, y: 30.5 + Math.sin(a) * 0.85, z: 3.5 });
+              Object.assign(p.head,   { x: 0, y: 51.5 + Math.sin(a) * 1.1, z: 8.5, pitch: -0.04, roll: Math.sin(a) * 0.04 });
+              Object.assign(p.legBL,  { x: 10.5, y: 0, z: -2 });
+              Object.assign(p.legBR,  { x: -10.5, y: 0, z: -2 });
+              Object.assign(p.legFL,  { x: 6.5, y: 0.8, z: 9.5 });
+              Object.assign(p.legFR,  { x: -6.5, y: 0.8, z: 9.5 });
+              const twL = Math.pow(Math.max(0, Math.sin(a - 0.8)), 10);
+              const twR = Math.pow(Math.max(0, Math.sin(a + 1.4)), 10);
+              p.earL.pitch = 0.08 + twL * 0.22;
+              p.earL.splay = 0.18 + twL * 0.20;
+              p.earR.pitch = 0.08 + twR * 0.24;
+              p.earR.splay = 0.18 + twR * 0.22;
+              p.nose.twitch = Math.sin(a * 3) * 0.5;
+              return p;
+            },
+          },
+          wave: {
+            label: '早安挥爪打招呼',
+            duration: 1.8,
+            loop: true,
+            pose(t) {
+              const p = CLIPS.sit.pose(t);
+              const w = Math.sin(t * TAU * 2);
+              Object.assign(p.legFR, { x: -19.5 - w * 3.2, y: 26.5 + Math.abs(w) * 2.5, z: 11.5 });
+              Object.assign(p.legFL, { x: 7.5, y: 0.5, z: 9.5 });
+              p.head.roll = 0.09 + w * 0.045;
+              p.eyes.happy = 1;
+              p.mouth.open = 0.30;
+              p.earL.splay = 0.24;
+              p.earR.splay = 0.26 + w * 0.08;
+              return p;
+            },
+          },
+          wakeup: {
+            label: '刚醒揉眼打哈欠',
+            duration: 2.8,
+            loop: true,
+            pose(t) {
+              const p = CLIPS.sit.pose(t);
+              const rub = Math.sin(t * TAU * 2);
+              Object.assign(p.legFR, { x: -15.0 + rub * 2.0, y: 28.5 + rub * 1.6, z: 15.0 });
+              p.head.pitch = 0.06;
+              p.head.roll = 0.10;
+              p.eyes.sleepy = 0.62;
+              p.mouth.open = 0.16 + Math.max(0, Math.sin(t * TAU)) * 0.58;
+              p.earL.pitch = 0.36;
+              p.earL.tip = 0.32;
+              return p;
+            },
+          },
+          stretch: {
+            label: '早起伸大懒腰',
+            duration: 2.6,
+            loop: true,
+            pose(t) {
+              const p = restPose();
+              const s = Math.sin(t * Math.PI);
+              Object.assign(p.pelvis, { x: 0, y: 22 + s * 4.5, z: -13 });
+              Object.assign(p.chest,  { x: 0, y: 14.5 - s * 2.8, z: 12 });
+              Object.assign(p.head,   { x: 0, y: 29 - s * 2.2, z: 21, pitch: -0.18 * s });
+              Object.assign(p.legFL,  { x: 7.5, y: 0, z: 23 });
+              Object.assign(p.legFR,  { x: -7.5, y: 0, z: 23 });
+              Object.assign(p.legBL,  { x: 10, y: 0, z: -15 });
+              Object.assign(p.legBR,  { x: -10, y: 0, z: -15 });
+              p.earL.pitch = p.earR.pitch = 0.76 * s + 0.15;
+              p.eyes.happy = smoothstep(0.25, 0.75, s);
+              p.mouth.open = 0.35 * s;
+              return p;
+            },
+          },
+          hop: {
+            label: '轻快小跳步',
+            duration: 0.68,
+            loop: true,
+            pose(t) {
+              const p = restPose();
+              const a = t * TAU;
+              const air = Math.max(0, Math.sin(a));
+              const lift = air * 10.5;
+              p.pelvis.y = 17 + Math.max(0, Math.sin(a - 0.45)) * 10;
+              p.chest.y  = 24 + lift;
+              p.head.y   = 45 + lift * 0.95;
+              p.head.pitch = -0.08 + Math.cos(a) * 0.13;
+              const strideF = Math.cos(a) * 9.5;
+              const strideB = -Math.cos(a) * 10.5;
+              Object.assign(p.legFL, { x: 8, y: air * 7.5, z: 13 + strideF });
+              Object.assign(p.legFR, { x: -8, y: air * 7.5, z: 13 + strideF * 0.92 });
+              Object.assign(p.legBL, { x: 10, y: Math.max(0, -Math.sin(a)) * 7, z: -10 + strideB });
+              Object.assign(p.legBR, { x: -10, y: Math.max(0, -Math.sin(a)) * 7, z: -10 + strideB });
+              p.earL.pitch = p.earR.pitch = 0.34 + air * 0.26;
+              p.earL.tip = p.earR.tip = 0.22 + air * 0.22;
+              p.shadow.scale = 1 - air * 0.14;
+              return p;
+            },
+          },
+          idle: {
+            label: '四脚自然待机',
+            duration: 3.6,
+            loop: true,
+            pose(t) {
+              const p = restPose();
+              const a = t * TAU;
+              const br = Math.sin(a);
+              p.chest.y += br * 0.9;
+              p.head.y += br * 1.1;
+              p.head.pitch = -0.04 + br * 0.03;
+              p.head.roll = Math.sin(a * 0.5) * 0.04;
+              const twitch = Math.pow(Math.max(0, Math.sin(a * 2 - 1.2)), 8);
+              p.earR.splay += twitch * 0.24;
+              p.earR.pitch += twitch * 0.14;
+              p.nose.twitch = Math.sin(a * 4) * 0.5;
+              return p;
+            },
+          },
+          sleep: {
+            label: '团成一团安静入睡',
+            duration: 3.6,
+            loop: true,
+            pose(t) {
+              const p = restPose();
+              const br = 0.5 - 0.5 * Math.cos(t * TAU);
+              Object.assign(p.pelvis, { x: 1, y: 12.5 + br * 1.3, z: -9 });
+              Object.assign(p.chest,  { x: 0, y: 12.0 + br * 1.4, z: 6 });
+              Object.assign(p.head,   { x: 1.5, y: 22.5 + br * 1.0, z: 15.5, yaw: 0.22, pitch: 0.16, roll: 0.10 });
+              Object.assign(p.legFL,  { x: 7, y: 0, z: 14 });
+              Object.assign(p.legFR,  { x: -6, y: 0, z: 15 });
+              Object.assign(p.legBL,  { x: 11, y: 0, z: -2 });
+              Object.assign(p.legBR,  { x: -11, y: 0, z: -2 });
+              Object.assign(p.earL,   { pitch: 1.32 - br * 0.05, splay: -0.06, tip: 0.18 });
+              Object.assign(p.earR,   { pitch: 1.32 - br * 0.05, splay: -0.06, tip: 0.18 });
+              p.eyes.open = 0;
+              p.fx.zzz = 1;
+              p.fx.phase = t;
+              return p;
+            },
+          },
+          spin: {
+            label: '开心转圈欢呼',
+            duration: 2.2,
+            loop: true,
+            pose(t) {
+              const p = CLIPS.hop.pose((t * 2) % 1);
+              p.root.yaw = t * TAU;
+              p.eyes.happy = 1;
+              p.mouth.open = 0.35;
+              p.fx.hearts = 1;
+              p.fx.phase = t;
+              return p;
+            },
+          },
+        };
+
+        function makeFrame(r) {
+          const sq = clamp(r.squash == null ? 1 : r.squash, 0.55, 1.55);
+          const kx = 1 / Math.sqrt(sq);
+          const cy = Math.cos(r.yaw), sy = Math.sin(r.yaw);
+          const cp = Math.cos(r.pitch), sp = Math.sin(r.pitch);
+          const cr = Math.cos(r.roll), sr = Math.sin(r.roll);
+          const rot = (x, y, z) => {
+            const x1 = x * cr - y * sr;
+            const y1 = x * sr + y * cr;
+            const y2 = y1 * cp - z * sp;
+            const z2 = y1 * sp + z * cp;
+            return v3(x1 * cy + z2 * sy, y2, -x1 * sy + z2 * cy);
+          };
+          return {
+            sq, kx,
+            dir: (p) => rot(p.x, p.y, p.z),
+            vec: (p) => rot(p.x * kx, p.y * sq, p.z * kx),
+            pt: (p) => {
+              const d = rot(p.x * kx, p.y * sq, p.z * kx);
+              return v3(d.x + r.x, d.y + r.y, d.z + r.z);
+            },
+          };
+        }
+
+        function solveTwoBoneIK(hip, target, l1, l2, bendHint) {
+          let diff = sub3(target, hip);
+          let dist = len3(diff);
+          const maxL = (l1 + l2) * 0.985;
+          let end = target;
+          if (dist > maxL) {
+            const stretch = Math.min(dist / maxL, 1.45);
+            l1 *= stretch;
+            l2 *= stretch;
+            if (dist > maxL * 1.45) {
+              end = add3(hip, diff, (maxL * 1.45) / dist);
+              diff = sub3(end, hip);
+              dist = maxL * 1.45;
+            }
+          }
+          const dir = norm3(diff, v3(0, -1, 0));
+          const c = Math.max(dist, Math.abs(l1 - l2) + 0.4);
+          let perp = add3(bendHint, dir, -dot3(bendHint, dir));
+          if (len3(perp) < 0.05) perp = add3(v3(0, 0, 1), dir, -dir.z);
+          perp = norm3(perp, v3(0, 0, 1));
+          const a = clamp((l1 * l1 - l2 * l2 + c * c) / (2 * c), -l1, l1);
+          const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+          return { knee: add3(add3(hip, dir, a), perp, h), paw: end };
+        }
+
+        function solveSkeleton(pose) {
+          const F = makeFrame(pose.root);
+          const pelLocal = v3(pose.pelvis.x, pose.pelvis.y, pose.pelvis.z);
+          const chLocal = v3(pose.chest.x, pose.chest.y, pose.chest.z);
+          const spineVec = sub3(chLocal, pelLocal);
+          const spineDir = norm3(spineVec, v3(0, 0.5, 0.86));
+          const upright = smoothstep(0.15, 0.88, spineDir.y);
+
+          const fwdFlat = norm3(v3(spineVec.x, 0, Math.max(spineVec.z, -4) + 8 + 6 * upright), v3(0, 0, 1));
+          const rightFlat = v3(fwdFlat.z, 0, -fwdFlat.x);
+          const backArchDir = norm3(v3(-fwdFlat.x * upright, 1 - upright * 0.65, -fwdFlat.z * upright), v3(0, 1, 0));
+          const spineMidLocal = add3(mix3(pelLocal, chLocal, 0.5), backArchDir, 2.6);
+
+          const pelvis = F.pt(pelLocal);
+          const chest = F.pt(chLocal);
+          const spine = F.pt(spineMidLocal);
+
+          const hd = pose.head;
+          const cy = Math.cos(hd.yaw), sy = Math.sin(hd.yaw);
+          const cp = Math.cos(hd.pitch), sp = Math.sin(hd.pitch);
+          const cr = Math.cos(hd.roll), sr = Math.sin(hd.roll);
+          const hRot = (x, y, z) => {
+            const x1 = x * cr - y * sr;
+            const y1 = x * sr + y * cr;
+            const y2 = y1 * cp - z * sp;
+            const z2 = y1 * sp + z * cp;
+            return v3(x1 * cy + z2 * sy, y2, -x1 * sy + z2 * cy);
+          };
+          const headAxes = {
+            x: F.vec(hRot(1, 0, 0)),
+            y: F.vec(hRot(0, 1, 0)),
+            z: F.vec(hRot(0, 0, 1)),
+          };
+          const head = F.pt(v3(hd.x, hd.y, hd.z));
+          const hp = (lx, ly, lz) => ({
+            x: head.x + headAxes.x.x * lx + headAxes.y.x * ly + headAxes.z.x * lz,
+            y: head.y + headAxes.x.y * lx + headAxes.y.y * ly + headAxes.z.y * lz,
+            z: head.z + headAxes.x.z * lx + headAxes.y.z * ly + headAxes.z.z * lz,
+          });
+
+          const legs = {};
+          const buildLeg = (key, side, isFront, legPose) => {
+            const anchorLocal = isFront
+              ? add3(add3(chLocal, rightFlat, side * 7.6), v3(0, -4.2 + upright * 1.5, 1.5 + upright * 4))
+              : add3(add3(pelLocal, rightFlat, side * (9.2 + upright * 1.4)), v3(0, -3.5 + upright * 2, 1.5 * upright));
+            const wristLocal = v3(legPose.x, legPose.y + 3.6, legPose.z);
+            const bendLocal = isFront ? v3(side * 0.22, 0.25, -0.95) : v3(side * 0.28, 0.35, 0.92);
+            const ik = isFront
+              ? solveTwoBoneIK(anchorLocal, wristLocal, 9.2, 9.0, bendLocal)
+              : solveTwoBoneIK(anchorLocal, wristLocal, 10.2, 9.6, bendLocal);
+            const lift = smoothstep(3, 14, legPose.y);
+            const footOff = isFront
+              ? v3(side * 0.4, -2.2 - lift * 1.2, 2.8 - lift * 1.4)
+              : v3(side * 0.6, -2.4 - lift * 1.0, 4.2 - lift * 1.5);
+            legs[key] = {
+              side,
+              isFront,
+              hip: F.pt(anchorLocal),
+              knee: F.pt(ik.knee),
+              paw: F.pt(ik.paw),
+              foot: F.pt(add3(ik.paw, footOff)),
+            };
+          };
+          buildLeg('legFL', 1, true, pose.legFL);
+          buildLeg('legFR', -1, true, pose.legFR);
+          buildLeg('legBL', 1, false, pose.legBL);
+          buildLeg('legBR', -1, false, pose.legBR);
+
+          const buildEar = (side, ep) => {
+            const raw = [];
+            const N = 14;
+            for (let i = 0; i <= N; i++) {
+              const t = i / N;
+              const pitchA = ep.pitch * Math.pow(t, 1.15) + (ep.tip || 0) * Math.pow(t, 2.1);
+              const splayA = (0.19 + ep.splay) * side * Math.pow(t, 1.05);
+              const len = 27.5 * t;
+              const ey = 14.2 + Math.cos(pitchA) * Math.cos(splayA) * len;
+              const ex = side * 7.8 + Math.sin(splayA) * len;
+              const ez = -0.8 - Math.sin(pitchA) * len;
+              const profile = Math.sin(clamp(t * 0.88 + 0.12, 0, 1) * Math.PI * 0.88);
+              const hw = 3.5 + 3.2 * profile;
+              const th = 2.6 + 1.0 * (1 - t);
+              raw.push({ p: hp(ex, ey, ez), hw, th, t });
+            }
+            for (let i = 0; i <= N; i++) {
+              const pPrev = raw[Math.max(0, i - 1)].p;
+              const pNext = raw[Math.min(N, i + 1)].p;
+              const tang = norm3(sub3(pNext, pPrev), headAxes.y);
+              const lat = norm3(add3(headAxes.x, tang, -dot3(headAxes.x, tang)), headAxes.x);
+              const nrm = norm3(cross3(lat, tang), headAxes.z);
+              raw[i].tang = tang;
+              raw[i].lat = lat;
+              raw[i].nrm = nrm;
+            }
+            return raw;
+          };
+          const earL = buildEar(1, pose.earL);
+          const earR = buildEar(-1, pose.earR);
+
+          const tailBase = F.pt(add3(pelLocal, v3(Math.sin(pose.tail.side) * 3, 1.5, -13.5)));
+          const tailTip = F.pt(add3(pelLocal, v3(Math.sin(pose.tail.side) * 6, 4.5 + Math.sin(pose.tail.lift) * 4, -18.5)));
+
+          return { F, pelvis, spine, chest, head, headAxes, hp, legs, earL, earR, tailBase, tailTip, upright };
+        }
+
+        function projectEllipsoid(partId, C, A1, A2, A3) {
+          const c2 = project(C);
+          const p1 = project(A1), p2 = project(A2), p3 = project(A3);
+          const sxx = p1.x * p1.x + p2.x * p2.x + p3.x * p3.x;
+          const sxy = p1.x * p1.y + p2.x * p2.y + p3.x * p3.y;
+          const syy = p1.y * p1.y + p2.y * p2.y + p3.y * p3.y;
+          const sdx = p1.x * p1.depth + p2.x * p2.depth + p3.x * p3.depth;
+          const sdy = p1.y * p1.depth + p2.y * p2.depth + p3.y * p3.depth;
+          const sdd = p1.depth * p1.depth + p2.depth * p2.depth + p3.depth * p3.depth;
+
+          const det = Math.max(1e-4, sxx * syy - sxy * sxy);
+          const invXX = syy / det;
+          const invXY = -sxy / det;
+          const invYY = sxx / det;
+          const dzDx = sdx * invXX + sdy * invXY;
+          const dzDy = sdx * invXY + sdy * invYY;
+          const dzAmp = Math.sqrt(Math.max(0.5, sdd - (sdx * dzDx + sdy * dzDy)));
+          const rxBound = Math.sqrt(sxx);
+          const ryBound = Math.sqrt(syy);
+          return {
+            partId,
+            cx: c2.x, cy: c2.y, cz: c2.depth,
+            invXX, invXY, invYY, dzDx, dzDy, dzAmp,
+            rxBound, ryBound, avgR: 0.5 * (rxBound + ryBound),
+          };
+        }
+
+        function projectSphere(partId, C, r) {
+          return projectEllipsoid(partId, C, v3(r, 0, 0), v3(0, r, 0), v3(0, 0, r));
+        }
+
+        function gatherEllipsoids(skel) {
+          const list = [];
+          const up = skel.upright;
+          const rPel = lerp(15.6, 17.4, up);
+          const rMid = lerp(14.8, 16.2, up);
+          const rCh  = lerp(12.6, 13.4, up);
+          for (let i = 0; i <= 7; i++) {
+            const t = i / 7;
+            const p = bez3(skel.pelvis, skel.spine, skel.chest, t);
+            const r = (1 - t) * (1 - t) * rPel + 2 * t * (1 - t) * rMid + t * t * rCh;
+            list.push(projectSphere(0, p, r));
+          }
+          for (let i = 1; i <= 3; i++) {
+            const t = i / 3;
+            list.push(projectSphere(0, mix3(skel.chest, skel.head, t * 0.65), lerp(rCh, 10.8, t)));
+          }
+
+          ['legFL', 'legFR', 'legBL', 'legBR'].forEach((k, idx) => {
+            const L = skel.legs[k];
+            const pid = 1 + idx;
+            const hipRoot = mix3(L.hip, L.isFront ? skel.chest : skel.pelvis, 0.22);
+            const r0 = L.isFront ? 6.0 : lerp(8.4, 10.4, up);
+            const r1 = L.isFront ? 5.0 : lerp(6.6, 8.0, up);
+            const r2 = 4.5;
+            for (let i = 0; i <= 5; i++) {
+              const t = i / 5;
+              const p = bez3(hipRoot, L.knee, L.paw, t);
+              const r = (1 - t) * (1 - t) * r0 + 2 * t * (1 - t) * r1 + t * t * r2;
+              list.push(projectSphere(pid, p, r));
+            }
+            list.push(projectEllipsoid(pid, L.foot, v3(4.5, 0, 0), v3(0, 3.6, 0), v3(0, 0, 5.6)));
+          });
+
+          for (let i = 0; i <= 3; i++) {
+            const t = i / 3;
+            list.push(projectSphere(5, mix3(skel.tailBase, skel.tailTip, t), lerp(5.0, 6.2, t)));
+          }
+
+          const ax = skel.headAxes;
+          list.push(projectEllipsoid(
+            6, skel.head,
+            add3(v3(0,0,0), ax.x, 19.8),
+            add3(v3(0,0,0), ax.y, 17.6),
+            add3(v3(0,0,0), ax.z, 18.4)
+          ));
+          for (const side of [-1, 1]) {
+            list.push(projectEllipsoid(
+              6, skel.hp(side * 9.8, -4.5, 5.5),
+              add3(v3(0,0,0), ax.x, 10.6),
+              add3(v3(0,0,0), ax.y, 8.8),
+              add3(v3(0,0,0), ax.z, 9.8)
+            ));
+          }
+          list.push(projectEllipsoid(
+            6, skel.hp(0, -4.2, 11.2),
+            add3(v3(0,0,0), ax.x, 9.6),
+            add3(v3(0,0,0), ax.y, 7.6),
+            add3(v3(0,0,0), ax.z, 8.2)
+          ));
+
+          [skel.earL, skel.earR].forEach((earPts, idx) => {
+            const pid = 7 + idx;
+            for (let i = 0; i < earPts.length; i++) {
+              const ep = earPts[i];
+              list.push(projectEllipsoid(
+                pid, ep.p,
+                add3(v3(0,0,0), ep.lat, ep.hw),
+                add3(v3(0,0,0), ep.tang, 3.8),
+                add3(v3(0,0,0), ep.nrm, ep.th)
+              ));
+            }
+          });
+
+          return list;
+        }
+
+        function marchingSquaresContours(field, cols, rows, originX, originY, step) {
+          const interp = (v0, v1) => clamp(v0 / (v0 - v1 + 1e-9), 0, 1);
+          const hId = (r, c) => r * cols + c;
+          const vId = (r, c) => 1000000 + r * (cols + 1) + c;
+          const adj = new Map();
+          const ptMap = new Map();
+
+          const addEdge = (idA, ax, ay, idB, bx, by) => {
+            ptMap.set(idA, [ax, ay]);
+            ptMap.set(idB, [bx, by]);
+            if (!adj.has(idA)) adj.set(idA, []);
+            if (!adj.has(idB)) adj.set(idB, []);
+            adj.get(idA).push(idB);
+            adj.get(idB).push(idA);
+          };
+
+          for (let r = 0; r < rows - 1; r++) {
+            const y0 = originY + r * step;
+            const y1 = y0 + step;
+            for (let c = 0; c < cols - 1; c++) {
+              const i00 = r * cols + c;
+              const v00 = field[i00], v10 = field[i00 + 1], v01 = field[i00 + cols], v11 = field[i00 + cols + 1];
+              const mask = (v00 <= 0 ? 1 : 0) | (v10 <= 0 ? 2 : 0) | (v11 <= 0 ? 4 : 0) | (v01 <= 0 ? 8 : 0);
+              if (mask === 0 || mask === 15) continue;
+
+              const x0 = originX + c * step, x1 = x0 + step;
+              const topId = hId(r, c), topX = lerp(x0, x1, interp(v00, v10)), topY = y0;
+              const rightId = vId(r, c + 1), rightX = x1, rightY = lerp(y0, y1, interp(v10, v11));
+              const botId = hId(r + 1, c), botX = lerp(x0, x1, interp(v01, v11)), botY = y1;
+              const leftId = vId(r, c), leftX = x0, leftY = lerp(y0, y1, interp(v00, v01));
+
+              switch (mask) {
+                case 1: case 14: addEdge(leftId, leftX, leftY, topId, topX, topY); break;
+                case 2: case 13: addEdge(topId, topX, topY, rightId, rightX, rightY); break;
+                case 3: case 12: addEdge(leftId, leftX, leftY, rightId, rightX, rightY); break;
+                case 4: case 11: addEdge(rightId, rightX, rightY, botId, botX, botY); break;
+                case 6: case 9:  addEdge(topId, topX, topY, botId, botX, botY); break;
+                case 7: case 8:  addEdge(leftId, leftX, leftY, botId, botX, botY); break;
+                case 5:
+                  addEdge(leftId, leftX, leftY, botId, botX, botY);
+                  addEdge(topId, topX, topY, rightId, rightX, rightY);
+                  break;
+                case 10:
+                  addEdge(leftId, leftX, leftY, topId, topX, topY);
+                  addEdge(botId, botX, botY, rightId, rightX, rightY);
+                  break;
+              }
+            }
+          }
+
+          const visited = new Set();
+          const loops = [];
+          for (const startId of adj.keys()) {
+            if (visited.has(startId)) continue;
+            const loop = [];
+            let curr = startId, prev = -1;
+            while (curr != null && !visited.has(curr)) {
+              visited.add(curr);
+              loop.push(ptMap.get(curr));
+              const nbrs = adj.get(curr) || [];
+              let next = null;
+              for (const nb of nbrs) {
+                if (nb !== prev && !visited.has(nb)) { next = nb; break; }
+              }
+              prev = curr;
+              curr = next;
+            }
+            if (loop.length >= 6) {
+              const n = loop.length;
+              const sm = new Array(n);
+              for (let i = 0; i < n; i++) {
+                const p0 = loop[(i - 1 + n) % n], p1 = loop[i], p2 = loop[(i + 1) % n];
+                sm[i] = [p1[0] * 0.6 + (p0[0] + p2[0]) * 0.2, p1[1] * 0.6 + (p0[1] + p2[1]) * 0.2];
+              }
+              loops.push(sm);
+            }
+          }
+          return loops;
+        }
+
+        function loopsToPath2D(loops) {
+          const path = new Path2D();
+          for (const pts of loops) {
+            const n = pts.length;
+            if (n < 3) continue;
+            path.moveTo((pts[n - 1][0] + pts[0][0]) * 0.5, (pts[n - 1][1] + pts[0][1]) * 0.5);
+            for (let i = 0; i < n; i++) {
+              const p = pts[i], q = pts[(i + 1) % n];
+              path.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5);
+            }
+            path.closePath();
+          }
+          return path;
+        }
+
+        const lightCv = document.createElement('canvas');
+        lightCv.width = 240;
+        lightCv.height = 260;
+        const lightCtx = lightCv.getContext('2d');
+
+        function makeHeadDecal(skel, az, el, lift = 0.25) {
+          const RX = 19.8 + lift, RY = 17.6 + lift, RZ = 18.4 + lift;
+          const ca = Math.cos(az), sa = Math.sin(az);
+          const ce = Math.cos(el), se = Math.sin(el);
+          const ux = sa * ce, uy = se, uz = ca * ce;
+          const tx = ca, ty = 0, tz = -sa;
+          const bx = -sa * se, by = ce, bz = -ca * se;
+
+          return (du, dv) => {
+            const aU = du / RX, aV = dv / RY;
+            const px = ux + tx * aU + bx * aV;
+            const py = uy + ty * aU + by * aV;
+            const pz = uz + tz * aU + bz * aV;
+            const inv = 1 / Math.hypot(px, py, pz);
+            const wp = skel.hp(px * inv * RX, py * inv * RY, pz * inv * RZ);
+            const wn = norm3({
+              x: skel.headAxes.x.x * (px * inv / RX) + skel.headAxes.y.x * (py * inv / RY) + skel.headAxes.z.x * (pz * inv / RZ),
+              y: skel.headAxes.x.y * (px * inv / RX) + skel.headAxes.y.y * (py * inv / RY) + skel.headAxes.z.y * (pz * inv / RZ),
+              z: skel.headAxes.x.z * (px * inv / RX) + skel.headAxes.y.z * (py * inv / RY) + skel.headAxes.z.z * (pz * inv / RZ),
+            });
+            const facing = wn.y * SE + wn.z * CE;
+            const pr = project(wp);
+            return { x: pr.x, y: pr.y, depth: pr.depth, facing, ok: facing > -0.05 };
+          };
+        }
+
+        function drawPoly(ctx, pts, close = true) {
+          if (pts.length < 2) return;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i++) {
+            const p = pts[i - 1], q = pts[i];
+            ctx.quadraticCurveTo(p.x, p.y, (p.x + q.x) * 0.5, (p.y + q.y) * 0.5);
+          }
+          if (close) {
+            const last = pts[pts.length - 1], first = pts[0];
+            ctx.quadraticCurveTo(last.x, last.y, first.x, first.y);
+            ctx.closePath();
+          } else {
+            const last = pts[pts.length - 1];
+            ctx.lineTo(last.x, last.y);
+          }
+        }
+
+        function drawBunny(ctx, pose, opts) {
+          const {
+            x, y, scale,
+            coat = 'sakura',
+            outfit = 'sunny',
+            look = 'room',
+            debug = false,
+          } = opts;
+          const sticker = look !== 'room';
+          const C = COATS[coat] || COATS.sakura;
+          const O = OUTFITS[outfit] || null;
+          const skel = solveSkeleton(pose);
+          const ells = gatherEllipsoids(skel);
+
+          let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+          for (const e of ells) {
+            minX = Math.min(minX, e.cx - e.rxBound - 7);
+            maxX = Math.max(maxX, e.cx + e.rxBound + 7);
+            minY = Math.min(minY, e.cy - e.ryBound - 7);
+            maxY = Math.max(maxY, e.cy + e.ryBound + 7);
+          }
+
+          const STEP = 1.32;
+          const cols = Math.ceil((maxX - minX) / STEP) + 2;
+          const rows = Math.ceil((maxY - minY) / STEP) + 2;
+          const nCells = cols * rows;
+          const field = new Float32Array(nCells);
+          const topDepth = new Float32Array(nCells);
+          const secondDepth = new Float32Array(nCells);
+          const topPart = new Int8Array(nCells);
+          field.fill(50);
+          topDepth.fill(-1e9);
+          secondDepth.fill(-1e9);
+          topPart.fill(-1);
+
+          for (let ei = 0; ei < ells.length; ei++) {
+            const e = ells[ei];
+            const c0 = Math.max(0, Math.floor((e.cx - e.rxBound - 5.5 - minX) / STEP));
+            const c1 = Math.min(cols - 1, Math.ceil((e.cx + e.rxBound + 5.5 - minX) / STEP));
+            const r0 = Math.max(0, Math.floor((e.cy - e.ryBound - 5.5 - minY) / STEP));
+            const r1 = Math.min(rows - 1, Math.ceil((e.cy + e.ryBound + 5.5 - minY) / STEP));
+            const meltK = e.partId >= 7 ? 2.2 : (e.partId === 6 ? 3.2 : 3.4);
+
+            for (let r = r0; r <= r1; r++) {
+              const dy = (minY + r * STEP) - e.cy;
+              const rowOff = r * cols;
+              for (let c = c0; c <= c1; c++) {
+                const dx = (minX + c * STEP) - e.cx;
+                const r2 = dx * (e.invXX * dx + e.invXY * dy) + dy * (e.invXY * dx + e.invYY * dy);
+                if (r2 < 3.2) {
+                  const d = (Math.sqrt(Math.max(0, r2)) - 1.0) * e.avgR;
+                  const idx = rowOff + c;
+                  field[idx] = smin(field[idx], d, meltK);
+                  if (r2 <= 1.02) {
+                    const zf = e.cz + e.dzDx * dx + e.dzDy * dy + Math.sqrt(Math.max(0, 1.02 - r2)) * e.dzAmp;
+                    if (zf > topDepth[idx]) {
+                      if (topPart[idx] !== e.partId) secondDepth[idx] = topDepth[idx];
+                      topDepth[idx] = zf;
+                      topPart[idx] = e.partId;
+                    } else if (e.partId !== topPart[idx] && zf > secondDepth[idx]) {
+                      secondDepth[idx] = zf;
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          const loops = marchingSquaresContours(field, cols, rows, minX, minY, STEP);
+          const silPath = loopsToPath2D(loops);
+
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(scale, scale);
+
+          // Ground shadow
+          if (pose.shadow.alpha > 0.01) {
+            const shS = pose.shadow.scale || 1;
+            const root2 = project(v3(pose.root.x, 0, pose.root.z));
+            for (let i = 0; i < 4; i++) {
+              const expand = 1 + i * 0.13;
+              ctx.fillStyle = look === 'room'
+                ? `rgba(88, 52, 26, ${(0.078 - i * 0.015) * pose.shadow.alpha})`
+                : `rgba(25, 20, 18, ${(0.048 - i * 0.009) * pose.shadow.alpha})`;
+              ctx.beginPath();
+              ctx.ellipse(root2.x, root2.y + 1.5, 23 * shS * expand, 7.8 * shS * expand, 0, 0, TAU);
+              ctx.fill();
+            }
+          }
+
+          // Continuous cream-white sticker outline
+          if (sticker) {
+            ctx.save();
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#FFFDF9';
+            ctx.lineWidth = 6.2;
+            ctx.shadowColor = 'rgba(40, 25, 20, 0.09)';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 2;
+            ctx.stroke(silPath);
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.clip(silPath);
+
+          ctx.fillStyle = C.fur;
+          ctx.fill(silPath);
+
+          const chestFront = skel.F.dir(v3(0, 0, 1));
+          const frontVis = chestFront.y * SE + chestFront.z * CE;
+          if (O) {
+            const up = skel.upright;
+            const rPel = lerp(15.6, 17.4, up);
+            const rMid = lerp(14.8, 16.2, up);
+            const rCh  = lerp(12.6, 13.4, up);
+            ctx.save();
+            ctx.fillStyle = O.fill;
+            for (let i = 0; i <= 9; i++) {
+              const t = lerp(0.30, 0.96, i / 9);
+              const p3 = bez3(skel.pelvis, skel.spine, skel.chest, t);
+              const rad = ((1 - t) * (1 - t) * rPel + 2 * t * (1 - t) * rMid + t * t * rCh) * 1.03;
+              const p2 = project(p3);
+              ctx.beginPath();
+              ctx.arc(p2.x, p2.y, rad, 0, TAU);
+              ctx.fill();
+            }
+
+            if (frontVis > -0.08) {
+              const neck2 = project(add3(skel.chest, skel.F.vec(v3(0, 4.2, 11.2))));
+              const hem3  = bez3(skel.pelvis, skel.spine, skel.chest, 0.30);
+              const hem2  = project(add3(hem3, skel.F.vec(v3(0, 0, 14.2))));
+              ctx.fillStyle = C.cream;
+              ctx.beginPath();
+              ctx.moveTo(neck2.x - 5.2 * clamp(frontVis + 0.3, 0.3, 1), neck2.y - 2.6);
+              ctx.lineTo(neck2.x + 5.2 * clamp(frontVis + 0.3, 0.3, 1), neck2.y - 2.6);
+              ctx.lineTo(neck2.x, neck2.y + 5.2);
+              ctx.closePath();
+              ctx.fill();
+
+              ctx.strokeStyle = O.trim;
+              ctx.lineWidth = 1.9;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(neck2.x, neck2.y + 4.8);
+              ctx.lineTo(hem2.x, hem2.y);
+              ctx.stroke();
+
+              ctx.fillStyle = O.btn;
+              for (const t of [0.36, 0.74]) {
+                ctx.beginPath();
+                ctx.arc(lerp(neck2.x, hem2.x, t), lerp(neck2.y + 4.8, hem2.y, t), 1.1, 0, TAU);
+                ctx.fill();
+              }
+            }
+
+            const bodyDepth = project(mix3(skel.pelvis, skel.chest, 0.6)).depth;
+            ctx.fillStyle = C.fur;
+            for (const k of ['legFL', 'legFR', 'legBL', 'legBR']) {
+              const L = skel.legs[k];
+              const paw2 = project(L.paw);
+              if (paw2.depth > bodyDepth + 2.5) {
+                for (let i = 2; i <= 5; i++) {
+                  const t = i / 5;
+                  const p = project(bez3(L.hip, L.knee, L.paw, t));
+                  ctx.beginPath();
+                  ctx.arc(p.x, p.y, lerp(5.1, 4.6, t), 0, TAU);
+                  ctx.fill();
+                }
+                const f2 = project(L.foot);
+                ctx.beginPath();
+                ctx.ellipse(f2.x, f2.y, 4.7, 4.0, 0, 0, TAU);
+                ctx.fill();
+              }
+            }
+            const hd2 = project(skel.head);
+            if (hd2.depth >= project(skel.chest).depth - 2) {
+              ctx.beginPath();
+              ctx.ellipse(hd2.x, hd2.y, 19.6, 17.5, 0, 0, TAU);
+              ctx.fill();
+              for (const s of [-1, 1]) {
+                const ck2 = project(skel.hp(s * 9.8, -4.5, 5.5));
+                ctx.beginPath();
+                ctx.arc(ck2.x, ck2.y, 9.8, 0, TAU);
+                ctx.fill();
+              }
+            }
+            ctx.restore();
+          } else if (frontVis > -0.15) {
+            const belly3 = add3(mix3(skel.pelvis, skel.chest, 0.52), skel.F.vec(v3(0, 0, 11.5)));
+            const b2 = project(belly3);
+            const grad = ctx.createRadialGradient(b2.x, b2.y, 1, b2.x, b2.y, 13.5);
+            grad.addColorStop(0, C.cream);
+            grad.addColorStop(0.72, C.cream);
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(b2.x, b2.y, 11.5 * clamp(frontVis + 0.35, 0.3, 1), 13.5, 0, 0, TAU);
+            ctx.fill();
+          }
+
+          // Fluffy tail puff highlight
+          const tailP = project(skel.tailTip);
+          const pelP = project(skel.pelvis);
+          const tailCellC = clamp(Math.round((tailP.x - minX) / STEP), 0, cols - 1);
+          const tailCellR = clamp(Math.round((tailP.y - minY) / STEP), 0, rows - 1);
+          if (tailP.depth >= topDepth[tailCellR * cols + tailCellC] - 8.5 && tailP.depth > pelP.depth - 14) {
+            const tg = ctx.createRadialGradient(tailP.x, tailP.y, 1, tailP.x, tailP.y, 7.2);
+            tg.addColorStop(0, C.cream);
+            tg.addColorStop(0.72, C.cream);
+            tg.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = tg;
+            ctx.beginPath();
+            ctx.arc(tailP.x, tailP.y, 7.2, 0, TAU);
+            ctx.fill();
+          }
+
+          // Inner pink ears
+          const headFwd = skel.headAxes.z.y * SE + skel.headAxes.z.z * CE;
+          if (headFwd > -0.25) {
+            const earVis = smoothstep(-0.25, 0.25, headFwd);
+            [skel.earL, skel.earR].forEach((earPts) => {
+              const leftRibbon = [], rightRibbon = [];
+              for (let i = 1; i < earPts.length - 1; i++) {
+                const ep = earPts[i];
+                const wIn = ep.hw * 0.54 * earVis;
+                const pCenter = add3(ep.p, ep.nrm, ep.th * 0.55);
+                leftRibbon.push(project(add3(pCenter, ep.lat, -wIn)));
+                rightRibbon.push(project(add3(pCenter, ep.lat, wIn)));
+              }
+              const poly = leftRibbon.concat(rightRibbon.reverse());
+              if (poly.length >= 4) {
+                const tip2 = project(earPts[earPts.length - 1].p);
+                const root2 = project(earPts[1].p);
+                const eg = ctx.createLinearGradient(root2.x, root2.y, tip2.x, tip2.y);
+                eg.addColorStop(0, C.innerEarDeep);
+                eg.addColorStop(0.7, C.innerEar);
+                eg.addColorStop(1, C.innerEar);
+                ctx.save();
+                ctx.globalAlpha = clamp(earVis * 1.1, 0, 0.92);
+                ctx.fillStyle = eg;
+                drawPoly(ctx, poly, true);
+                ctx.fill();
+                ctx.restore();
+              }
+            });
+          }
+
+          // Soft cream muzzle glow
+          if (headFwd > -0.1) {
+            const muz = makeHeadDecal(skel, 0, -0.22, 0.2);
+            const mc = muz(0, 0);
+            if (mc.ok) {
+              const mg = ctx.createRadialGradient(mc.x, mc.y + 1, 1, mc.x, mc.y + 1, 11.5);
+              mg.addColorStop(0, C.cream);
+              mg.addColorStop(0.62, C.cream);
+              mg.addColorStop(1, 'rgba(255,255,255,0)');
+              ctx.save();
+              ctx.globalAlpha = smoothstep(-0.05, 0.35, mc.facing) * 0.92;
+              ctx.fillStyle = mg;
+              ctx.beginPath();
+              ctx.ellipse(mc.x, mc.y + 1.2, 11.0, 8.2, 0, 0, TAU);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // Volumetric 3D lighting
+          if (look !== 'flat' && cols <= 240 && rows <= 260) {
+            const img = lightCtx.createImageData(cols, rows);
+            const d = img.data;
+            for (let r = 1; r < rows - 1; r++) {
+              const rowOff = r * cols;
+              for (let c = 1; c < cols - 1; c++) {
+                const idx = rowOff + c;
+                if (field[idx] > 1.8) continue;
+                const zC = topDepth[idx];
+                const zL = topDepth[idx - 1] > -1e8 ? topDepth[idx - 1] : zC - 1.5;
+                const zR = topDepth[idx + 1] > -1e8 ? topDepth[idx + 1] : zC - 1.5;
+                const zU = topDepth[idx - cols] > -1e8 ? topDepth[idx - cols] : zC - 1.5;
+                const zD = topDepth[idx + cols] > -1e8 ? topDepth[idx + cols] : zC - 1.5;
+
+                const gx = clamp((zL - zR) / (2 * STEP), -2.2, 2.2);
+                const gy = clamp((zU - zD) / (2 * STEP), -2.2, 2.2);
+                const gz = 1.15;
+                const inv = 1 / Math.hypot(gx, gy, gz);
+                const nx = gx * inv, ny = gy * inv, nz = gz * inv;
+
+                const ndotl = nx * -0.45 + ny * -0.58 + nz * 0.68;
+                const ao = (secondDepth[idx] > -1e8 && zC - secondDepth[idx] < 6.5)
+                  ? smoothstep(0.5, 6.5, zC - secondDepth[idx]) * 0.35 + 0.65
+                  : 1.0;
+
+                const dark = clamp((1.0 - smoothstep(-0.35, 0.68, ndotl)) * 0.85 + (1 - ao) * 0.7, 0, 1);
+                const bright = smoothstep(0.55, 0.96, ndotl) * ao * 0.32;
+                const rim = Math.pow(1 - nz, 2.2) * 0.22;
+
+                const p4 = idx * 4;
+                for (let ch = 0; ch < 3; ch++) {
+                  const val = 127.5 * (1 - dark * (1 - C.shade[ch] / 255)) + 0.5 * (bright + rim) * C.glow[ch];
+                  d[p4 + ch] = clamp(Math.round(val), 0, 255);
+                }
+                d[p4 + 3] = look === 'room' ? 215 : 185;
+              }
+            }
+            lightCtx.putImageData(img, 0, 0);
+            ctx.save();
+            ctx.globalCompositeOperation = 'hard-light';
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(lightCv, 0, 0, cols, rows, minX, minY, cols * STEP, rows * STEP);
+            ctx.restore();
+          }
+
+          // Depth-aware overlapping limb & chin crease rims
+          ctx.save();
+          ctx.strokeStyle = C.rim;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          for (const k of ['legFL', 'legFR', 'legBL', 'legBR']) {
+            const L = skel.legs[k];
+            const knee2 = project(L.knee), paw2 = project(L.paw), foot2 = project(L.foot);
+            const bodyRef = project(L.isFront ? skel.chest : skel.pelvis);
+            const frontDelta = paw2.depth - bodyRef.depth;
+            if (frontDelta > 3.5) {
+              ctx.globalAlpha = smoothstep(3.5, 10.5, frontDelta) * 0.65;
+              ctx.lineWidth = 1.45;
+              ctx.beginPath();
+              ctx.moveTo(knee2.x, knee2.y);
+              ctx.quadraticCurveTo(paw2.x, paw2.y, foot2.x, foot2.y);
+              ctx.stroke();
+            }
+          }
+          const chin2 = project(skel.hp(0, -14.5, 10.5));
+          const chest2 = project(skel.chest);
+          if (chin2.depth > chest2.depth + 2.0) {
+            const cL = project(skel.hp(-9.5, -12.5, 9.5));
+            const cR = project(skel.hp(9.5, -12.5, 9.5));
+            ctx.globalAlpha = smoothstep(2.0, 9.0, chin2.depth - chest2.depth) * 0.48;
+            ctx.lineWidth = 1.35;
+            ctx.beginPath();
+            ctx.moveTo(cL.x, cL.y);
+            ctx.quadraticCurveTo(chin2.x, chin2.y + 1.4, cR.x, cR.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          if (!sticker) {
+            ctx.save();
+            ctx.strokeStyle = C.rim;
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 1.8;
+            ctx.stroke(silPath);
+            ctx.restore();
+          }
+
+          // Expressive 3D Surface-Projected Face (Blush + Soulful Eyes + Pink Nose + ω Mouth / Lip-Sync!)
+          const eyes = pose.eyes;
+          const gx = clamp(eyes.lookX || 0, -1, 1);
+          const gy = clamp(eyes.lookY || 0, -1, 1);
+
+          for (const side of [1, -1]) {
+            const bl = makeHeadDecal(skel, side * 0.62 + gx * 0.04, -0.16 + gy * 0.03, 0.35);
+            const bc = bl(0, 0);
+            const vis = smoothstep(0.05, 0.28, bc.facing);
+            if (vis <= 0.02) continue;
+            const bR = bl(3.6, 0), bU = bl(0, 2.2);
+            ctx.save();
+            ctx.fillStyle = C.blush;
+            ctx.globalAlpha = vis;
+            ctx.beginPath();
+            ctx.ellipse(bc.x, bc.y, Math.max(1.2, Math.hypot(bR.x - bc.x, bR.y - bc.y)), Math.max(1.0, Math.hypot(bU.x - bc.x, bU.y - bc.y)), 0, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          for (const side of [1, -1]) {
+            const eyeDecal = makeHeadDecal(skel, side * 0.44 + gx * 0.065, 0.05 + gy * 0.055, 0.45);
+            const ec = eyeDecal(0, 0);
+            const vis = smoothstep(0.04, 0.24, ec.facing);
+            if (vis <= 0.02) continue;
+
+            const wink = side > 0 ? (eyes.winkL || 0) : (eyes.winkR || 0);
+            const happy = clamp(Math.max(eyes.happy || 0, wink), 0, 1);
+            const sleepy = clamp(eyes.sleepy || 0, 0, 1);
+            const openRaw = clamp((eyes.open == null ? 1 : eyes.open) * (1 - wink), 0, 1.15);
+
+            ctx.save();
+            ctx.globalAlpha = vis;
+
+            if (happy > 0.58 || openRaw < 0.16) {
+              const isSmileArc = happy > 0.58;
+              const arcPts = [];
+              for (let i = 0; i <= 14; i++) {
+                const u = (i / 14) * 2 - 1;
+                const arch = (1 - u * u) * (isSmileArc ? 2.6 : -1.9);
+                arcPts.push(eyeDecal(u * 4.1, arch + (isSmileArc ? -0.4 : -0.6)));
+              }
+              ctx.strokeStyle = C.lid;
+              ctx.lineWidth = 2.15;
+              ctx.lineCap = 'round';
+              drawPoly(ctx, arcPts, false);
+              ctx.stroke();
+            } else {
+              const RX = 4.25, RY = 4.65 * clamp(openRaw, 0.35, 1.06);
+              const N = 24;
+              const outerPts = [], irisPts = [];
+              for (let i = 0; i < N; i++) {
+                const a = (i / N) * TAU;
+                const ca = Math.cos(a), sa = Math.sin(a);
+                let yMod = sa * RY;
+                if (sa < 0) yMod *= (1 - happy * 0.32);
+                outerPts.push(eyeDecal(ca * RX, yMod));
+                irisPts.push(eyeDecal(ca * RX * 0.88 + gx * 0.55, yMod * 0.90 + gy * 0.45));
+              }
+
+              ctx.fillStyle = '#FFFDFB';
+              drawPoly(ctx, outerPts, true);
+              ctx.fill();
+
+              ctx.fillStyle = C.iris;
+              drawPoly(ctx, irisPts, true);
+              ctx.fill();
+
+              const lowGlow = eyeDecal(gx * 0.6, -RY * 0.42 + gy * 0.4);
+              const lowR = eyeDecal(gx * 0.6 + 2.2, -RY * 0.42 + gy * 0.4);
+              const gr = Math.max(0.8, Math.hypot(lowR.x - lowGlow.x, lowR.y - lowGlow.y));
+              ctx.fillStyle = C.irisGlow;
+              ctx.globalAlpha = vis * 0.72;
+              ctx.beginPath();
+              ctx.ellipse(lowGlow.x, lowGlow.y, gr, gr * 0.58, 0, 0, TAU);
+              ctx.fill();
+
+              ctx.globalAlpha = vis;
+              ctx.fillStyle = '#FFFFFF';
+              const hlY = RY * (0.36 - sleepy * 0.24) + gy * 0.35;
+              const hl1 = eyeDecal(-1.35 + gx * 0.45, hlY);
+              const hl1R = eyeDecal(-0.15 + gx * 0.45, hlY);
+              const rHl1 = Math.max(0.85, Math.hypot(hl1R.x - hl1.x, hl1R.y - hl1.y));
+              ctx.beginPath();
+              ctx.arc(hl1.x, hl1.y, rHl1, 0, TAU);
+              ctx.fill();
+
+              const hl2 = eyeDecal(1.25 + gx * 0.45, -RY * 0.34 + gy * 0.35);
+              ctx.beginPath();
+              ctx.arc(hl2.x, hl2.y, rHl1 * 0.46, 0, TAU);
+              ctx.fill();
+
+              // Soft gentle drooping fur eyelid hood when sleepy (curves gently downward at outer corner!)
+              if (sleepy > 0.05) {
+                const lidY = RY * (1.0 - sleepy * 0.92);
+                const hoodPts = [];
+                for (let i = 0; i <= 10; i++) {
+                  const u = -1.12 + (2.24 * i) / 10;
+                  const curve = lidY - (u * u) * RY * 0.20 * sleepy - side * u * RY * 0.16 * sleepy;
+                  hoodPts.push(eyeDecal(u * RX, curve));
+                }
+                for (let i = 10; i >= 0; i--) {
+                  const a = lerp(Math.PI * 0.02, Math.PI * 0.98, i / 10);
+                  hoodPts.push(eyeDecal(Math.cos(a) * RX * 1.15, Math.sin(a) * RY * 1.18 + 0.6));
+                }
+                ctx.fillStyle = C.fur;
+                drawPoly(ctx, hoodPts, true);
+                ctx.fill();
+
+                const lidLine = [];
+                for (let i = 0; i <= 10; i++) {
+                  const u = -1.04 + (2.08 * i) / 10;
+                  const curve = lidY - (u * u) * RY * 0.20 * sleepy - side * u * RY * 0.16 * sleepy;
+                  lidLine.push(eyeDecal(u * RX, curve));
+                }
+                ctx.strokeStyle = C.lid;
+                ctx.lineWidth = 1.55;
+                ctx.lineCap = 'round';
+                drawPoly(ctx, lidLine, false);
+                ctx.stroke();
+              } else {
+                const lashPts = [];
+                for (let i = 0; i <= 12; i++) {
+                  const a = lerp(Math.PI * 0.08, Math.PI * 0.92, i / 12);
+                  lashPts.push(eyeDecal(Math.cos(a) * RX * 1.03, Math.sin(a) * RY * 1.02));
+                }
+                ctx.strokeStyle = C.lid;
+                ctx.lineWidth = 1.45;
+                ctx.lineCap = 'round';
+                drawPoly(ctx, lashPts, false);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
+
+          // Pink Nose + ω Bunny Mouth & Real-Time Lip-Sync
+          const faceMid = makeHeadDecal(skel, gx * 0.03, -0.14 + gy * 0.03, 0.55);
+          const nc = faceMid(0, 0);
+          const nVis = smoothstep(0.04, 0.24, nc.facing);
+          if (nVis > 0.02) {
+            ctx.save();
+            ctx.globalAlpha = nVis;
+            const tw = (pose.nose?.twitch || 0) * 0.6;
+            const nosePts = [];
+            for (let i = 0; i < 14; i++) {
+              const a = (i / 14) * TAU;
+              const ca = Math.cos(a), sa = Math.sin(a);
+              const w = sa > 0 ? 2.2 : 2.2 * (1 + 0.35 * sa);
+              nosePts.push(faceMid(ca * w, tw + sa * (sa > 0 ? 1.25 : 1.7)));
+            }
+            ctx.fillStyle = C.nose;
+            drawPoly(ctx, nosePts, true);
+            ctx.fill();
+
+            if (look !== 'flat') {
+              const nh = faceMid(-0.65, tw + 0.45);
+              ctx.fillStyle = 'rgba(255,255,255,0.55)';
+              ctx.beginPath();
+              ctx.ellipse(nh.x, nh.y, 0.7, 0.42, -0.2, 0, TAU);
+              ctx.fill();
+            }
+
+            const mOpen = clamp(pose.mouth?.open || 0, 0, 1.1);
+            if (mOpen > 0.06) {
+              const mw = lerp(2.0, 4.4, Math.sqrt(Math.min(1, mOpen)));
+              const mh = 1.2 + mOpen * 4.8;
+              const mPts = [], tPts = [];
+              for (let i = 0; i < 18; i++) {
+                const a = (i / 18) * TAU;
+                const ca = Math.cos(a), sa = Math.sin(a);
+                const py = -2.4 - mOpen * 1.4 + sa * (sa > 0 ? mh * 0.42 : mh * 0.72);
+                mPts.push(faceMid(ca * mw, py));
+                if (sa <= 0.25) tPts.push(faceMid(ca * mw * 0.68, -2.6 - mOpen * 1.8 + sa * mh * 0.42));
+              }
+              ctx.fillStyle = C.mouthIn;
+              drawPoly(ctx, mPts, true);
+              ctx.fill();
+              if (tPts.length > 3) {
+                ctx.fillStyle = C.tongue;
+                drawPoly(ctx, tPts, true);
+                ctx.fill();
+              }
+            }
+
+            ctx.strokeStyle = C.mouthLine;
+            ctx.lineWidth = 1.35;
+            ctx.lineCap = 'round';
+            for (const s of [-1, 1]) {
+              drawPoly(ctx, [
+                faceMid(0, -1.45 + tw * 0.5),
+                faceMid(s * 1.55, -2.75),
+                faceMid(s * 3.15, -2.05 + (pose.mouth?.smile || 0) * 0.45),
+              ], false);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          ctx.restore(); // end silPath clip
+
+          // Floating FX (Zzz / Hearts)
+          if (pose.fx?.zzz > 0.05) {
+            const hpTop = project(skel.hp(10, 20, 4));
+            ctx.save();
+            ctx.fillStyle = '#6E564E';
+            for (let i = 0; i < 3; i++) {
+              const ph = ((pose.fx.phase || 0) + i * 0.33) % 1;
+              ctx.globalAlpha = Math.sin(ph * Math.PI) * pose.fx.zzz;
+              ctx.font = `800 ${(9 + ph * 6).toFixed(0)}px system-ui, sans-serif`;
+              ctx.fillText('z', hpTop.x + ph * 12 + i * 3, hpTop.y - ph * 22);
+            }
+            ctx.restore();
+          }
+          if (pose.fx?.hearts > 0.05) {
+            const hpTop = project(skel.hp(-12, 24, 4));
+            ctx.save();
+            for (let i = 0; i < 2; i++) {
+              const ph = ((pose.fx.phase || 0) + i * 0.5) % 1;
+              const hx = hpTop.x - 4 + i * 14 + Math.sin(ph * 6) * 3;
+              const hy = hpTop.y - ph * 18;
+              const hs = (0.65 + ph * 0.45) * 4.2;
+              ctx.globalAlpha = Math.sin(ph * Math.PI) * pose.fx.hearts;
+              ctx.fillStyle = '#F07188';
+              ctx.beginPath();
+              ctx.moveTo(hx, hy + hs * 0.7);
+              ctx.bezierCurveTo(hx - hs * 1.2, hy - hs * 0.2, hx - hs * 0.6, hy - hs * 1.2, hx, hy - hs * 0.4);
+              ctx.bezierCurveTo(hx + hs * 0.6, hy - hs * 1.2, hx + hs * 1.2, hy - hs * 0.2, hx, hy + hs * 0.7);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          // 3D Skeleton Overlay ("Show bones")
+          if (debug) {
+            const seg = (a, b, col) => {
+              const pa = project(a), pb = project(b);
+              ctx.strokeStyle = col;
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.moveTo(pa.x, pa.y);
+              ctx.lineTo(pb.x, pb.y);
+              ctx.stroke();
+            };
+            const dot = (a, col, r = 2.2) => {
+              const p = project(a);
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, r, 0, TAU);
+              ctx.fill();
+            };
+            ctx.save();
+            seg(skel.pelvis, skel.spine, '#F59E0B');
+            seg(skel.spine, skel.chest, '#F59E0B');
+            seg(skel.chest, skel.head, '#F59E0B');
+            for (const k of ['legFL', 'legFR', 'legBL', 'legBR']) {
+              const L = skel.legs[k];
+              const col = L.isFront ? '#3B82F6' : '#EF4444';
+              seg(L.hip, L.knee, col);
+              seg(L.knee, L.paw, col);
+              seg(L.paw, L.foot, col);
+              dot(L.hip, '#FFF', 1.8);
+              dot(L.knee, col, 2.0);
+              dot(L.foot, col, 2.0);
+            }
+            for (const ear of [skel.earL, skel.earR]) {
+              for (let i = 0; i < ear.length - 1; i++) seg(ear[i].p, ear[i + 1].p, '#10B981');
+              dot(ear[ear.length - 1].p, '#10B981', 2.0);
+            }
+            seg(skel.tailBase, skel.tailTip, '#A855F7');
+            dot(skel.pelvis, '#F59E0B', 2.6);
+            dot(skel.chest, '#F59E0B', 2.6);
+            dot(skel.head, '#F59E0B', 3.0);
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+
+        // --- Stage Backdrops ---
+        function drawStageBackdrop(ctx, w, h, look, cx, cy, scale, yaw, playMode) {
+          if (look === 'room') {
+            const wall = ctx.createLinearGradient(0, 0, w * 0.85, h * 0.78);
+            wall.addColorStop(0, '#FDF5E6');
+            wall.addColorStop(0.56, '#F3E2C7');
+            wall.addColorStop(1, '#E6CEAC');
+            ctx.fillStyle = wall;
+            ctx.fillRect(0, 0, w, h);
+
+            const beam = ctx.createRadialGradient(w * 0.84, h * 0.16, 12, w * 0.70, h * 0.34, w * 0.74);
+            beam.addColorStop(0, 'rgba(255, 252, 240, 0.90)');
+            beam.addColorStop(1, 'rgba(255, 244, 220, 0)');
+            ctx.fillStyle = beam;
+            ctx.fillRect(0, 0, w, h);
+
+            const wainY = h * 0.58;
+            ctx.fillStyle = '#F2E4CE';
+            ctx.fillRect(0, wainY, w, h * 0.18);
+            ctx.strokeStyle = 'rgba(150, 114, 80, 0.18)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, wainY);
+            ctx.lineTo(w, wainY);
+            for (let x = 26; x < w; x += 38) {
+              ctx.moveTo(x, wainY);
+              ctx.lineTo(x, h * 0.76);
+            }
+            ctx.stroke();
+
+            const floorY = h * 0.76;
+            const fl = ctx.createLinearGradient(0, floorY, 0, h);
+            fl.addColorStop(0, '#CDA072');
+            fl.addColorStop(1, '#B38354');
+            ctx.fillStyle = fl;
+            ctx.fillRect(0, floorY, w, h - floorY);
+          } else {
+            ctx.fillStyle = look === 'flat' ? '#ECECE7' : '#F6F3EC';
+            ctx.fillRect(0, 0, w, h);
+
+            if (playMode === 'stage') {
+              // Cat-Cursor style turntable compass disc!
+              const rx = 56 * scale, ry = 56 * scale * SE;
+              ctx.fillStyle = look === 'flat' ? 'rgba(0,0,0,0.045)' : 'rgba(120, 95, 75, 0.08)';
+              ctx.beginPath();
+              ctx.ellipse(cx, cy + 2, rx, ry, 0, 0, TAU);
+              ctx.fill();
+
+              for (let i = 0; i < 8; i++) {
+                const ang = (i / 8) * TAU;
+                const dx = cx + Math.sin(ang) * rx * 0.84;
+                const dy = cy + 2 + Math.cos(ang) * ry * 0.84;
+                const isCur = Math.abs(wrapAngle(ang - yaw)) < 0.24;
+                ctx.fillStyle = isCur ? '#D46D4E' : 'rgba(100, 82, 70, 0.24)';
+                ctx.beginPath();
+                ctx.ellipse(dx, dy, isCur ? 5.5 : 2.5, (isCur ? 5.5 : 2.5) * SE * 1.4, 0, 0, TAU);
+                ctx.fill();
+              }
+            }
+          }
+        }
+
+        // --- App State & Interactive Controllers ---
+        const canvas = document.getElementById('stage-canvas');
         const speechBubble = document.getElementById('speech-bubble');
         const speechText = document.getElementById('speech-text');
         const voiceBars = Array.from(document.querySelectorAll('.voice-bar'));
         const statusDot = document.getElementById('status-dot');
         const statusLabel = document.getElementById('status-label');
+        const stageHint = document.getElementById('stage-hint');
         const stopAudioBtn = document.getElementById('stop-audio-btn');
 
-        // Helpers
-        const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-        const smoothstep = (e0, e1, x) => {
-          const t = clamp((x - e0) / (e1 - e0), 0, 1);
-          return t * t * (3 - 2 * t);
-        };
-        function rotAround(x, y, px, py, ang) {
-          const c = Math.cos(ang), s = Math.sin(ang);
-          const dx = x - px, dy = y - py;
-          return [px + dx * c - dy * s, py + dx * s + dy * c];
-        }
-
-        // --- WebGL Live2D Mesh Engine ---
-        const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
-        if (!gl) {
-          statusLabel.textContent = '当前浏览器不支持 WebGL';
-          return;
-        }
-
-        const VS_SRC = `
-          attribute vec2 aPos;
-          attribute vec2 aUv;
-          attribute vec2 aRig;
-          uniform vec2 uRigSize;
-          varying vec2 vUv;
-          varying vec2 vRig;
-          void main() {
-            vUv = aUv;
-            vRig = aRig;
-            vec2 ndc = vec2(
-              (aPos.x / uRigSize.x) * 2.0 - 1.0,
-              1.0 - (aPos.y / uRigSize.y) * 2.0
-            );
-            gl_Position = vec4(ndc, 0.0, 1.0);
-          }
-        `;
-
-        const FS_SRC = `
-          precision highp float;
-          uniform sampler2D uTex;
-          uniform int uMode; // 0=normal, 1=head+face, 2=body+outfit, 3=shadow
-          uniform float uOpacity;
-          uniform vec2 uAtlasSize;
-          uniform vec2 uGaze; // pixels in rig space
-          uniform vec4 uEyeWeights;   // sleepy, closed, happy, wink
-          uniform vec4 uMouthWeights; // small, round, mid, wide
-          uniform float uMouthStretch;
-          uniform int uOutfit; // 0=sunny, 1=mint, 2=sky
-
-          // Atlas rects in atlas-pixel coords: (ax, ay, rx, ry)
-          uniform vec4 uEyesClosedR;
-          uniform vec4 uEyesSleepyR;
-          uniform vec4 uEyesHappyR;
-          uniform vec4 uEyesWinkR;
-          uniform vec4 uMouthSmallR;
-          uniform vec4 uMouthRoundR;
-          uniform vec4 uMouthMidR;
-          uniform vec4 uMouthWideR;
-          uniform vec2 uEyesSize;
-          uniform vec2 uMouthSize;
-
-          varying vec2 vUv;
-          varying vec2 vRig;
-
-          vec4 samplePatch(vec2 rigPt, vec4 rect, vec2 sz) {
-            vec2 local = rigPt - rect.zw;
-            if (local.x <= 0.5 || local.y <= 0.5 || local.x >= sz.x - 0.5 || local.y >= sz.y - 0.5) {
-              return vec4(0.0);
-            }
-            vec2 uv = (rect.xy + local) / uAtlasSize;
-            return texture2D(uTex, uv);
-          }
-
-          vec3 rgb2hsv(vec3 c) {
-            vec4 K = vec4(0.0, -1.0/3.0, 2.0/3.0, -1.0);
-            vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
-            vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
-            float d = q.x - min(q.w, q.y);
-            float e = 1.0e-10;
-            return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
-          }
-
-          vec3 hsv2rgb(vec3 c) {
-            vec4 K = vec4(1.0, 2.0/3.0, 1.0/3.0, 3.0);
-            vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
-            return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
-          }
-
-          void main() {
-            if (uMode == 3) {
-              // Soft dynamic ground shadow
-              vec2 d = (vUv - vec2(0.5)) * 2.0;
-              float r2 = dot(d, d);
-              float a = smoothstep(1.0, 0.08, r2) * 0.27 * uOpacity;
-              vec3 sh = vec3(0.73, 0.56, 0.45);
-              gl_FragColor = vec4(sh * a, a);
-              return;
-            }
-
-            vec2 sampleUv = vUv;
-            if (uMode == 1) {
-              // Localized eye-iris UV gaze tracking (outer lash line stays 100% locked!)
-              float openEyeVis = clamp(1.0 - (uEyeWeights.x + uEyeWeights.y + uEyeWeights.z), 0.0, 1.0);
-              float dL = length(vRig - vec2(175.0, 315.0));
-              float dR = length(vRig - vec2(296.0, 299.0));
-              float mL = exp(-(dL * dL) / 310.0) * smoothstep(23.5, 16.0, dL) * openEyeVis;
-              float mR = exp(-(dR * dR) / 310.0) * smoothstep(23.5, 16.0, dR) * openEyeVis * (1.0 - uEyeWeights.w);
-              vec2 shiftRig = -uGaze * (mL + mR);
-              sampleUv += shiftRig / uAtlasSize;
-            }
-
-            vec4 col = texture2D(uTex, sampleUv);
-            if (col.a < 0.004) discard;
-
-            if (uMode == 1) {
-              // Seamless GPU multi-frame eye blending
-              float eSumW = uEyeWeights.x + uEyeWeights.y + uEyeWeights.z + uEyeWeights.w;
-              if (eSumW > 0.002) {
-                vec4 pSl = uEyeWeights.x > 0.001 ? samplePatch(vRig, uEyesSleepyR, uEyesSize) : vec4(0.0);
-                vec4 pCl = uEyeWeights.y > 0.001 ? samplePatch(vRig, uEyesClosedR, uEyesSize) : vec4(0.0);
-                vec4 pHp = uEyeWeights.z > 0.001 ? samplePatch(vRig, uEyesHappyR,  uEyesSize) : vec4(0.0);
-                vec4 pWk = uEyeWeights.w > 0.001 ? samplePatch(vRig, uEyesWinkR,   uEyesSize) : vec4(0.0);
-                float wa = pSl.a * uEyeWeights.x + pCl.a * uEyeWeights.y + pHp.a * uEyeWeights.z + pWk.a * uEyeWeights.w;
-                if (wa > 0.002) {
-                  vec3 blended = (pSl.rgb * pSl.a * uEyeWeights.x +
-                                  pCl.rgb * pCl.a * uEyeWeights.y +
-                                  pHp.rgb * pHp.a * uEyeWeights.z +
-                                  pWk.rgb * pWk.a * uEyeWeights.w) / wa;
-                  col.rgb = mix(col.rgb, blended, clamp(wa, 0.0, 1.0));
-                }
-              }
-
-              // Seamless GPU 5-viseme mouth lip-sync with micro elastic vertical open
-              float mSumW = uMouthWeights.x + uMouthWeights.y + uMouthWeights.z + uMouthWeights.w;
-              if (mSumW > 0.002) {
-                vec2 mRig = vRig;
-                vec2 mCenter = vec2(244.0, 355.0);
-                vec2 md = mRig - mCenter;
-                float mCore = exp(-(md.x*md.x/520.0 + md.y*md.y/460.0));
-                mRig.y -= md.y * uMouthStretch * mCore;
-
-                vec4 mSm = uMouthWeights.x > 0.001 ? samplePatch(mRig, uMouthSmallR, uMouthSize) : vec4(0.0);
-                vec4 mRd = uMouthWeights.y > 0.001 ? samplePatch(mRig, uMouthRoundR, uMouthSize) : vec4(0.0);
-                vec4 mMd = uMouthWeights.z > 0.001 ? samplePatch(mRig, uMouthMidR,   uMouthSize) : vec4(0.0);
-                vec4 mWd = uMouthWeights.w > 0.001 ? samplePatch(mRig, uMouthWideR,  uMouthSize) : vec4(0.0);
-                float wa = mSm.a * uMouthWeights.x + mRd.a * uMouthWeights.y + mMd.a * uMouthWeights.z + mWd.a * uMouthWeights.w;
-                if (wa > 0.002) {
-                  vec3 blended = (mSm.rgb * mSm.a * uMouthWeights.x +
-                                  mRd.rgb * mRd.a * uMouthWeights.y +
-                                  mMd.rgb * mMd.a * uMouthWeights.z +
-                                  mWd.rgb * mWd.a * uMouthWeights.w) / wa;
-                  col.rgb = mix(col.rgb, blended, clamp(wa, 0.0, 1.0));
-                }
-              }
-            } else if (uMode == 2 && uOutfit != 0) {
-              // Selective outfit tinting preserving 100% of hand-drawn folds, shading & dark brown outlines!
-              vec3 hsv = rgb2hsv(col.rgb);
-              float cardMask = smoothstep(0.045, 0.125, col.g - col.b)
-                             * smoothstep(0.21, 0.13, col.r - col.g)
-                             * smoothstep(0.36, 0.56, hsv.z)
-                             * smoothstep(556.0, 536.0, vRig.y);
-              float shortMask = smoothstep(0.02, 0.085, col.b - col.r)
-                              * smoothstep(0.38, 0.54, hsv.z)
-                              * smoothstep(516.0, 536.0, vRig.y);
-
-              if (uOutfit == 1) {
-                // Mint green cardigan + warm oatmeal shorts
-                vec3 mintHsv = vec3(0.395, hsv.y * 0.78, min(1.0, hsv.z * 0.96));
-                vec3 oatHsv  = vec3(0.102, hsv.y * 0.68, min(1.0, hsv.z * 1.12));
-                col.rgb = mix(col.rgb, hsv2rgb(mintHsv), cardMask);
-                col.rgb = mix(col.rgb, hsv2rgb(oatHsv),  shortMask);
-              } else if (uOutfit == 2) {
-                // Sky blue cardigan + warm khaki shorts
-                vec3 skyHsv   = vec3(0.578, hsv.y * 0.80, min(1.0, hsv.z * 0.99));
-                vec3 khakiHsv = vec3(0.095, hsv.y * 1.10, min(1.0, hsv.z * 1.04));
-                col.rgb = mix(col.rgb, hsv2rgb(skyHsv),   cardMask);
-                col.rgb = mix(col.rgb, hsv2rgb(khakiHsv), shortMask);
-              }
-            }
-
-            float a = col.a * uOpacity;
-            gl_FragColor = vec4(col.rgb * a, a);
-          }
-        `;
-
-        function compileShader(type, src) {
-          const sh = gl.createShader(type);
-          gl.shaderSource(sh, src);
-          gl.compileShader(sh);
-          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-            throw new Error(gl.getShaderInfoLog(sh));
-          }
-          return sh;
-        }
-
-        const prog = gl.createProgram();
-        gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
-        gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
-        gl.linkProgram(prog);
-        gl.useProgram(prog);
-
-        const loc = {
-          aPos: gl.getAttribLocation(prog, 'aPos'),
-          aUv: gl.getAttribLocation(prog, 'aUv'),
-          aRig: gl.getAttribLocation(prog, 'aRig'),
-          uRigSize: gl.getUniformLocation(prog, 'uRigSize'),
-          uTex: gl.getUniformLocation(prog, 'uTex'),
-          uMode: gl.getUniformLocation(prog, 'uMode'),
-          uOpacity: gl.getUniformLocation(prog, 'uOpacity'),
-          uAtlasSize: gl.getUniformLocation(prog, 'uAtlasSize'),
-          uGaze: gl.getUniformLocation(prog, 'uGaze'),
-          uEyeWeights: gl.getUniformLocation(prog, 'uEyeWeights'),
-          uMouthWeights: gl.getUniformLocation(prog, 'uMouthWeights'),
-          uMouthStretch: gl.getUniformLocation(prog, 'uMouthStretch'),
-          uOutfit: gl.getUniformLocation(prog, 'uOutfit'),
-          uEyesClosedR: gl.getUniformLocation(prog, 'uEyesClosedR'),
-          uEyesSleepyR: gl.getUniformLocation(prog, 'uEyesSleepyR'),
-          uEyesHappyR: gl.getUniformLocation(prog, 'uEyesHappyR'),
-          uEyesWinkR: gl.getUniformLocation(prog, 'uEyesWinkR'),
-          uMouthSmallR: gl.getUniformLocation(prog, 'uMouthSmallR'),
-          uMouthRoundR: gl.getUniformLocation(prog, 'uMouthRoundR'),
-          uMouthMidR: gl.getUniformLocation(prog, 'uMouthMidR'),
-          uMouthWideR: gl.getUniformLocation(prog, 'uMouthWideR'),
-          uEyesSize: gl.getUniformLocation(prog, 'uEyesSize'),
-          uMouthSize: gl.getUniformLocation(prog, 'uMouthSize'),
-        };
-
-        // Set static atlas rect uniforms
-        gl.uniform2f(loc.uRigSize, ATLAS.rigW, ATLAS.rigH);
-        gl.uniform2f(loc.uAtlasSize, ATLAS.w, ATLAS.h);
-        const setRect = (u, p) => gl.uniform4f(u, p.ax, p.ay, p.rx, p.ry);
-        setRect(loc.uEyesClosedR, ATLAS.parts.eyes_closed);
-        setRect(loc.uEyesSleepyR, ATLAS.parts.eyes_sleepy);
-        setRect(loc.uEyesHappyR,  ATLAS.parts.eyes_happy);
-        setRect(loc.uEyesWinkR,   ATLAS.parts.eyes_wink);
-        setRect(loc.uMouthSmallR, ATLAS.parts.mouth_small);
-        setRect(loc.uMouthRoundR, ATLAS.parts.mouth_round);
-        setRect(loc.uMouthMidR,   ATLAS.parts.mouth_mid);
-        setRect(loc.uMouthWideR,  ATLAS.parts.mouth_wide);
-        gl.uniform2f(loc.uEyesSize,  ATLAS.parts.eyes_closed.w, ATLAS.parts.eyes_closed.h);
-        gl.uniform2f(loc.uMouthSize, ATLAS.parts.mouth_small.w, ATLAS.parts.mouth_small.h);
-
-        // Build reusable subdivided quad-grid mesh helper
-        function createGridMesh(partKey, cols, rows, customRect) {
-          const p = customRect || ATLAS.parts[partKey];
-          const vCount = (cols + 1) * (rows + 1);
-          const restX = new Float32Array(vCount);
-          const restY = new Float32Array(vCount);
-          const posData = new Float32Array(vCount * 2);
-          const uvData = new Float32Array(vCount * 2);
-          const rigData = new Float32Array(vCount * 2);
-
-          let idx = 0;
-          for (let r = 0; r <= rows; r++) {
-            const ty = r / rows;
-            for (let c = 0; c <= cols; c++) {
-              const tx = c / cols;
-              const rx = p.rx + tx * p.w;
-              const ry = p.ry + ty * p.h;
-              restX[idx] = rx;
-              restY[idx] = ry;
-              posData[idx * 2] = rx;
-              posData[idx * 2 + 1] = ry;
-              rigData[idx * 2] = rx;
-              rigData[idx * 2 + 1] = ry;
-              if (customRect) {
-                uvData[idx * 2] = tx;
-                uvData[idx * 2 + 1] = ty;
-              } else {
-                uvData[idx * 2] = (p.ax + tx * p.w) / ATLAS.w;
-                uvData[idx * 2 + 1] = (p.ay + ty * p.h) / ATLAS.h;
-              }
-              idx++;
-            }
-          }
-
-          const indices = [];
-          for (let r = 0; r < rows; r++) {
-            for (let c = 0; c < cols; c++) {
-              const i0 = r * (cols + 1) + c;
-              const i1 = i0 + 1;
-              const i2 = i0 + (cols + 1);
-              const i3 = i2 + 1;
-              indices.push(i0, i1, i2, i1, i3, i2);
-            }
-          }
-
-          const posBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, posData, gl.DYNAMIC_DRAW);
-
-          const uvBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, uvData, gl.STATIC_DRAW);
-
-          const rigBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, rigBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, rigData, gl.STATIC_DRAW);
-
-          const idxBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
-          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
-
-          return {
-            vCount, restX, restY, posData, posBuf, uvBuf, rigBuf, idxBuf,
-            indexCount: indices.length,
-          };
-        }
-
-        function drawMesh(mesh, mode, opacity = 1.0) {
-          gl.uniform1i(loc.uMode, mode);
-          gl.uniform1f(loc.uOpacity, opacity);
-
-          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.posData);
-          gl.enableVertexAttribArray(loc.aPos);
-          gl.vertexAttribPointer(loc.aPos, 2, gl.FLOAT, false, 0, 0);
-
-          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.uvBuf);
-          gl.enableVertexAttribArray(loc.aUv);
-          gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
-
-          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.rigBuf);
-          gl.enableVertexAttribArray(loc.aRig);
-          gl.vertexAttribPointer(loc.aRig, 2, gl.FLOAT, false, 0, 0);
-
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idxBuf);
-          gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
-        }
-
-        const meshes = {
-          shadow:    createGridMesh(null, 4, 4, { rx: 112, ry: 636, w: 266, h: 46 }),
-          tail:      createGridMesh('tail', 10, 10),
-          body:      createGridMesh('body', 34, 32),
-          star:      createGridMesh('star', 8, 12),
-          ear_l_up:  createGridMesh('ear_l_up', 12, 26),
-          ear_l_flop:createGridMesh('ear_l_flop', 14, 16),
-          ear_r:     createGridMesh('ear_r', 12, 26),
-          head:      createGridMesh('head', 28, 24),
-        };
-
-        // Load mipmapped WebGL texture
-        let atlasReady = false;
-        const tex = gl.createTexture();
-        const atlasImg = new Image();
-        atlasImg.crossOrigin = 'anonymous';
-        atlasImg.onload = () => {
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasImg);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          atlasReady = true;
-          statusLabel.textContent = moodLabel(state.mood);
-        };
-        atlasImg.onerror = () => {
-          statusLabel.textContent = '原画资源加载失败';
-        };
-        atlasImg.src = ATLAS_URL;
-
-        // --- Living Character State & Coupled Spring Physics ---
         const state = {
-          voice: 'xiaoxiao',
-          mood: 'idle',
+          playMode: 'stage', // 'stage' | 'follow'
+          look: 'room',
+          coat: 'sakura',
           outfit: 'sunny',
+          clip: 'sit',
+          prevClip: 'sit',
+          blendT: 1,
+          clock: 0,
+          speed: 1,
+          yaw: -0.38,
+          targetYaw: -0.38,
+          autoTurn: false,
+          bones: false,
+          // Gaze & natural blink
+          gazeX: 0,
+          gazeY: 0,
+          ptrNormX: 0,
+          ptrNormY: 0,
+          ptrActiveUntil: 0,
+          nextBlinkAt: performance.now() + 2400,
+          blinkVal: 0,
+          greetUntil: 0,
+          // Follow-cursor playground mode
+          petX: 0,
+          petY: 0,
+          petYaw: -0.3,
+          targetX: 0,
+          targetY: 0,
+          idleSec: 0,
+          petClip: 'sit',
+          // Voice & real-time lip-sync
+          voice: 'xiaoxiao',
           activeLineKey: null,
           isSpeaking: false,
           mouthOpen: 0,
-          mouthRound: 0,
-          // Smooth mood interpolation channels
-          eyeHappy: 0,
-          eyeWink: 0,
-          eyeSleepy: 0,
-          earFlop: 0,
-          // 3-stage blink
-          blinkVal: 0,
-          nextBlinkAt: performance.now() + 2100,
-          doubleBlinkQueued: false,
-          // Natural gaze + pointer tracking
-          ptrX: 0,
-          ptrY: 0,
-          ptrActiveUntil: 0,
-          idleGazeX: 0,
-          idleGazeY: 0,
-          nextGlanceAt: performance.now() + 2600,
-          gazeX: 0,
-          gazeY: 0,
-          headYaw: 0,
-          headPitch: 0,
-          // Coupled 2nd-order springs (ears, star charm, tail, jump)
-          starAng: 0, starVel: 0,
-          earLAng: 0, earLVel: 0, earLTip: 0, earLTipVel: 0,
-          earRAng: 0, earRVel: 0, earRTip: 0, earRTipVel: 0,
-          tailAng: 0, tailVel: 0,
-          jumpY: 0, jumpVel: 0, squash: 0, squashVel: 0,
-          waveBoost: 0,
-          patUntil: 0,
           simSpeechUntil: 0,
-          override: null,
         };
 
-        // --- Web Audio API Real-Time Lip-Sync ---
-        let audioCtx = null;
-        let analyser = null;
-        let timeData = null;
-        let freqData = null;
-        let activeSource = null;
-        let playToken = 0;
+        // --- Web Audio API Lip-Sync ---
+        let audioCtx = null, analyser = null, timeData = null, freqData = null, activeSource = null, playToken = 0;
         const audioBufferCache = new Map();
 
         function ensureAudioContext() {
@@ -1001,7 +2059,7 @@
             audioCtx = new Ctx();
             analyser = audioCtx.createAnalyser();
             analyser.fftSize = 512;
-            analyser.smoothingTimeConstant = 0.58;
+            analyser.smoothingTimeConstant = 0.56;
             timeData = new Uint8Array(analyser.fftSize);
             freqData = new Uint8Array(analyser.frequencyBinCount);
             analyser.connect(audioCtx.destination);
@@ -1010,16 +2068,19 @@
           return audioCtx;
         }
 
-        function moodLabel(m) {
-          return {
-            idle: '待机呼吸中',
-            happy: '开心笑眼',
-            wink: '眨眼歪耳',
-            wave: '柔和挥手',
-            cheer: '欢呼雀跃',
-            sleepy: '刚醒犯困',
-            talk: '认真讲故事',
-          }[m] || '待机呼吸中';
+        function setClip(nextClip) {
+          if (state.clip !== nextClip) {
+            state.prevClip = state.clip;
+            state.clip = nextClip;
+            state.blendT = 0;
+            state.clock = 0;
+          }
+          document.querySelectorAll('#clip-buttons button').forEach((b) => {
+            b.classList.toggle('active', b.dataset.clip === nextClip);
+          });
+          if (!state.isSpeaking) {
+            statusLabel.textContent = CLIPS[nextClip]?.label || '待机中';
+          }
         }
 
         function stopPlayback() {
@@ -1034,11 +2095,11 @@
           stopAudioBtn.hidden = true;
           speechBubble.classList.remove('speaking');
           statusDot.classList.remove('talking');
-          statusLabel.textContent = moodLabel(state.mood);
+          statusLabel.textContent = CLIPS[state.clip]?.label || '待机中';
           document.querySelectorAll('#line-buttons .line-btn').forEach((b) => b.classList.remove('playing'));
         }
 
-        async function playVoiceLine(key, suggestedMood) {
+        async function playVoiceLine(key, clipHint) {
           const myToken = ++playToken;
           if (activeSource) {
             try { activeSource.onended = null; activeSource.stop(); activeSource.disconnect(); } catch (_) {}
@@ -1049,14 +2110,11 @@
           speechBubble.classList.add('speaking');
           stopAudioBtn.hidden = false;
           statusDot.classList.add('talking');
-          statusLabel.textContent = '实时语音对口型中';
+          statusLabel.textContent = '实时自然人声对口型中';
           document.querySelectorAll('#line-buttons .line-btn').forEach((b) => {
             b.classList.toggle('playing', b.dataset.key === key);
           });
-
-          if (suggestedMood) setMood(suggestedMood, true);
-          if (suggestedMood === 'cheer') triggerJump(0.95);
-          else if (suggestedMood === 'wave') state.waveBoost = 1.0;
+          if (clipHint) setClip(clipHint);
 
           const ctx = ensureAudioContext();
           const url = `${AUDIO_BASE}/${state.voice}/${key}.mp3`;
@@ -1085,276 +2143,152 @@
               speechBubble.classList.remove('speaking');
               statusDot.classList.remove('talking');
               document.querySelectorAll('#line-buttons .line-btn').forEach((b) => b.classList.remove('playing'));
-              if (state.mood === 'talk' || state.mood === 'sleepy') setMood('idle');
-              else statusLabel.textContent = moodLabel(state.mood);
+              statusLabel.textContent = CLIPS[state.clip]?.label || '待机中';
             };
             src.start(0);
           } catch (_) {
             if (myToken !== playToken) return;
             state.isSpeaking = true;
-            state.simSpeechUntil = performance.now() + Math.max(2600, (LINES[key]?.length || 20) * 145);
-            statusLabel.textContent = '模拟口型演示中';
+            state.simSpeechUntil = performance.now() + Math.max(2600, (LINES[key]?.length || 20) * 140);
           }
         }
 
-        function setMood(nextMood, keepSpeaking) {
-          state.mood = nextMood;
-          document.querySelectorAll('#mood-buttons button').forEach((b) => {
-            b.classList.toggle('active', b.dataset.mood === nextMood);
-          });
-          if (!keepSpeaking && !state.isSpeaking) {
-            statusLabel.textContent = moodLabel(nextMood);
-          }
-          if (nextMood === 'cheer') {
-            triggerJump(1.0);
-            state.tailVel += 6.5;
-            state.starVel += 6.0;
-          } else if (nextMood === 'wink') {
-            state.earLVel -= 3.8;
-            state.earRVel += 2.2;
-          } else if (nextMood === 'happy') {
-            state.earLVel += 2.6;
-            state.earRVel -= 2.6;
-            state.tailVel += 4.5;
-          } else if (nextMood === 'wave') {
-            state.waveBoost = 1.0;
-          }
-        }
-
-        function triggerJump(strength = 1.0) {
-          state.jumpVel = -310 * strength;
-          state.squashVel = -0.55 * strength;
-          state.earLVel += 4.2 * strength;
-          state.earRVel -= 4.2 * strength;
-          state.starVel += 5.5 * strength;
-        }
-
-        function spawnSparkle(clientX, clientY) {
-          const rect = fxOverlay.getBoundingClientRect();
-          const x = clientX - rect.left;
-          const y = clientY - rect.top;
-          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          svg.setAttribute('viewBox', '-12 -12 24 24');
-          svg.classList.add('sparkle-fx');
-          svg.style.left = `${x}px`;
-          svg.style.top = `${y}px`;
-          svg.innerHTML = '<path d="M 0 -9 L 2.2 -2.2 L 9 0 L 2.2 2.2 L 0 9 L -2.2 2.2 L -9 0 L -2.2 -2.2 Z" fill="#FDE073" stroke="#5A3A33" stroke-width="1.6"/>';
-          fxOverlay.appendChild(svg);
-          const born = performance.now();
-          function step(now) {
-            const p = (now - born) / 680;
-            if (p >= 1) { svg.remove(); return; }
-            const sc = p < 0.3 ? 0.35 + p * 2.5 : 1.1 - (p - 0.3) * 0.9;
-            svg.style.transform = `translate(-50%, calc(-50% - ${p * 34}px)) scale(${Math.max(0.1, sc)}) rotate(${p * 40}deg)`;
-            svg.style.opacity = String(Math.max(0, 1 - p * 1.15));
-            requestAnimationFrame(step);
-          }
-          requestAnimationFrame(step);
-        }
-
-        // Direct interactive touch on the bunny
-        canvas.addEventListener('click', (e) => {
+        // --- Drag-to-Rotate 360° & Pointer Follow ---
+        let dragging = false, dragStartX = 0, dragStartYaw = 0, dragMoved = false;
+        canvas.addEventListener('pointerdown', (e) => {
           const rect = canvas.getBoundingClientRect();
-          const rx = ((e.clientX - rect.left) / rect.width) * ATLAS.rigW;
-          const ry = ((e.clientY - rect.top) / rect.height) * ATLAS.rigH;
-          spawnSparkle(e.clientX, e.clientY);
-
-          if (rx > 316 && rx < 380 && ry > 532 && ry < 612) {
-            state.starVel += 9.5;
+          const lx = e.clientX - rect.left, ly = e.clientY - rect.top;
+          if (state.playMode === 'follow') {
+            state.targetX = lx;
+            state.targetY = ly;
+            state.idleSec = 0;
+            state.greetUntil = performance.now() + 1200;
             return;
           }
-          if (ry < 225) {
-            state.earLVel += rx < 220 ? -5.8 : 3.2;
-            state.earRVel += rx >= 220 ? 5.8 : -3.2;
-            state.patUntil = performance.now() + 1200;
-            return;
-          }
-          if (ry < 410) {
-            state.patUntil = performance.now() + 1400;
-            state.earLVel += 3.2;
-            state.earRVel -= 3.2;
-            state.tailVel += 6.2;
-            state.squashVel += 0.42;
-            return;
-          }
-          triggerJump(0.75);
-          state.waveBoost = 1.0;
+          dragging = true;
+          dragMoved = false;
+          dragStartX = e.clientX;
+          dragStartYaw = state.targetYaw;
+          state.autoTurn = false;
+          document.getElementById('auto-turn-btn').classList.remove('active');
+          canvas.setPointerCapture(e.pointerId);
         });
 
-        window.addEventListener('pointermove', (e) => {
+        canvas.addEventListener('pointermove', (e) => {
           const rect = canvas.getBoundingClientRect();
           if (!rect.width) return;
-          state.ptrX = clamp((e.clientX - (rect.left + rect.width * 0.48)) / (rect.width * 0.85), -1, 1);
-          state.ptrY = clamp((e.clientY - (rect.top + rect.height * 0.44)) / (rect.height * 0.85), -1, 1);
-          state.ptrActiveUntil = performance.now() + 3500;
+          const lx = e.clientX - rect.left, ly = e.clientY - rect.top;
+          state.ptrNormX = clamp((lx - rect.width * 0.5) / (rect.width * 0.45), -1, 1);
+          state.ptrNormY = clamp((rect.height * 0.52 - ly) / (rect.height * 0.45), -1, 1);
+          state.ptrActiveUntil = performance.now() + 3000;
+
+          if (state.playMode === 'follow') {
+            state.targetX = lx;
+            state.targetY = clamp(ly, 180, rect.height - 45);
+            state.idleSec = 0;
+            return;
+          }
+          if (dragging) {
+            const dx = e.clientX - dragStartX;
+            if (Math.abs(dx) > 4) dragMoved = true;
+            state.targetYaw = wrapAngle(dragStartYaw + dx * 0.013);
+            state.yaw = state.targetYaw;
+            document.querySelectorAll('#dir-buttons button').forEach((b) => b.classList.remove('active'));
+          }
         });
 
-        // UI buttons
-        document.getElementById('voice-buttons').addEventListener('click', (e) => {
-          const btn = e.target.closest('button[data-voice]');
+        canvas.addEventListener('pointerup', () => {
+          if (dragging && !dragMoved) {
+            state.greetUntil = performance.now() + 1350;
+          }
+          dragging = false;
+        });
+
+        // --- Bind Control Panels ---
+        document.getElementById('play-mode-tabs').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-playmode]');
           if (!btn) return;
-          state.voice = btn.dataset.voice;
-          document.querySelectorAll('#voice-buttons button').forEach((b) => b.classList.toggle('active', b === btn));
-          playVoiceLine(state.activeLineKey || 'sys_sound_test', state.activeLineKey ? state.mood : 'wave');
+          state.playMode = btn.dataset.playmode;
+          document.querySelectorAll('#play-mode-tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+          const rect = canvas.getBoundingClientRect();
+          state.petX = rect.width * 0.5;
+          state.petY = rect.height * 0.72;
+          state.targetX = state.petX;
+          state.targetY = state.petY;
+          state.idleSec = 0;
+          stageHint.textContent = state.playMode === 'follow'
+            ? '移动鼠标或点触屏幕，小豆豆兔会迈着小跳步跟过来，停久了还会自己趴下睡觉'
+            : '左右拖拽自由 360° 转身 · 点击小兔子会开心打招呼';
+        });
+
+        const bindSingleGroup = (id, attr, onSelect) => {
+          const wrap = document.getElementById(id);
+          wrap.addEventListener('click', (e) => {
+            const btn = e.target.closest(`button[data-${attr}]`);
+            if (!btn) return;
+            wrap.querySelectorAll(`button[data-${attr}]`).forEach((b) => b.classList.toggle('active', b === btn));
+            onSelect(btn.dataset[attr], btn);
+          });
+        };
+
+        bindSingleGroup('look-buttons', 'look', (v) => { state.look = v; });
+        bindSingleGroup('clip-buttons', 'clip', (v) => {
+          if (state.playMode === 'follow') {
+            document.querySelector('[data-playmode="stage"]').click();
+          }
+          setClip(v);
+        });
+        bindSingleGroup('dir-buttons', 'yaw', (v) => {
+          state.autoTurn = false;
+          document.getElementById('auto-turn-btn').classList.remove('active');
+          state.targetYaw = parseFloat(v);
+        });
+        bindSingleGroup('speed-buttons', 'speed', (v) => { state.speed = parseFloat(v); });
+        bindSingleGroup('coat-buttons', 'coat', (v) => { state.coat = v; });
+        bindSingleGroup('outfit-buttons', 'outfit', (v) => { state.outfit = v; });
+        bindSingleGroup('voice-buttons', 'voice', (v) => {
+          state.voice = v;
+          playVoiceLine(state.activeLineKey || 'sys_sound_test', state.activeLineKey ? state.clip : 'wave');
+        });
+
+        document.getElementById('auto-turn-btn').addEventListener('click', (e) => {
+          state.autoTurn = !state.autoTurn;
+          e.currentTarget.classList.toggle('active', state.autoTurn);
+        });
+        document.getElementById('bones-btn').addEventListener('click', (e) => {
+          state.bones = !state.bones;
+          e.currentTarget.classList.toggle('active', state.bones);
         });
         document.getElementById('line-buttons').addEventListener('click', (e) => {
           const btn = e.target.closest('button[data-key]');
-          if (btn) playVoiceLine(btn.dataset.key, btn.dataset.mood);
+          if (btn) playVoiceLine(btn.dataset.key, btn.dataset.clip);
         });
         stopAudioBtn.addEventListener('click', stopPlayback);
-        document.getElementById('mood-buttons').addEventListener('click', (e) => {
-          const btn = e.target.closest('button[data-mood]');
-          if (btn) setMood(btn.dataset.mood);
-        });
-        document.getElementById('outfit-buttons').addEventListener('click', (e) => {
-          const btn = e.target.closest('button[data-outfit]');
-          if (!btn) return;
-          state.outfit = btn.dataset.outfit;
-          document.querySelectorAll('#outfit-buttons button').forEach((b) => b.classList.toggle('active', b === btn));
-          triggerJump(0.45);
-          state.starVel += 4.5;
-        });
 
-        // Expose deterministic snapshot hook for visual QA
-        window.__setDemoState = (opts) => {
-          state.override = opts || null;
-          if (opts?.outfit) state.outfit = opts.outfit;
-          if (opts?.mood) setMood(opts.mood, true);
-        };
-
-        // --- Biomechanical Skeletal Deformers ---
-        function evalBodyDeform(x, y, p) {
-          // Height factor: 0 at feet (y>=640), smoothly ramps to 1 at shoulders (y<=412)
-          const hT = smoothstep(642, 412, y);
-          // Organic ribcage breathing expansion
-          const chestBell = Math.exp(-Math.pow((y - 472) / 62, 2)) * Math.exp(-Math.pow((x - 236) / 110, 2));
-          let nx = x + (x - 236) * p.breath * 0.017 * chestBell;
-          let ny = y - p.breath * 4.4 * hT;
-
-          // Smooth curved spine sway (zero foot sliding!)
-          const swayCurve = hT * hT * 0.68 + hT * 0.32;
-          nx += p.bodySway * 6.8 * swayCurve;
-          // Gentle spine roll around hips
-          if (hT > 0.001) {
-            const ang = p.bodySway * 0.026 * hT;
-            [nx, ny] = rotAround(nx, ny, 236, 615, ang);
-          }
-
-          // RIGHT WAVING ARM: 3-joint continuous spline skinning (shoulder -> elbow -> wrist/paw)
-          const axR = x - 306, ayR = y - 438;
-          const uR = clamp((axR * 0.757 + ayR * -0.653) / 140, 0, 1);
-          const perpR = Math.abs(axR * 0.653 + ayR * 0.757);
-          const maskR = smoothstep(0.01, 0.24, uR) * smoothstep(64, 34, perpR);
-          if (maskR > 0.001) {
-            let rx = nx, ry = ny;
-            // Shoulder bend (continuous cloth stretch)
-            const a1 = p.armRShoulder * smoothstep(0.0, 0.45, uR);
-            [rx, ry] = rotAround(rx, ry, 314, 424, a1);
-            // Forearm / elbow wave (delayed overlapping phase)
-            const a2 = p.armRElbow * smoothstep(0.26, 0.80, uR);
-            [rx, ry] = rotAround(rx, ry, 356, 404, a2);
-            // Wrist / paw soft follow-through
-            const a3 = p.armRWrist * smoothstep(0.60, 1.0, uR);
-            [rx, ry] = rotAround(rx, ry, 382, 378, a3);
-            nx = nx + (rx - nx) * maskR;
-            ny = ny + (ry - ny) * maskR;
-          }
-
-          // LEFT RESTING ARM: 2-joint continuous spline skinning
-          const axL = x - 168, ayL = y - 422;
-          const uL = clamp((axL * -0.661 + ayL * 0.750) / 120, 0, 1);
-          const perpL = Math.abs(axL * 0.750 + ayL * 0.661);
-          const maskL = smoothstep(0.01, 0.25, uL) * smoothstep(52, 26, perpL) * smoothstep(542, 514, y);
-          if (maskL > 0.001) {
-            let lx = nx, ly = ny;
-            const b1 = p.armLShoulder * smoothstep(0.0, 0.55, uL);
-            [lx, ly] = rotAround(lx, ly, 164, 428, b1);
-            const b2 = p.armLElbow * smoothstep(0.35, 1.0, uL);
-            [lx, ly] = rotAround(lx, ly, 126, 466, b2);
-            nx = nx + (lx - nx) * maskL;
-            ny = ny + (ly - ny) * maskL;
-          }
-
-          return applyRootTransform(nx, ny, p);
-        }
-
-        function evalHeadDeform(x, y, p) {
-          let nx = x + p.neckDx;
-          let ny = y + p.neckDy + p.headFloatY;
-
-          // Live2D 2.5D volumetric head turn (center face shifts faster than outer silhouette!)
-          const dx = x - 236, dy = y - 308;
-          const r2 = (dx / 112) * (dx / 112) + (dy / 96) * (dy / 96);
-          const faceBell = Math.exp(-r2 * 1.05);
-          nx += p.headYaw * (10.5 * faceBell + 2.4);
-          ny += p.headPitch * (8.5 * faceBell + 1.8);
-          // Subtle far-cheek foreshortening for authentic 2.5D turn feel
-          nx += -p.headYaw * dx * 0.016 * (1.0 - faceBell * 0.75);
-
-          // Organic Disney speech squash-and-stretch (chin drops gently, cheeks lift softly!)
-          if (p.mouthOpen > 0.005) {
-            const jawW = smoothstep(326, 396, y) * Math.exp(-Math.pow((x - 244) / 76, 2));
-            ny += p.mouthOpen * 3.8 * jawW;
-            const cheekW = Math.exp(-Math.pow((y - 344) / 30, 2)) * (
-              Math.exp(-Math.pow((x - 148) / 38, 2)) + Math.exp(-Math.pow((x - 322) / 34, 2))
-            );
-            ny -= p.mouthOpen * 1.8 * cheekW;
-          }
-
-          // Smooth roll around deformed neck pivot
-          [nx, ny] = rotAround(nx, ny, 236 + p.neckDx, 398 + p.neckDy, p.headRoll);
-          return applyRootTransform(nx, ny, p);
-        }
-
-        function evalEarDeform(x, y, rootX, rootY, dirX, dirY, len, baseAng, tipAng, p) {
-          // Project along ear axis from skull root -> ear tip for genuine smooth curved bend!
-          const vx = x - rootX, vy = y - rootY;
-          const along = vx * dirX + vy * dirY;
-          const perp = vx * -dirY + vy * dirX;
-          const u = clamp(along / len, 0, 1.15);
-
-          // Integrate curved spine tangent angle: θ(s) = baseAng*s + tipAng*s^2
-          const angAt = baseAng * Math.pow(u, 1.05) + tipAng * Math.pow(u, 2.05);
-          // Curved spine centerline offset (smooth quadratic arc, preserves arc length!)
-          const bendLat = len * (0.48 * baseAng * Math.pow(u, 1.95) + 0.30 * tipAng * Math.pow(u, 2.85));
-          const shorten = len * 0.22 * angAt * angAt * u;
-
-          // Tangent normal rotated by angAt so ear width stays natural without pinching
-          const c = Math.cos(angAt), s = Math.sin(angAt);
-          const nDirX = dirX * c - dirY * s;
-          const nDirY = dirX * s + dirY * c;
-          const nPerpX = -nDirY, nPerpY = nDirX;
-
-          const ex = rootX + dirX * (along - shorten) + (-dirY) * bendLat + nPerpX * perp;
-          const ey = rootY + dirY * (along - shorten) + (dirX) * bendLat + nPerpY * perp;
-
-          // Inherit head 2.5D & neck transform cleanly!
-          return evalHeadDeform(ex, ey, p);
-        }
-
-        function applyRootTransform(x, y, p) {
-          // Global elastic squash & stretch + jump around floor contact (242, 656)
-          const sx = 1.0 + p.squash;
-          const sy = 1.0 - p.squash;
-          const rx = 242 + (x - 242) * sx;
-          const ry = 656 + (y - 656) * sy + p.jumpY;
-          return [rx, ry];
-        }
-
-        // --- Main 60fps Animation Loop ---
-        let lastTime = performance.now();
+        // --- Main 60fps Loop ---
+        let lastNow = performance.now();
         function frame(now) {
-          const dt = Math.min(0.05, (now - lastTime) / 1000);
-          lastTime = now;
-          const t = state.override?.t ?? (now / 1000);
+          const dt = Math.min(0.05, (now - lastNow) / 1000);
+          lastNow = now;
 
-          // 1. Live Web Audio Lip-Sync Analysis
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cssW = canvas.clientWidth || 600;
+          const cssH = canvas.clientHeight || 580;
+          const W = Math.round(cssW * dpr), H = Math.round(cssH * dpr);
+          if (canvas.width !== W || canvas.height !== H) {
+            canvas.width = W;
+            canvas.height = H;
+            if (!state.petX) {
+              state.petX = cssW * 0.5;
+              state.petY = cssH * 0.72;
+              state.targetX = state.petX;
+              state.targetY = state.petY;
+            }
+          }
+
+          // 1. Real-time Audio RMS Lip-Sync
           let targetOpen = 0;
-          let targetRound = 0.25;
-          if (state.override && typeof state.override.mouthOpen === 'number') {
-            targetOpen = state.override.mouthOpen;
-            targetRound = state.override.mouthRound ?? 0.2;
-          } else if (state.isSpeaking && analyser && activeSource) {
+          if (state.isSpeaking && analyser && activeSource) {
             analyser.getByteTimeDomainData(timeData);
             let sumSq = 0;
             for (let i = 0; i < timeData.length; i++) {
@@ -1362,375 +2296,135 @@
               sumSq += v * v;
             }
             const rms = Math.sqrt(sumSq / timeData.length);
-            targetOpen = clamp((rms - 0.013) * 8.2, 0, 1);
+            targetOpen = clamp((rms - 0.012) * 8.5, 0, 1);
 
             analyser.getByteFrequencyData(freqData);
-            let low = 0, high = 0;
-            for (let i = 2; i < 15; i++) low += freqData[i];
-            for (let i = 15; i < 52; i++) high += freqData[i];
-            targetRound = clamp((low / (low + high + 1) - 0.34) * 2.4, 0, 1);
-
             for (let i = 0; i < voiceBars.length; i++) {
               const bVal = freqData[4 + i * 7] || 0;
-              voiceBars[i].style.height = `${(5 + Math.min(16, (bVal / 255) * 18 + targetOpen * 5)).toFixed(0)}px`;
+              voiceBars[i].style.height = `${(5 + Math.min(15, (bVal / 255) * 17 + targetOpen * 5)).toFixed(0)}px`;
             }
           } else if (state.simSpeechUntil > now) {
-            const syl = Math.max(0, Math.sin(t * 14.5) * 0.55 + Math.sin(t * 23.2) * 0.35 + 0.25);
-            targetOpen = Math.min(1, syl * (Math.sin(t * 2.3) > -0.65 ? 1 : 0));
-            targetRound = 0.45 + 0.45 * Math.sin(t * 5.1);
-            voiceBars.forEach((bar, i) => (bar.style.height = `${(5 + targetOpen * (9 + (i % 2) * 6)).toFixed(0)}px`));
+            const t = now / 1000;
+            const syl = Math.max(0, Math.sin(t * 13.5) * 0.55 + Math.sin(t * 21.8) * 0.35 + 0.25);
+            targetOpen = Math.min(1, syl * (Math.sin(t * 2.4) > -0.65 ? 1 : 0));
+            voiceBars.forEach((bar, i) => (bar.style.height = `${(5 + targetOpen * (8 + (i % 2) * 6)).toFixed(0)}px`));
           } else {
             if (state.simSpeechUntil > 0 && now >= state.simSpeechUntil) stopPlayback();
             voiceBars.forEach((bar) => (bar.style.height = '6px'));
           }
+          state.mouthOpen += (targetOpen - state.mouthOpen) * (targetOpen > state.mouthOpen ? 0.46 : 0.24);
 
-          const rate = targetOpen > state.mouthOpen ? 0.44 : 0.22;
-          state.mouthOpen += (targetOpen - state.mouthOpen) * (state.override ? 1.0 : rate);
-          state.mouthRound += (targetRound - state.mouthRound) * (state.override ? 1.0 : 0.22);
-
-          // 2. Natural 3-stage blink (open -> half -> closed -> half -> open)
-          if (state.override && typeof state.override.blink === 'number') {
-            state.blinkVal = state.override.blink;
-          } else if (now >= state.nextBlinkAt) {
-            const elapsed = now - state.nextBlinkAt;
-            const dur = 185;
-            if (elapsed < dur) {
-              // Fast close, slightly gentler open!
-              const u = elapsed / dur;
-              state.blinkVal = u < 0.42 ? smoothstep(0, 0.42, u) : 1.0 - smoothstep(0.42, 1.0, u);
+          // 2. Natural periodic blink
+          if (now >= state.nextBlinkAt) {
+            const el = now - state.nextBlinkAt;
+            if (el < 170) {
+              const u = el / 170;
+              state.blinkVal = u < 0.45 ? smoothstep(0, 0.45, u) : 1 - smoothstep(0.45, 1, u);
             } else {
               state.blinkVal = 0;
-              if (state.doubleBlinkQueued) {
-                state.doubleBlinkQueued = false;
-                state.nextBlinkAt = now + 230;
-              } else {
-                state.doubleBlinkQueued = Math.random() < 0.26;
-                state.nextBlinkAt = now + 2600 + Math.random() * 2800;
+              state.nextBlinkAt = now + 2600 + Math.random() * 2800;
+            }
+          }
+
+          // 3. Gaze tracking
+          const usePtr = now < state.ptrActiveUntil && state.playMode === 'stage';
+          const tGX = usePtr ? state.ptrNormX : Math.sin(now * 0.0007) * 0.25;
+          const tGY = usePtr ? state.ptrNormY : Math.cos(now * 0.0005) * 0.15;
+          state.gazeX += (tGX - state.gazeX) * (1 - Math.pow(0.015, dt));
+          state.gazeY += (tGY - state.gazeY) * (1 - Math.pow(0.015, dt));
+
+          // 4. Advance animation clip or Cursor-Following Pet AI!
+          let drawX = cssW * 0.5;
+          let drawY = cssH * 0.725;
+          let drawScale = Math.min(cssW / 185, cssH / 195);
+          let pose;
+
+          if (state.playMode === 'follow') {
+            drawScale = Math.min(cssW / 290, cssH / 290, 2.05);
+            const dx = state.targetX - state.petX;
+            const dy = state.targetY - state.petY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > 44) {
+              state.idleSec = 0;
+              const desiredYaw = Math.atan2(dx, dy / Math.max(0.38, SE));
+              state.petYaw += wrapAngle(desiredYaw - state.petYaw) * Math.min(1, dt * 10);
+              const spd = clamp(dist * 2.1, 110, 290);
+              state.petX += (dx / dist) * spd * dt;
+              state.petY += (dy / dist) * spd * dt;
+              if (state.petClip !== 'hop') {
+                state.prevClip = state.petClip;
+                state.petClip = 'hop';
+                state.blendT = 0;
+              }
+            } else {
+              state.idleSec += dt;
+              const nextIdle = now < state.greetUntil ? 'wave' : (state.idleSec > 5.5 ? 'sleep' : 'sit');
+              if (state.petClip !== nextIdle) {
+                state.prevClip = state.petClip;
+                state.petClip = nextIdle;
+                state.blendT = 0;
               }
             }
-          }
 
-          // 3. Spontaneous living eye glances (micro-saccades when pointer idle)
-          if (now >= state.nextGlanceAt) {
-            state.idleGazeX = (Math.random() - 0.5) * 0.85;
-            state.idleGazeY = (Math.random() - 0.5) * 0.55;
-            state.nextGlanceAt = now + 2400 + Math.random() * 3400;
-            // Tiny cute ear twitch accompanying glance
-            if (Math.random() < 0.45) {
-              state.earLVel += (Math.random() - 0.5) * 2.2;
-              state.earRVel += (Math.random() - 0.5) * 2.2;
-            }
-          }
-          const usePtr = now < state.ptrActiveUntil;
-          const targetGX = state.override?.gazeX ?? (usePtr ? state.ptrX : state.idleGazeX);
-          const targetGY = state.override?.gazeY ?? (usePtr ? state.ptrY : state.idleGazeY);
-          const gEase = 1.0 - Math.pow(0.015, dt);
-          state.gazeX += (targetGX - state.gazeX) * (state.override ? 1.0 : gEase);
-          state.gazeY += (targetGY - state.gazeY) * (state.override ? 1.0 : gEase);
-
-          // 4. Smooth mood transitions
-          const activeMood = now < state.patUntil ? 'happy' : state.mood;
-          const mEase = state.override ? 1.0 : (1.0 - Math.pow(0.001, dt));
-          const tHappy  = (activeMood === 'happy' || activeMood === 'cheer') ? 1 : 0;
-          const tWink   = activeMood === 'wink' ? 1 : 0;
-          const tSleepy = activeMood === 'sleepy' ? 1 : 0;
-          state.eyeHappy  += (tHappy  - state.eyeHappy)  * mEase;
-          state.eyeWink   += (tWink   - state.eyeWink)   * mEase;
-          state.eyeSleepy += (tSleepy - state.eyeSleepy) * mEase;
-          state.earFlop   += (tWink   - state.earFlop)   * mEase;
-
-          // 5. Layered multi-harmonic organic motion (non-mechanical!)
-          const breath = Math.sin(t * 1.65) * 0.72 + Math.sin(t * 0.73 + 1.1) * 0.28;
-          const bodySway = Math.sin(t * 0.92) * 0.65 + Math.sin(t * 1.48 + 0.6) * 0.35;
-          const talk = state.mouthOpen;
-
-          // 2.5D head turn follows gaze + conversational nods
-          const targetYaw = clamp(state.gazeX * 0.68 + Math.sin(t * 0.67) * 0.22, -1, 1);
-          const targetPitch = clamp(state.gazeY * 0.55 - breath * 0.14 + talk * Math.sin(t * 5.8) * 0.32 + state.eyeSleepy * 0.35, -1, 1);
-          state.headYaw += (targetYaw - state.headYaw) * (state.override ? 1.0 : (1.0 - Math.pow(0.04, dt)));
-          state.headPitch += (targetPitch - state.headPitch) * (state.override ? 1.0 : (1.0 - Math.pow(0.04, dt)));
-
-          const headRoll =
-            Math.sin(t * 1.08 + 0.4) * 0.036 +
-            Math.sin(t * 0.53) * 0.018 +
-            state.gazeX * 0.025 +
-            state.eyeWink * -0.075 +
-            state.eyeSleepy * 0.065 +
-            talk * Math.sin(t * 5.4) * 0.042;
-          const headFloatY = breath * -1.8 - talk * 2.4 + state.eyeSleepy * 4.5;
-
-          // 6. Coupled 2nd-order spring physics (jump, squash, ears + tip lag, star pendulum, tail)
-          if (state.jumpY < 0 || state.jumpVel < 0) {
-            state.jumpVel += 1180 * dt;
-            state.jumpY += state.jumpVel * dt;
-            if (state.jumpY >= 0) {
-              state.jumpY = 0;
-              state.jumpVel = 0;
-              state.squashVel += 0.95; // soft landing squash!
-              state.starVel -= 5.2;
-              state.earLVel -= 3.2;
-              state.earRVel += 3.2;
-            }
-          }
-          state.squashVel += (-state.squash * 95 - state.squashVel * 11) * dt;
-          state.squash += state.squashVel * dt;
-
-          // Star charm pendulum driven by sway & inertia
-          const starTarget = -bodySway * 0.11;
-          state.starVel += ((starTarget - state.starAng) * 32 - state.starVel * 3.8) * dt;
-          state.starAng += state.starVel * dt;
-
-          // Ears: base follows head tilt & speech perk; tip lags behind base for silky curved whip!
-          const earLBaseTarget = -headRoll * 0.75 - talk * 0.085 - state.eyeSleepy * 0.14 - state.earFlop * 0.42 + Math.sin(t * 1.4 - 0.5) * 0.04;
-          const earRBaseTarget = -headRoll * 0.75 + talk * 0.085 + state.eyeSleepy * 0.14 + Math.sin(t * 1.4 + 0.7) * 0.045;
-          state.earLVel += ((earLBaseTarget - state.earLAng) * 42 - state.earLVel * 6.2) * dt;
-          state.earLAng += state.earLVel * dt;
-          state.earLTipVel += ((state.earLAng * 0.95 - state.earLTip) * 28 - state.earLTipVel * 5.2) * dt;
-          state.earLTip += state.earLTipVel * dt;
-
-          state.earRVel += ((earRBaseTarget - state.earRAng) * 42 - state.earRVel * 6.2) * dt;
-          state.earRAng += state.earRVel * dt;
-          state.earRTipVel += ((state.earRAng * 0.95 - state.earRTip) * 28 - state.earRTipVel * 5.2) * dt;
-          state.earRTip += state.earRTipVel * dt;
-
-          // Tail spring wag
-          const tailTarget = Math.sin(t * 2.6) * 0.07 + (activeMood === 'happy' || activeMood === 'cheer' ? Math.sin(t * 8.5) * 0.14 : 0);
-          state.tailVel += ((tailTarget - state.tailAng) * 46 - state.tailVel * 5.8) * dt;
-          state.tailAng += state.tailVel * dt;
-
-          state.waveBoost *= Math.pow(0.24, dt);
-
-          // Overlapping-action arm kinematics (shoulder leads -> elbow trails -> wrist/paw trails!)
-          const waveStrength = clamp((activeMood === 'wave' ? 1.0 : activeMood === 'cheer' ? 1.25 : 0) + state.waveBoost, 0, 1.3);
-          const waveSpeed = activeMood === 'cheer' ? 7.6 : 5.6;
-          const armRShoulder =
-            waveStrength * (Math.sin(t * waveSpeed) * 0.13 - 0.08) +
-            (1 - Math.min(1, waveStrength)) * (Math.sin(t * 1.65 - 0.3) * 0.045 - talk * 0.065 + state.eyeSleepy * 0.12);
-          const armRElbow =
-            waveStrength * (Math.sin(t * waveSpeed - 0.55) * 0.19) +
-            (1 - Math.min(1, waveStrength)) * (Math.sin(t * 1.65 - 0.85) * 0.05 - talk * 0.055);
-          const armRWrist =
-            waveStrength * (Math.sin(t * waveSpeed - 1.1) * 0.22) +
-            (1 - Math.min(1, waveStrength)) * (Math.sin(t * 1.65 - 1.35) * 0.045);
-
-          const armLShoulder =
-            activeMood === 'cheer'
-              ? 0.24 + Math.sin(t * 7.6 + Math.PI) * 0.12
-              : Math.sin(t * 1.65 + 0.5) * 0.045 + talk * 0.035;
-          const armLElbow =
-            activeMood === 'cheer'
-              ? 0.14 + Math.sin(t * 7.6 + Math.PI - 0.6) * 0.12
-              : Math.sin(t * 1.65 - 0.2) * 0.04;
-
-          if (!atlasReady) {
-            requestAnimationFrame(frame);
-            return;
-          }
-
-          // Compute live rig parameter bundle
-          const rigP = {
-            breath,
-            bodySway,
-            armRShoulder,
-            armRElbow,
-            armRWrist,
-            armLShoulder,
-            armLElbow,
-            headYaw: state.headYaw,
-            headPitch: state.headPitch,
-            headRoll,
-            headFloatY,
-            mouthOpen: state.mouthOpen,
-            jumpY: state.jumpY,
-            squash: state.squash,
-            neckDx: 0,
-            neckDy: 0,
-          };
-
-          // Compute exact neck anchor displacement from body mesh (before root jump/squash!)
-          const neckRaw = (() => {
-            const tmp = { ...rigP, jumpY: 0, squash: 0 };
-            return evalBodyDeform(236, 398, tmp);
-          })();
-          rigP.neckDx = neckRaw[0] - 236;
-          rigP.neckDy = neckRaw[1] - 398;
-
-          // --- Update All Subdivided Meshes ---
-          // Shadow
-          {
-            const m = meshes.shadow;
-            const shScale = clamp(1.0 + state.jumpY / 210, 0.68, 1.05);
-            const cx = 245 + bodySway * 3.0;
-            const cy = 658;
-            for (let i = 0; i < m.vCount; i++) {
-              m.posData[i * 2] = cx + (m.restX[i] - 245) * shScale;
-              m.posData[i * 2 + 1] = cy + (m.restY[i] - 659) * shScale;
-            }
-          }
-
-          // Body (continuous torso + breathing + both spline-skinned arms!)
-          {
-            const m = meshes.body;
-            for (let i = 0; i < m.vCount; i++) {
-              const [nx, ny] = evalBodyDeform(m.restX[i], m.restY[i], rigP);
-              m.posData[i * 2] = nx;
-              m.posData[i * 2 + 1] = ny;
-            }
-          }
-
-          // Fluffy Tail (anchored to hip + elastic wag)
-          {
-            const m = meshes.tail;
-            const hipAnchor = evalBodyDeform(142, 558, { ...rigP, jumpY: 0, squash: 0 });
-            const tdx = hipAnchor[0] - 142, tdy = hipAnchor[1] - 558;
-            for (let i = 0; i < m.vCount; i++) {
-              const x = m.restX[i], y = m.restY[i];
-              const u = smoothstep(144, 100, x);
-              const ang = state.tailAng * (0.35 + 0.65 * u);
-              let [tx, ty] = rotAround(x, y, 142, 558, ang);
-              [tx, ty] = applyRootTransform(tx + tdx, ty + tdy, rigP);
-              m.posData[i * 2] = tx;
-              m.posData[i * 2 + 1] = ty;
-            }
-          }
-
-          // Dangling Star Charm (real gravity pendulum + cord flex!)
-          {
-            const m = meshes.star;
-            const sAnchor = evalBodyDeform(329, 546, { ...rigP, jumpY: 0, squash: 0 });
-            const sdx = sAnchor[0] - 329, sdy = sAnchor[1] - 546;
-            for (let i = 0; i < m.vCount; i++) {
-              const x = m.restX[i], y = m.restY[i];
-              const u = clamp((y - 544) / 58, 0, 1);
-              const ang = state.starAng * (0.45 + 0.72 * Math.pow(u, 1.15));
-              let [sx, sy] = rotAround(x, y, 329, 546, ang);
-              [sx, sy] = applyRootTransform(sx + sdx, sy + sdy, rigP);
-              m.posData[i * 2] = sx;
-              m.posData[i * 2 + 1] = sy;
-            }
-          }
-
-          // Left Ear Upright (curved 2-stage spring spline!)
-          {
-            const m = meshes.ear_l_up;
-            const tipDelta = (state.earLTip - state.earLAng) * 1.45 + state.earLAng * 0.45;
-            for (let i = 0; i < m.vCount; i++) {
-              const [ex, ey] = evalEarDeform(
-                m.restX[i], m.restY[i], 158, 210, -0.37, -0.929, 162,
-                state.earLAng, tipDelta, rigP
-              );
-              m.posData[i * 2] = ex;
-              m.posData[i * 2 + 1] = ey;
-            }
-          }
-
-          // Left Ear Flopped (for wink mode, with soft floppy tip bounce!)
-          if (state.earFlop > 0.005) {
-            const m = meshes.ear_l_flop;
-            const fAng = (state.earLTip * 0.65) + Math.sin(t * 2.1) * 0.035;
-            for (let i = 0; i < m.vCount; i++) {
-              const [ex, ey] = evalEarDeform(
-                m.restX[i], m.restY[i], 162, 206, -0.78, -0.625, 118,
-                fAng * 0.55, fAng * 0.9, rigP
-              );
-              m.posData[i * 2] = ex;
-              m.posData[i * 2 + 1] = ey;
-            }
-          }
-
-          // Right Ear Upright (curved 2-stage spring spline!)
-          {
-            const m = meshes.ear_r;
-            const tipDelta = (state.earRTip - state.earRAng) * 1.45 + state.earRAng * 0.45;
-            for (let i = 0; i < m.vCount; i++) {
-              const [ex, ey] = evalEarDeform(
-                m.restX[i], m.restY[i], 274, 198, 0.178, -0.984, 158,
-                state.earRAng, tipDelta, rigP
-              );
-              m.posData[i * 2] = ex;
-              m.posData[i * 2 + 1] = ey;
-            }
-          }
-
-          // Head (Live2D 2.5D perspective + speech jaw/cheek elasticity!)
-          {
-            const m = meshes.head;
-            for (let i = 0; i < m.vCount; i++) {
-              const [hx, hy] = evalHeadDeform(m.restX[i], m.restY[i], rigP);
-              m.posData[i * 2] = hx;
-              m.posData[i * 2 + 1] = hy;
-            }
-          }
-
-          // --- Compute Smooth Multi-Frame Eye & Mouth Shader Weights ---
-          // 3-stage blink: blinkVal 0 -> 0.5 ramps sleepy (half-lid); 0.5 -> 1.0 ramps closed!
-          const b = state.blinkVal;
-          const blinkSleepy = b < 0.5 ? b * 2.0 : (1.0 - b) * 2.0;
-          const blinkClosed = clamp((b - 0.38) / 0.62, 0, 1);
-
-          // Combine mood eyes + blink cleanly (no blinking over already-happy eyes)
-          const nonHappy = 1.0 - state.eyeHappy;
-          const wHappy  = state.eyeHappy;
-          const wWink   = state.eyeWink * nonHappy * (1.0 - blinkClosed);
-          const wClosed = blinkClosed * nonHappy;
-          const wSleepy = Math.max(state.eyeSleepy * nonHappy * (1.0 - blinkClosed), blinkSleepy * nonHappy * (1.0 - state.eyeWink));
-
-          // Smooth 5-viseme mouth weights from continuous (mouthOpen, mouthRound)
-          const happyIdleOpen = (activeMood === 'happy' || activeMood === 'cheer') && !state.isSpeaking && !state.override
-            ? 0.88 : 0.0;
-          const mo = Math.max(state.mouthOpen, happyIdleOpen);
-          const mr = state.mouthRound;
-
-          let mSmall = 0, mRound = 0, mMid = 0, mWide = 0;
-          if (mo > 0.02) {
-            if (mo < 0.34) {
-              const f = smoothstep(0.02, 0.34, mo);
-              mSmall = f * (1.0 - mr * 0.65);
-              mRound = f * (mr * 0.65);
-            } else if (mo < 0.68) {
-              const f = smoothstep(0.34, 0.68, mo);
-              mSmall = (1.0 - f) * (1.0 - mr * 0.65);
-              mRound = (1.0 - f) * (mr * 0.65) + f * (mr * 0.35);
-              mMid   = f * (1.0 - mr * 0.35);
+            state.clock += dt * state.speed;
+            state.blendT = Math.min(1, state.blendT + dt * 5.5);
+            const cDef = CLIPS[state.petClip];
+            const pCur = cDef.pose((state.clock / cDef.duration) % 1);
+            if (state.blendT < 1 && CLIPS[state.prevClip]) {
+              const pPrev = CLIPS[state.prevClip].pose((state.clock / CLIPS[state.prevClip].duration) % 1);
+              pose = lerpPose(pPrev, pCur, smoothstep(0, 1, state.blendT));
             } else {
-              const f = smoothstep(0.68, 0.96, mo);
-              mMid  = 1.0 - f;
-              mWide = f;
+              pose = pCur;
             }
+            pose.root.yaw += state.petYaw;
+            drawX = state.petX;
+            drawY = state.petY;
+            if (!state.isSpeaking) statusLabel.textContent = cDef.label;
+          } else {
+            if (state.autoTurn) {
+              state.targetYaw = wrapAngle(state.targetYaw + dt * 0.75 * state.speed);
+            }
+            state.yaw += wrapAngle(state.targetYaw - state.yaw) * (1 - Math.pow(0.0008, dt));
+
+            const activeKey = now < state.greetUntil ? 'wave' : state.clip;
+            const cDef = CLIPS[activeKey] || CLIPS.sit;
+            state.clock += dt * state.speed;
+            state.blendT = Math.min(1, state.blendT + dt * 5.0);
+            const tNorm = (state.clock / cDef.duration) % 1;
+            const pCur = cDef.pose(tNorm);
+            if (state.blendT < 1 && CLIPS[state.prevClip]) {
+              const pPrev = CLIPS[state.prevClip].pose((state.clock / CLIPS[state.prevClip].duration) % 1);
+              pose = lerpPose(pPrev, pCur, smoothstep(0, 1, state.blendT));
+            } else {
+              pose = pCur;
+            }
+            pose.root.yaw = wrapAngle(pose.root.yaw + state.yaw);
           }
-          const mouthStretch = clamp(mo * 0.11, 0, 0.12);
 
-          // --- Render All Layers in Exact Depth Order ---
-          gl.viewport(0, 0, canvas.width, canvas.height);
-          gl.clearColor(0, 0, 0, 0);
-          gl.clear(gl.COLOR_BUFFER_BIT);
-          gl.enable(gl.BLEND);
-          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.uniform1i(loc.uTex, 0);
+          // Overlay live blink, gaze, and audio lip-sync cleanly!
+          pose.eyes.open *= (1 - state.blinkVal);
+          pose.eyes.lookX = clamp((pose.eyes.lookX || 0) + state.gazeX * 0.85, -1, 1);
+          pose.eyes.lookY = clamp((pose.eyes.lookY || 0) + state.gazeY * 0.75, -1, 1);
+          if (state.isSpeaking || state.mouthOpen > 0.04) {
+            pose.mouth.open = Math.max(pose.mouth.open || 0, state.mouthOpen);
+            pose.head.pitch += state.mouthOpen * 0.06;
+          }
 
-          gl.uniform2f(loc.uGaze, state.gazeX * 3.8, state.gazeY * 2.8);
-          gl.uniform4f(loc.uEyeWeights, wSleepy, wClosed, wHappy, wWink);
-          gl.uniform4f(loc.uMouthWeights, mSmall, mRound, mMid, mWide);
-          gl.uniform1f(loc.uMouthStretch, mouthStretch);
-          gl.uniform1i(loc.uOutfit, OUTFIT_MODES[state.outfit] ?? 0);
-
-          // 1. Dynamic ground shadow
-          drawMesh(meshes.shadow, 3, clamp(1.0 + state.jumpY / 190, 0.4, 1.0));
-          // 2. Fluffy tail (behind shorts)
-          drawMesh(meshes.tail, 0, 1.0);
-          // 3. Body + cardigan + both smooth-skinned arms + shorts + feet
-          drawMesh(meshes.body, 2, 1.0);
-          // 4. Dangling yellow star charm
-          drawMesh(meshes.star, 0, 1.0);
-          // 5. Left ear (smoothly crossfades to real hand-drawn folded ear in wink mode!)
-          if (state.earFlop < 0.995) drawMesh(meshes.ear_l_up, 0, 1.0 - state.earFlop);
-          if (state.earFlop > 0.005) drawMesh(meshes.ear_l_flop, 0, state.earFlop);
-          // 6. Right ear
-          drawMesh(meshes.ear_r, 0, 1.0);
-          // 7. Head + 2.5D turn + gaze tracking + GPU blended hand-drawn eyes & lip-sync!
-          drawMesh(meshes.head, 1, 1.0);
+          const ctx = canvas.getContext('2d');
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          drawStageBackdrop(ctx, cssW, cssH, state.look, drawX, drawY, drawScale, state.yaw, state.playMode);
+          drawBunny(ctx, pose, {
+            x: drawX,
+            y: drawY,
+            scale: drawScale,
+            coat: state.coat,
+            outfit: state.outfit,
+            look: state.look,
+            debug: state.bones,
+          });
+          ctx.restore();
 
           requestAnimationFrame(frame);
         }
