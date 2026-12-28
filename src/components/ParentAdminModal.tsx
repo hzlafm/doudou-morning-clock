@@ -1465,7 +1465,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             <div style={{ padding: 16, borderRadius: 18, background: '#fff7e8', border: '1.5px solid #efd39e' }}>
               <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 6 }}>随时试跑彩排模式（不计入真实打卡与星星）</div>
               <p style={{ margin: '0 0 12px', fontSize: 14, color: '#6e5c54', lineHeight: 1.55 }}>
-                平时非早起时段屏幕保持静态休眠护眼。点下方按钮可立即开启一次完整早起演练（顶部带「+1分 / +3分」快进与「换装/早点」预览按钮，准点完成后还能直接彩排预览下午 30 秒探险故事）。
+                平时非早起时段屏幕保持安静护眼。点下方按钮可立即开启一次完整早起演练（顶部带「+1分 / +3分」快进与「换装/早点」预览按钮，准点完成后还能直接彩排预览下午 30 秒探险故事与 2 分钟毛线球奖励）。
               </p>
               <button
                 type="button"

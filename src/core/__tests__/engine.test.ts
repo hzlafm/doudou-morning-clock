@@ -189,6 +189,8 @@ describe('默认数据与时长校验', () => {
       getDeadlineEndMs(date, '08:30')
     ).state;
     expect(state.earnedOnTimeStar).toBe(true);
+    // On-time departure keeps a 7s window so the full 6.2s yellow school bus boarding cinema finishes cleanly
+    expect(state.celebratingDurationMs).toBe(7000);
   });
 });
 
@@ -763,8 +765,9 @@ describe('账本调整、愿望非空与家庭备份校验', () => {
     // Stage captions dynamically match the day's outfit & breakfast
     expect(resolveEventStageCaption(map.dress, 1, 'mint_cardigan', 'porridge_buns')).toContain('薄荷绿');
     expect(resolveEventStageCaption(map.dress, 1, 'sky_cardigan', 'porridge_buns')).toContain('晴空蓝');
-    expect(resolveEventStageCaption(map.breakfast, 0, 'sunny_cardigan', 'milk_toast')).toContain('荷包蛋烤吐司');
-    expect(resolveEventStageCaption(map.breakfast, 0, 'sunny_cardigan', 'milk_buns')).toContain('温牛奶配白白小包子');
+    expect(resolveEventStageCaption(map.breakfast, 0, 'sunny_cardigan', 'porridge_buns')).toContain('胡萝卜');
+    expect(resolveEventStageCaption(map.breakfast, 0, 'sunny_cardigan', 'milk_toast')).toContain('甜苹果瓣');
+    expect(resolveEventStageCaption(map.breakfast, 0, 'sunny_cardigan', 'milk_buns')).toContain('嫩绿菜叶');
 
     // Rehearsal mode can cycle through all 9 combinations; real session ignores rehearsal cycling
     let reh = createInitialDailySession('2026-12-28', true);

@@ -73,52 +73,69 @@ body,
   color: #f3effa;
 }
 
-/* Full-Bleed Plush Dollhouse Backdrop Layer */
-.plush-stage-backdrop {
+/* Full-Bleed Pure-Vector 3D Live Doudou Bunny Theater Stage */
+.bunny-stage-bg {
   position: absolute;
   inset: 0;
-  pointer-events: none; /* Anti-addiction: poking bunny has zero reaction */
-  z-index: 0;
-}
-
-.plush-photo-frame {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -2%;
-  width: 66%;
-  height: 100%;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000000 76%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000000 76%, transparent 100%);
-}
-
-@keyframes plushSceneFadeIn {
-  from {
-    opacity: 0.45;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.plush-photo-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 46% 42%;
   display: block;
-  animation: plushSceneFadeIn 0.42s ease-out;
+  z-index: 0;
+  pointer-events: none;
 }
 
-.plush-sunlight-blend {
-  position: absolute;
+/* Strictly unlock pointer interaction ONLY during the 2-minute afternoon on-time reward */
+.bunny-stage-bg.is-reward-play {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+.bunny-stage-bg.is-reward-play:active {
+  cursor: grabbing;
+}
+
+/* Foreground overlay lets Doudou Bunny hop directly onto clicked buttons above the frosted island */
+.bunny-stage-overlay {
+  position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 82% 18%, rgba(255, 250, 241, 0.52) 0%, transparent 62%);
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 5;
+  pointer-events: none;
 }
 
-.is-night .plush-sunlight-blend {
-  background: radial-gradient(circle at 82% 18%, rgba(62, 68, 108, 0.28) 0%, transparent 62%);
+.reward-play-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: rgba(255, 241, 246, 0.94);
+  border: 1.5px solid #f0bfd0;
+  color: #7c384e;
+}
+
+.reward-play-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  min-width: 0;
+}
+
+.reward-play-copy strong {
+  font-size: 14px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.reward-play-copy span {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9b5a70;
 }
 
 /* Floating Home Toast */
@@ -1404,14 +1421,6 @@ body,
    RESPONSIVE: PORTRAIT (iPhone, iPhone SE, iPad Portrait)
    ========================================================= */
 @media (orientation: portrait) {
-  .plush-photo-frame {
-    left: 0;
-    width: 100%;
-    height: 46%;
-    -webkit-mask-image: linear-gradient(180deg, #000000 72%, transparent 100%);
-    mask-image: linear-gradient(180deg, #000000 72%, transparent 100%);
-  }
-
   .frosted-island {
     top: auto;
     left: 12px;
@@ -1514,10 +1523,6 @@ body,
 
 /* Small-screen Portrait (e.g. iPhone SE 375x667) */
 @media (orientation: portrait) and (max-height: 720px) {
-  .plush-photo-frame {
-    height: 40%;
-  }
-
   .frosted-island {
     height: 61%;
     padding: 12px 14px;

@@ -54,6 +54,13 @@ class SoundPlayer {
   private activeWaitCancel: (() => void) | null = null;
   private activeAudioCancel: (() => void) | null = null;
 
+  // Real-time speech RMS analyser for bunny lip-sync (safely bypassed if AudioContext isn't running)
+  private analyser: AnalyserNode | null = null;
+  private analyserData: Uint8Array<ArrayBuffer> | null = null;
+  private activeMediaSource: MediaElementAudioSourceNode | null = null;
+  private activeAnalyserAudio: HTMLAudioElement | null = null;
+  private speechActive = false;
+
   // Dedicated event background music channel (reuses a single HTMLAudioElement for iOS Safari reliability)
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmObjectUrl: string | null = null;
@@ -312,6 +319,78 @@ class SoundPlayer {
     })();
   }
 
+  private detachAnalyser(): void {
+    if (this.activeMediaSource) {
+      try {
+        this.activeMediaSource.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.activeMediaSource = null;
+    }
+    this.activeAnalyserAudio = null;
+  }
+
+  private tryAttachAnalyser(audio: HTMLAudioElement): void {
+    this.detachAnalyser();
+    if (typeof HTMLAudioElement === 'undefined' || !(audio instanceof HTMLAudioElement)) return;
+    if (!this.audioCtx || this.audioCtx.state !== 'running') return;
+    if (typeof this.audioCtx.createMediaElementSource !== 'function') return;
+    try {
+      if (!this.analyser) {
+        const analyser = this.audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.65;
+        this.analyser = analyser;
+        this.analyserData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      }
+      const src = this.audioCtx.createMediaElementSource(audio);
+      src.connect(this.analyser);
+      this.analyser.connect(this.audioCtx.destination);
+      this.activeMediaSource = src;
+      this.activeAnalyserAudio = audio;
+    } catch {
+      this.detachAnalyser();
+    }
+  }
+
+  isSpeaking(): boolean {
+    return Boolean(this.speechActive && this.currentAudio && !this.currentAudio.paused);
+  }
+
+  /**
+   * Returns 0..1 live speech mouth openness for bunny lip-sync.
+   * Reads Web Audio AnalyserNode RMS when attached, falling back to a natural syllable envelope
+   * whenever Safari hasn't resumed AudioContext yet so audio playback is never silenced.
+   */
+  getSpeechLevel(): number {
+    if (!this.isSpeaking() || !this.currentAudio) return 0;
+    if (this.analyser && this.analyserData && this.activeAnalyserAudio === this.currentAudio) {
+      try {
+        this.analyser.getByteTimeDomainData(this.analyserData);
+        let sumSq = 0;
+        const len = this.analyserData.length;
+        for (let i = 0; i < len; i += 1) {
+          const v = (this.analyserData[i] - 128) / 128;
+          sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / len);
+        if (rms > 0.004) {
+          return Math.min(1, Math.max(0, (rms - 0.015) * 7.2));
+        }
+      } catch {
+        // Fall through to gentle syllable envelope
+      }
+    }
+    const t =
+      typeof this.currentAudio.currentTime === 'number' && this.currentAudio.currentTime > 0
+        ? this.currentAudio.currentTime
+        : Date.now() * 0.001;
+    const syllable = Math.sin(t * 16.5) * 0.52 + Math.sin(t * 25.3 + 0.8) * 0.28 + 0.28;
+    const phrase = 0.62 + 0.38 * Math.sin(t * 3.4);
+    return Math.min(1, Math.max(0, syllable * phrase * 0.72));
+  }
+
   stopCurrent(): void {
     this.playbackToken += 1;
     this.drainGeneration += 1;
@@ -319,6 +398,8 @@ class SoundPlayer {
     this.activeStoryKey = null;
     this.previewingVoiceId = null;
     this.previewingMusicKey = null;
+    this.speechActive = false;
+    this.detachAnalyser();
     if (this.activeWaitCancel) {
       const cancel = this.activeWaitCancel;
       this.activeWaitCancel = null;
@@ -371,7 +452,8 @@ class SoundPlayer {
     url: string,
     token: number,
     revokeAfter = false,
-    onStarted?: () => void
+    onStarted?: () => void,
+    isSpeech = true
   ): Promise<boolean> {
     if (token !== this.playbackToken) {
       if (revokeAfter) URL.revokeObjectURL(url);
@@ -380,6 +462,12 @@ class SoundPlayer {
     return new Promise((resolve) => {
       const audio = new Audio(url);
       this.currentAudio = audio;
+      this.speechActive = isSpeech;
+      if (isSpeech) {
+        this.tryAttachAnalyser(audio);
+      } else {
+        this.detachAnalyser();
+      }
       this.emitState();
       let settled = false;
       const cleanup = (ok: boolean) => {
@@ -392,6 +480,8 @@ class SoundPlayer {
         audio.onerror = null;
         if (this.currentAudio === audio) {
           this.currentAudio = null;
+          this.speechActive = false;
+          this.detachAnalyser();
         }
         if (revokeAfter) {
           URL.revokeObjectURL(url);
@@ -422,13 +512,17 @@ class SoundPlayer {
     });
   }
 
-  private async playBlobIdIfExists(blobId: string | null | undefined, token: number): Promise<boolean> {
+  private async playBlobIdIfExists(
+    blobId: string | null | undefined,
+    token: number,
+    isSpeech = true
+  ): Promise<boolean> {
     if (!blobId || token !== this.playbackToken) return false;
     try {
       const blob = await loadAudioBlob(blobId);
       if (!blob || token !== this.playbackToken) return false;
       const url = URL.createObjectURL(blob);
-      return await this.playUrlOnce(url, token, true);
+      return await this.playUrlOnce(url, token, true, undefined, isSpeech);
     } catch {
       return false;
     }
@@ -464,9 +558,9 @@ class SoundPlayer {
 
     let ok = false;
     if (music.kind === 'builtin') {
-      ok = await this.playUrlOnce(resolveBuiltInMusicUrl(music.trackId), token, false);
+      ok = await this.playUrlOnce(resolveBuiltInMusicUrl(music.trackId), token, false, undefined, false);
     } else {
-      ok = await this.playBlobIdIfExists(music.blobId, token);
+      ok = await this.playBlobIdIfExists(music.blobId, token, false);
     }
 
     if (token === this.playbackToken) {

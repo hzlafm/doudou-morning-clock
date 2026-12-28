@@ -62,7 +62,7 @@ import {
   type Transition,
 } from './core/sessionEngine';
 import { DoudouBunnyScene } from './art/DoudouBunnyScene';
-import type { SpecialSceneMode } from './art/sceneManifest';
+import type { PatCommand, SpecialSceneMode } from './art/bunny/types';
 import {
   AudioStoryIcon,
   BackBoardIcon,
@@ -128,9 +128,15 @@ export const App: React.FC = () => {
   const [isHoldingLock, setIsHoldingLock] = useState(false);
   const [isEventMusicMuted, setIsEventMusicMuted] = useState(false);
   const [homeToast, setHomeToast] = useState<string | null>(null);
+  const [patCommand, setPatCommand] = useState<PatCommand | null>(null);
+  const [alertPulseId, setAlertPulseId] = useState(0);
+  const [rewardPlaySecLeft, setRewardPlaySecLeft] = useState(0);
+  const [rewardPlayUsedDateKey, setRewardPlayUsedDateKey] = useState<string | null>(null);
 
   const longPressTimerRef = useRef<number | null>(null);
   const homeToastTimerRef = useRef<number | null>(null);
+  const patSeqRef = useRef(0);
+  const patHandToggleRef = useRef(false);
 
   const isRehearsalActive = rehearsalSession !== null && rehearsalVirtualNowMs !== null;
   const effectiveNowMs = isRehearsalActive ? rehearsalVirtualNowMs : wallNowMs;
@@ -155,6 +161,39 @@ export const App: React.FC = () => {
     setHomeToast(msg);
     if (homeToastTimerRef.current) clearTimeout(homeToastTimerRef.current);
     homeToastTimerRef.current = window.setTimeout(() => setHomeToast(null), 2600);
+  };
+
+  const triggerButtonPat = (
+    e: React.MouseEvent<HTMLElement>,
+    mode: 'alternate' | 'both' = 'alternate'
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clientX = rect.width > 0 ? rect.left + rect.width * 0.5 : e.clientX;
+    const clientY = rect.height > 0 ? rect.top + rect.height * 0.5 : e.clientY;
+    let kind: 'left' | 'right' | 'both';
+    if (mode === 'both') {
+      kind = 'both';
+    } else {
+      patHandToggleRef.current = !patHandToggleRef.current;
+      kind = patHandToggleRef.current ? 'left' : 'right';
+    }
+    patSeqRef.current += 1;
+    setPatCommand({ id: patSeqRef.current, clientX, clientY, kind });
+  };
+
+  const maybePulseAlertForCues = (cues: Transition['cues'], activeEventId?: string) => {
+    if (activeEventId === 'toilet') return;
+    const shouldPulse = cues.some(
+      (c) =>
+        (c.kind === 'event_prompt' && c.slot === 'lastMin' && c.eventId !== 'toilet') ||
+        (c.kind === 'system_cue' &&
+          (c.cueKey === 'deadline_10m' ||
+            c.cueKey === 'deadline_5m' ||
+            c.cueKey === 'overtime_gentle'))
+    );
+    if (shouldPulse) {
+      setAlertPulseId((n) => n + 1);
+    }
   };
 
   useEffect(() => {
@@ -277,6 +316,7 @@ export const App: React.FC = () => {
               const tr = tickSession(cur, flow, eventsMap, nextNow);
               if (tr.cues.length > 0) {
                 soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+                maybePulseAlertForCues(tr.cues, cur.activeEvent?.eventId);
               }
               return tr.state;
             });
@@ -292,6 +332,7 @@ export const App: React.FC = () => {
           const tr = tickSession(cur, flow, eventsMap, realNow);
           if (tr.cues.length > 0) {
             soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+            maybePulseAlertForCues(tr.cues, cur.activeEvent?.eventId);
           }
           return tr.state;
         });
@@ -299,6 +340,30 @@ export const App: React.FC = () => {
     }, 1000);
     return () => clearInterval(id);
   }, [loaded, isRehearsalActive, isRehearsalFinished, flow, eventsMap, profile]);
+
+  // Afternoon 2-minute on-time reward playground countdown (strictly time-capped & auto-settling)
+  useEffect(() => {
+    if (rewardPlaySecLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setRewardPlaySecLeft((prev) => {
+        if (prev <= 1) {
+          flashHome('2 分钟毛线球时间到啦，豆豆兔乖乖趴下休息护眼咯');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [rewardPlaySecLeft > 0]);
+
+  useEffect(() => {
+    const canRewardPlay =
+      screenPhase === 'afternoon_story_ready' ||
+      (screenPhase === 'daytime_dormant' && activeSession.isRehearsal && activeSession.storyUnlocked);
+    if ((!canRewardPlay || showAdminModal) && rewardPlaySecLeft > 0) {
+      setRewardPlaySecLeft(0);
+    }
+  }, [screenPhase, activeSession.isRehearsal, activeSession.storyUnlocked, showAdminModal, rewardPlaySecLeft]);
 
   const clockStr = `${String(effectiveNowDate.getHours()).padStart(2, '0')}:${String(
     effectiveNowDate.getMinutes()
@@ -397,27 +462,35 @@ export const App: React.FC = () => {
     return null;
   }
 
-  const handleStartMorning = () => {
+  const handleStartMorning = (e?: React.MouseEvent<HTMLElement>) => {
+    if (e) triggerButtonPat(e, 'both');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = startMorningSession(activeSession, flow, eventsMap, effectiveNowMs);
     applyTransition(tr, isRehearsalActive, true);
   };
 
-  const handleSelectEvent = (eventId: string) => {
+  const handleSelectEvent = (eventId: string, e?: React.MouseEvent<HTMLElement>) => {
+    if (e) triggerButtonPat(e, 'alternate');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopEventMusic();
     const tr = selectEventFromBoard(activeSession, eventId, flow, eventsMap, effectiveNowMs);
     applyTransition(tr, isRehearsalActive, true);
   };
 
-  const handleReturnToBoard = () => {
+  const handleReturnToBoard = (e?: React.MouseEvent<HTMLElement>) => {
+    if (e) triggerButtonPat(e, 'alternate');
     soundPlayer.stopAll();
     const next = returnToBoard(activeSession, effectiveNowMs);
     if (isRehearsalActive) setRehearsalSession(next);
     else setSession(next);
   };
 
-  const handleCompleteEvent = (eventId: string, mode: 'from_circle' | 'quick_swipe') => {
+  const handleCompleteEvent = (
+    eventId: string,
+    mode: 'from_circle' | 'quick_swipe',
+    e?: React.MouseEvent<HTMLElement>
+  ) => {
+    if (e) triggerButtonPat(e, 'both');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopEventMusic();
     const tr = completeEvent(activeSession, eventId, mode, flow, eventsMap, effectiveNowMs);
@@ -497,8 +570,21 @@ export const App: React.FC = () => {
 
   const handleExitRehearsal = () => {
     soundPlayer.stopAll();
+    setRewardPlaySecLeft(0);
     setRehearsalSession(null);
     setRehearsalVirtualNowMs(null);
+  };
+
+  const handleStartRewardPlay = () => {
+    soundPlayer.unlockAudioOnUserGesture();
+    if (!activeSession.isRehearsal) {
+      setRewardPlayUsedDateKey(activeSession.dateKey);
+    }
+    setRewardPlaySecLeft(120);
+  };
+
+  const handleStopRewardPlay = () => {
+    setRewardPlaySecLeft(0);
   };
 
   const handleFastForwardRehearsal = (minutes: number) => {
@@ -516,6 +602,7 @@ export const App: React.FC = () => {
     setRehearsalSession(tr.state);
     if (tr.cues.length > 0) {
       soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+      maybePulseAlertForCues(tr.cues, rehearsalSession.activeEvent?.eventId);
     }
   };
 
@@ -607,9 +694,25 @@ export const App: React.FC = () => {
     toiletItemEnabled;
   const canReturnToBoard = hasValidRunningEvent && !isCelebrating && !isFirstFixedStep;
 
+  const isDressed =
+    activeSession.completedRequiredIds.includes('dress') ||
+    activeSession.parentSkippedRequiredIds.includes('dress');
+  const isTaskPaused = Boolean(
+    hasValidRunningEvent && !isCelebrating && activeSession.activeEvent?.isPausedByParent
+  );
+  const isBoardIdle = Boolean(
+    showBoardPanel &&
+      activeSession.boardEnteredAtMs !== null &&
+      effectiveNowMs - activeSession.boardEnteredAtMs >= 10_000
+  );
+  const rewardPlayActive = rewardPlaySecLeft > 0;
+  const rewardPlayFormatted = `${Math.floor(rewardPlaySecLeft / 60)}:${String(
+    rewardPlaySecLeft % 60
+  ).padStart(2, '0')}`;
+
   return (
     <div className={`theater-shell ${isNightShell ? 'is-night' : ''}`}>
-      {/* Full-Bleed Soft-Light Plush Dollhouse Backdrop */}
+      {/* Full-Bleed Pure-Vector 3D Live Doudou Bunny Theater Stage */}
       <DoudouBunnyScene
         sceneId={currentEventDef?.sceneId}
         stageIndex={runningSnap?.stageIndex ?? 0}
@@ -619,6 +722,12 @@ export const App: React.FC = () => {
         isNightDim={isNightShell}
         outfitId={activeSession.assignedOutfitId}
         breakfastId={activeSession.assignedBreakfastId}
+        isDressed={isDressed}
+        isPaused={isTaskPaused}
+        isBoardIdle={isBoardIdle}
+        alertPulseId={alertPulseId}
+        patCommand={patCommand}
+        rewardPlayActive={rewardPlayActive}
       />
 
       {/* Optional Home Standard Reference Photo Polaroid on Left Stage */}
@@ -767,7 +876,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="tactile-silicone-btn rose-btn"
-                onClick={handleStartMorning}
+                onClick={(e) => handleStartMorning(e)}
               >
                 <SoftEventIcon iconId="sun_wake" size={26} />
                 <span>叫醒豆豆兔开局</span>
@@ -822,7 +931,7 @@ export const App: React.FC = () => {
                       type="button"
                       className="pillow-main-btn"
                       disabled={isDone || isLockedLast}
-                      onClick={() => handleSelectEvent(ev.id)}
+                      onClick={(e) => handleSelectEvent(ev.id, e)}
                     >
                       <div className="pillow-icon-well">
                         <SoftEventIcon iconId={ev.iconId} size={25} />
@@ -869,7 +978,7 @@ export const App: React.FC = () => {
                       <button
                         type="button"
                         className="pillow-quick-done-btn"
-                        onClick={() => handleCompleteEvent(ev.id, 'quick_swipe')}
+                        onClick={(e) => handleCompleteEvent(ev.id, 'quick_swipe', e)}
                       >
                         已做好
                       </button>
@@ -932,7 +1041,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       className="soft-fabric-tag toilet-tag"
-                      onClick={() => handleSelectEvent('toilet')}
+                      onClick={(e) => handleSelectEvent('toilet', e)}
                     >
                       <SoftEventIcon iconId="waterdrop_toilet" size={16} />
                       <span>去上厕所</span>
@@ -942,7 +1051,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       className="soft-fabric-tag back-board-tag"
-                      onClick={handleReturnToBoard}
+                      onClick={(e) => handleReturnToBoard(e)}
                     >
                       <BackBoardIcon size={15} />
                       <span>换别的做</span>
@@ -1026,7 +1135,7 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="tactile-silicone-btn"
-                    onClick={() => handleCompleteEvent(currentEventDef.id, 'from_circle')}
+                    onClick={(e) => handleCompleteEvent(currentEventDef.id, 'from_circle', e)}
                   >
                     <SoftCheckCircleIcon size={26} />
                     <span>{currentEventDef.actionButtonLabel}</span>
@@ -1114,16 +1223,41 @@ export const App: React.FC = () => {
             {activeSession.isRehearsal ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {activeSession.storyUnlocked && (
-                  <button
-                    type="button"
-                    className="tactile-silicone-btn rose-btn"
-                    onClick={() => void handleToggleAfternoonStory()}
-                  >
-                    <AudioStoryIcon size={24} />
-                    <span style={{ fontSize: 19 }}>
-                      {isPlayingCurrentStory ? '停止试听彩排故事' : '试听 30 秒探险故事（彩排预览）'}
-                    </span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="tactile-silicone-btn rose-btn"
+                      onClick={() => void handleToggleAfternoonStory()}
+                    >
+                      <AudioStoryIcon size={24} />
+                      <span style={{ fontSize: 19 }}>
+                        {isPlayingCurrentStory ? '停止试听彩排故事' : '试听 30 秒探险故事（彩排预览）'}
+                      </span>
+                    </button>
+                    {rewardPlayActive ? (
+                      <div className="reward-play-banner">
+                        <div className="reward-play-copy">
+                          <strong>毛线球互动剩余 {rewardPlayFormatted}</strong>
+                          <span>在左侧舞台拖一拖、晃一晃毛线球逗豆豆兔玩吧</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={handleStopRewardPlay}
+                        >
+                          先收起
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={handleStartRewardPlay}
+                      >
+                        试玩 2 分钟毛线球奖励（彩排预览）
+                      </button>
+                    )}
+                  </>
                 )}
                 <button type="button" className="btn-secondary" onClick={handleExitRehearsal}>
                   结束彩排，返回主屏
@@ -1149,14 +1283,38 @@ export const App: React.FC = () => {
               </p>
             </div>
 
-            <button
-              type="button"
-              className="tactile-silicone-btn rose-btn"
-              onClick={() => void handleToggleAfternoonStory()}
-            >
-              <AudioStoryIcon size={26} />
-              <span>{isPlayingCurrentStory ? '正在讲探险故事…（点此停止）' : '听今天 30 秒探险故事'}</span>
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                type="button"
+                className="tactile-silicone-btn rose-btn"
+                onClick={() => void handleToggleAfternoonStory()}
+              >
+                <AudioStoryIcon size={26} />
+                <span>{isPlayingCurrentStory ? '正在讲探险故事…（点此停止）' : '听今天 30 秒探险故事'}</span>
+              </button>
+
+              {rewardPlayActive ? (
+                <div className="reward-play-banner">
+                  <div className="reward-play-copy">
+                    <strong>毛线球互动剩余 {rewardPlayFormatted}</strong>
+                    <span>拖一拖或晃一晃左侧粉色毛线球，到点自动趴下休息</span>
+                  </div>
+                  <button type="button" className="btn-secondary" onClick={handleStopRewardPlay}>
+                    先休息啦
+                  </button>
+                </div>
+              ) : (
+                rewardPlayUsedDateKey !== activeSession.dateKey && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleStartRewardPlay}
+                  >
+                    陪豆豆兔玩 2 分钟毛线球（准点小奖励）
+                  </button>
+                )
+              )}
+            </div>
           </>
         )}
 

@@ -3,12 +3,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  ALL_REQUIRED_SCENE_FILES,
-  ANIMATED_SCENE_FILES,
-  resolvePlushSceneFileName,
-  STATIC_CALM_SCENE_FILES,
-  type SpecialSceneMode,
-} from '../../art/sceneManifest';
+  resolveBreakfastFoodKind,
+  resolveBunnyStagePlan,
+} from '../../art/bunny/allDayMapping';
+import {
+  ALL_BASE_CLIP_IDS,
+  ALL_MORNING_ACTION_IDS,
+  BASE_CLIPS,
+  MORNING_ACTIONS,
+} from '../../art/bunny/clips';
+import { OUTFIT_PALETTES, solveSkeleton } from '../../art/bunny/rigEngine';
+import type { Pose, SpecialSceneMode } from '../../art/bunny/types';
 import {
   ADVENTURE_STORIES,
   BREAKFAST_VARIANTS,
@@ -63,80 +68,70 @@ function parseFirstMp3SampleRate(bytes: Uint8Array): number | null {
   return null;
 }
 
+function assertFinitePose(pose: Pose, label: string): void {
+  const sk = solveSkeleton(pose);
+  const points = [
+    sk.pelvis,
+    sk.chest,
+    sk.mid,
+    sk.head,
+    sk.tailBase,
+    sk.tailTip,
+    sk.legs.legFL.foot,
+    sk.legs.legFR.foot,
+    sk.legs.legBL.foot,
+    sk.legs.legBR.foot,
+  ];
+  for (const pt of points) {
+    expect(Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z), `${label} 骨架出现非有限数值`).toBe(
+      true
+    );
+  }
+}
+
 // Guard against raw system emoji sneaking back into child-facing UI
 const RAW_EMOJI_REGEX =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
 
-describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
-  it('37 张全套柔光玩偶场景图（含 3 套每日随机衣服与 3 套每日随机早饭）全部存在且为非空有效 WebP 文件', () => {
-    expect(ALL_REQUIRED_SCENE_FILES).toHaveLength(37);
-    expect(ANIMATED_SCENE_FILES).toHaveLength(33);
-    expect(STATIC_CALM_SCENE_FILES).toHaveLength(4);
-    for (const fileName of ALL_REQUIRED_SCENE_FILES) {
-      const fullPath = path.join(SCENES_DIR, fileName);
-      expect(fs.existsSync(fullPath), `缺少场景图文件: public/scenes/${fileName}`).toBe(true);
-      const stat = fs.statSync(fullPath);
-      expect(stat.size, `场景图文件过小或为空: public/scenes/${fileName}`).toBeGreaterThan(10_000);
-      const bytes = fs.readFileSync(fullPath);
-      const header = String.fromCharCode(...bytes.slice(0, 12));
-      expect(header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP').toBe(true);
-    }
-  });
+describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
+  it('全部 16 组基础动作与 15 节 6 大早起专属动作完整定义且骨架求解零 NaN', () => {
+    expect(ALL_BASE_CLIP_IDS).toHaveLength(16);
+    expect(ALL_MORNING_ACTION_IDS).toHaveLength(15);
 
-  it('已升级为慢定格循环动画的场景图必须是轻量多帧动画 WebP，且样式不晃动整幅背景家具', () => {
-    for (const fileName of ANIMATED_SCENE_FILES) {
-      const fullPath = path.join(SCENES_DIR, fileName);
-      const bytes = fs.readFileSync(fullPath);
-      expect(
-        bytes.length,
-        `动画场景图体积过大（>450KB），请检查是否误用无损编码：public/scenes/${fileName}`
-      ).toBeLessThanOrEqual(450_000);
-      const hasFourCC = (fourCC: string): boolean => {
-        const c0 = fourCC.charCodeAt(0);
-        const c1 = fourCC.charCodeAt(1);
-        const c2 = fourCC.charCodeAt(2);
-        const c3 = fourCC.charCodeAt(3);
-        for (let i = 0; i <= bytes.length - 4; i += 1) {
-          if (bytes[i] === c0 && bytes[i + 1] === c1 && bytes[i + 2] === c2 && bytes[i + 3] === c3) {
-            return true;
-          }
-        }
-        return false;
-      };
-      const countFourCC = (fourCC: string): number => {
-        const c0 = fourCC.charCodeAt(0);
-        const c1 = fourCC.charCodeAt(1);
-        const c2 = fourCC.charCodeAt(2);
-        const c3 = fourCC.charCodeAt(3);
-        let count = 0;
-        for (let i = 0; i <= bytes.length - 4; i += 1) {
-          if (bytes[i] === c0 && bytes[i + 1] === c1 && bytes[i + 2] === c2 && bytes[i + 3] === c3) {
-            count += 1;
-            i += 3;
-          }
-        }
-        return count;
-      };
-      expect(
-        hasFourCC('VP8X') && hasFourCC('ANIM'),
-        `动画场景图缺少 WebP ANIM 动画头（可能被静图误覆盖）：public/scenes/${fileName}`
-      ).toBe(true);
-      const anmfCount = countFourCC('ANMF');
-      expect(
-        anmfCount,
-        `动画场景图帧数不足 2 帧：public/scenes/${fileName}`
-      ).toBeGreaterThanOrEqual(2);
+    for (const id of ALL_BASE_CLIP_IDS) {
+      const clip = BASE_CLIPS[id];
+      expect(clip, `缺少基础动作 ${id}`).toBeDefined();
+      expect(clip.duration).toBeGreaterThan(0);
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        assertFinitePose(clip.pose(t), `base:${id}@${t}`);
+      }
     }
 
-    const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
-    expect(
-      cssCode,
-      '背景场景图不应使用整图缩放呼吸动画 plushAmbientBreathe，以免房间家具一起晃动'
-    ).not.toContain('plushAmbientBreathe');
+    for (const id of ALL_MORNING_ACTION_IDS) {
+      const act = MORNING_ACTIONS[id];
+      expect(act, `缺少早起专属动作 ${id}`).toBeDefined();
+      expect(act.duration).toBeGreaterThan(0);
+      for (const t of [0, 0.2, 0.5, 0.8, 1]) {
+        assertFinitePose(act.pose(t, false), `morning:${id}@${t}`);
+      }
+    }
+
+    // 3 coordinated daily outfits must each have distinct coordinated cap/shoe/backpack colors (not all yellow caps!)
+    const capColors = new Set(OUTFIT_VARIANTS.map((v) => OUTFIT_PALETTES[v.id].capMid));
+    const shoeColors = new Set(OUTFIT_VARIANTS.map((v) => OUTFIT_PALETTES[v.id].shoeUpper));
+    const bagColors = new Set(OUTFIT_VARIANTS.map((v) => OUTFIT_PALETTES[v.id].bpBody));
+    expect(capColors.size).toBe(3);
+    expect(shoeColors.size).toBe(3);
+    expect(bagColors.size).toBe(3);
+
+    // 3 daily breakfasts map cleanly to 3 distinct bunny-held natural foods (carrot, apple, leaf)
+    const foodKinds = new Set(BREAKFAST_VARIANTS.map((b) => resolveBreakfastFoodKind(b.id)));
+    expect(foodKinds.size).toBe(3);
   });
 
-  it('所有事件阶段与特殊休眠状态都能映射到清单内的合法场景图', () => {
-    const validSet = new Set<string>(ALL_REQUIRED_SCENE_FILES);
+  it('全天候所有任务阶段、暂停态、看板发呆与休眠模式均映射到合法动作，且上厕所绝不催促跺脚', () => {
+    const validMorning = new Set<string>(ALL_MORNING_ACTION_IDS);
+    const validBase = new Set<string>(ALL_BASE_CLIP_IDS);
     const sceneIds: SceneId[] = [
       'bed_wakeup',
       'wardrobe_dress',
@@ -145,24 +140,53 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
       'table_breakfast',
       'door_shoes',
     ];
+
     for (const sceneId of sceneIds) {
       for (const stageIndex of [0, 1, 2]) {
         for (const isCelebrating of [false, true]) {
-          for (const outfit of OUTFIT_VARIANTS) {
-            for (const breakfast of BREAKFAST_VARIANTS) {
-              const file = resolvePlushSceneFileName({
-                sceneId,
-                stageIndex,
-                isCelebrating,
-                outfitId: outfit.id,
-                breakfastId: breakfast.id,
-              });
-              expect(validSet.has(file)).toBe(true);
+          for (const isLateDeparture of [false, true]) {
+            const plan = resolveBunnyStagePlan({
+              sceneId,
+              stageIndex,
+              isCelebrating,
+              isLateDeparture,
+              isDressed: true,
+            });
+            if (plan.mode === 'morning_action') {
+              expect(validMorning.has(plan.morningActionId ?? '')).toBe(true);
+            } else {
+              expect(validBase.has(plan.baseClipId ?? '')).toBe(true);
+            }
+            if (sceneId === 'toilet_sit') {
+              expect(plan.allowAlertThump, '上厕所绝不允许催促跺脚提醒').toBe(false);
             }
           }
         }
       }
     }
+
+    // On-time departure triggers full yellow school bus boarding cinema; late departure stays home gently
+    const onTimeDepart = resolveBunnyStagePlan({
+      sceneId: 'door_shoes',
+      stageIndex: 1,
+      isCelebrating: true,
+      isLateDeparture: false,
+    });
+    expect(onTimeDepart.morningActionId).toBe('shoes_2');
+    expect(onTimeDepart.propKind).toBe('bus_cinema');
+
+    // Toilet sitting uses calm potty loading pose; completion switches to soapy handwash
+    const toiletSit = resolveBunnyStagePlan({ sceneId: 'toilet_sit', stageIndex: 0, isCelebrating: false });
+    expect(toiletSit.morningActionId).toBe('toilet_0');
+    expect(toiletSit.propKind).toBe('toilet_potty');
+    const toiletWash = resolveBunnyStagePlan({ sceneId: 'toilet_sit', stageIndex: 1, isCelebrating: true });
+    expect(toiletWash.morningActionId).toBe('toilet_1');
+    expect(toiletWash.propKind).toBe('toilet_wash');
+
+    // Parent pause & board >10s idle map to gentle loading pose
+    expect(resolveBunnyStagePlan({ sceneId: 'wardrobe_dress', isPaused: true }).baseClipId).toBe('loading');
+    expect(resolveBunnyStagePlan({ specialMode: 'board_waiting', isBoardIdle: true }).baseClipId).toBe('loading');
+
     const specialModes: SpecialSceneMode[] = [
       'wake_ready',
       'board_waiting',
@@ -173,15 +197,16 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
       'night_sleep',
     ];
     for (const specialMode of specialModes) {
-      for (const outfit of OUTFIT_VARIANTS) {
-        expect(
-          validSet.has(resolvePlushSceneFileName({ specialMode, outfitId: outfit.id }))
-        ).toBe(true);
+      const plan = resolveBunnyStagePlan({ specialMode });
+      if (plan.mode === 'morning_action') {
+        expect(validMorning.has(plan.morningActionId ?? '')).toBe(true);
+      } else {
+        expect(validBase.has(plan.baseClipId ?? '')).toBe(true);
       }
     }
   });
 
-  it('主界面、定制图标库与默认事件配置不包含杂乱的系统原生 Emoji，且彻底移除旧几何简笔画', () => {
+  it('已彻底替换为实时双画布纯矢量三维舞台并清理旧版静态场景图残留，且全界面不含原生 Emoji', () => {
     const guardedFiles = [
       'src/App.tsx',
       'src/components/SoftIcons.tsx',
@@ -196,12 +221,38 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
         `检测到系统原生 Emoji 字符，请改用 SoftIcons.tsx 中的统一定制柔和图标：${rel}`
       ).toBe(false);
     }
+
+    expect(
+      fs.existsSync(SCENES_DIR),
+      '旧版静态场景图目录 public/scenes 必须已清理，避免无用 WebP 挤占离线缓存体积'
+    ).toBe(false);
+    expect(
+      fs.existsSync(path.join(ROOT_DIR, 'src/art/sceneManifest.ts')),
+      '旧版静态场景清单 src/art/sceneManifest.ts 必须已移除，不保留双轨并存'
+    ).toBe(false);
+
     const sceneComponent = fs.readFileSync(
       path.join(ROOT_DIR, 'src/art/DoudouBunnyScene.tsx'),
       'utf8'
     );
-    expect(sceneComponent).toContain('<img');
+    expect(sceneComponent).toContain('<canvas');
+    expect(sceneComponent).toContain('bunny-stage-overlay');
+    expect(sceneComponent).not.toContain('<img');
     expect(sceneComponent).not.toContain('<svg');
+
+    const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
+    expect(cssCode, '背景场景不应保留旧版晃动动画 plushAmbientBreathe').not.toContain(
+      'plushAmbientBreathe'
+    );
+    expect(cssCode, '前景拍拍画布必须设置为 pointer-events: none 避免阻挡按钮点击').toMatch(
+      /\.bunny-stage-overlay\s*\{[^}]*pointer-events:\s*none/s
+    );
+    expect(cssCode, '前景拍拍画布不得被包在 z-index: 0 堆叠上下文内，必须高于右侧毛玻璃岛').toMatch(
+      /\.bunny-stage-overlay\s*\{[^}]*z-index:\s*5/s
+    );
+    expect(cssCode, '禁止把双画布包在带 z-index: 0 的父容器 bunny-stage-root 中，以免遮挡拍按钮层').not.toContain(
+      '.bunny-stage-root'
+    );
   });
 
   it('守卫回归：自定义事件不借用换衣服语音、应用语言为中文、长按锁防系统菜单且录音自动保存', () => {
@@ -243,6 +294,10 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
     expect(appCode, '白天休息日必须也显示大号座钟，不能只在夜间显示').not.toContain(
       '{isNightHours && (\n                <div className="bedside-clock-block"'
     );
+    expect(appCode, '主屏必须把点击选项拍拍指令传给实时豆豆兔舞台').toContain('patCommand={patCommand}');
+    expect(appCode, '主屏必须支持下午准点 2 分钟毛线球奖励互动').toContain(
+      'rewardPlayActive={rewardPlayActive}'
+    );
 
     expect(recorderCode, '录音 Hook 必须暴露等待麦克风权限状态与实时倒计时秒数').toContain(
       'isRequestingPermission'
@@ -272,7 +327,6 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
     const requiredKeys = [...SYSTEM_AUDIO_KEYS, ...eventAudioKeys, ...storyAudioKeys];
     expect(requiredKeys).toHaveLength(48);
 
-    // Block leftover legacy robotic root-level MP3 files
     const rootMp3s = fs
       .readdirSync(AUDIO_DIR)
       .filter((name) => name.endsWith('.mp3'));
@@ -281,7 +335,6 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
       '检测到旧版根目录机械语音残留文件，请删除 public/audio/*.mp3 并统一使用分音色目录 public/audio/<voicePackId>/*.mp3'
     ).toHaveLength(0);
 
-    // Block robotic macOS say fallback from re-entering the audio generator script
     const generatorScript = fs.readFileSync(
       path.join(ROOT_DIR, 'scripts/generate_audio.py'),
       'utf8'
@@ -367,7 +420,7 @@ describe('方案一柔光玩偶剧场视觉与质量守卫检查', () => {
     );
     expect(adminCode, '家长后台事件卡片必须支持插入音乐与恢复内置起床歌').toContain('恢复内置起床歌');
     expect(adminCode, '删除自定义事件时必须同步清理本地 IndexedDB 音乐附件').toContain(
-      'target?.music?.kind === \'custom\''
+      "target?.music?.kind === 'custom'"
     );
   });
 });
