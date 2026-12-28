@@ -1655,19 +1655,9 @@
               ctx.fill();
             }
             ctx.restore();
-
-            ctx.fillStyle = C.fur;
-            for (const k of ['legFL', 'legFR']) {
-              const L = sk.legs[k];
-              const paw2 = project(L.paw), foot2 = project(L.foot), knee2 = project(L.knee);
-              if (foot2.depth > headDepth + 4.5) {
-                drawCapsule2D(ctx, knee2, 5.2, paw2, 4.8);
-                drawCapsule2D(ctx, paw2, 4.8, foot2, 5.0);
-              }
-            }
           }
 
-          // 3c. Pink inner ears
+          // 3c. Folded front-of-head ears & pink inner ears
           const earRenderList = [1, -1].map((side) => {
             const chain = side > 0 ? sk.earLChain : sk.earRChain;
             const innerL = [], innerR = [], full = [];
@@ -1701,7 +1691,16 @@
           }).sort((a, b) => a.depth - b.depth);
 
           earRenderList.forEach((er, idx) => {
-            if (idx === 1 && earRenderList[0].face >= 0.05) {
+            const foldedFront = er.depth > headDepth + 1.5;
+            if ((idx === 1 && earRenderList[0].face >= 0.05) || foldedFront) {
+              if (foldedFront) {
+                ctx.fillStyle = C.rim;
+                for (let i = 2; i < 10; i++) {
+                  const r0 = (er.full[i][1] + 0.9) * ss(-4, 2, er.full[i][0].depth - headDepth);
+                  const r1 = (er.full[i + 1][1] + 0.9) * ss(-4, 2, er.full[i + 1][0].depth - headDepth);
+                  if (r0 > 0.3 && r1 > 0.3) drawCapsule2D(ctx, er.full[i][0], r0, er.full[i + 1][0], r1);
+                }
+              }
               ctx.fillStyle = C.fur;
               for (let i = 2; i < 10; i++) {
                 const r0 = er.full[i][1] * ss(-12, -4, er.full[i][0].depth - headDepth);
@@ -1721,6 +1720,22 @@
             ctx.closePath();
             ctx.fill();
           });
+
+          // 3c-paws. Raised front paws in front of head/folded ear (with soft rim contour so pink paws read crisply against cheeks!)
+          if (headDepth > torsoMid2.depth - 9) {
+            for (const k of ['legFL', 'legFR']) {
+              const L = sk.legs[k];
+              const paw2 = project(L.paw), foot2 = project(L.foot), knee2 = project(L.knee);
+              if (foot2.depth > headDepth + 3.8) {
+                ctx.fillStyle = C.rim;
+                drawCapsule2D(ctx, knee2, 5.9, paw2, 5.6);
+                drawCapsule2D(ctx, paw2, 5.6, foot2, 5.8);
+                ctx.fillStyle = C.fur;
+                drawCapsule2D(ctx, knee2, 5.1, paw2, 4.8);
+                drawCapsule2D(ctx, paw2, 4.8, foot2, 5.0);
+              }
+            }
+          }
 
           // 3d. Round light tail puff
           const tTip2 = project(sk.tailTip);
@@ -2709,12 +2724,12 @@
             if (strokes.length > 14) strokes.shift();
             curStroke = { px: curStroke.ex, py: curStroke.ey, pt: curStroke.et, ex: sx, ey: sy, et: now };
 
-            // Check alternating chain
+            // Check alternating chain (forgiving for trackpads, touch & gentle mouse wiggles)
             const chain = [];
             for (let i = strokes.length - 1; i >= 0; i--) {
               const s = strokes[i], prev = chain[chain.length - 1];
-              if (now - s.t > 900 || s.len < 10) break;
-              if (prev && (s.ux * prev.ux + s.uy * prev.uy > -0.65 || prev.t0 - s.t > 120)) break;
+              if (now - s.t > 1100 || s.len < 9) break;
+              if (prev && (s.ux * prev.ux + s.uy * prev.uy > -0.50 || prev.t0 - s.t > 220)) break;
               chain.push(s);
             }
             if (mode !== 'spinFall' && !stretchGrip?.on) {
@@ -2722,7 +2737,7 @@
                 const sub4 = chain.slice(0, 4);
                 const sumL = sub4.reduce((a, b) => a + b.len, 0);
                 const sumT = sub4.reduce((a, b) => a + b.dur, 0);
-                if (sumT <= 0.95 && sumL / 4 >= 48 && sumL / sumT >= 950) {
+                if (sumT <= 1.15 && sumL / 4 >= 36 && sumL / sumT >= 680) {
                   strokes.length = 0;
                   onShake('hard');
                   return;
@@ -2733,7 +2748,7 @@
                 const sumL = sub3.reduce((a, b) => a + b.len, 0);
                 const sumT = sub3.reduce((a, b) => a + b.dur, 0);
                 const spd = sumL / sumT;
-                if (sumT >= 0.35 && sumT <= 2.2 && spd >= 65 && spd < 850) {
+                if (sumT >= 0.24 && sumT <= 2.4 && spd >= 52 && spd < 680) {
                   strokes.length = 0;
                   onShake('gentle');
                 }
@@ -3583,7 +3598,7 @@
         playCv.addEventListener('pointerdown', (e) => {
           if (app.view !== 'play') return;
           const dYarn = Math.hypot(e.clientX - app.yarn.x, e.clientY - app.yarn.y);
-          if (dYarn < 34) {
+          if (dYarn < 48) {
             app.yarn.dragging = true;
             app.chaseYarnUntil = performance.now() + 4000;
             ctrl.setStretch(true);
