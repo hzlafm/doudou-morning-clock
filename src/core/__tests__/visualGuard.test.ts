@@ -12,17 +12,19 @@ import {
   BASE_CLIPS,
   MORNING_ACTIONS,
 } from '../../art/bunny/clips';
-import { OUTFIT_PALETTES, solveSkeleton } from '../../art/bunny/rigEngine';
+import { BUNNY_COATS, OUTFIT_PALETTES, solveSkeleton } from '../../art/bunny/rigEngine';
 import type { Pose, SpecialSceneMode } from '../../art/bunny/types';
 import {
   ADVENTURE_STORIES,
   BREAKFAST_VARIANTS,
   BUILT_IN_MUSIC_TRACKS,
+  BUNNY_COAT_OPTIONS,
   DEFAULT_EVENTS,
   OUTFIT_VARIANTS,
   SYSTEM_AUDIO_KEYS,
   VOICE_PACKS,
 } from '../defaults';
+import { normalizeProfile } from '../bundleValidation';
 import type { SceneId } from '../types';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -127,6 +129,13 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     // 3 daily breakfasts map cleanly to 3 distinct bunny-held natural foods (carrot, apple, leaf)
     const foodKinds = new Set(BREAKFAST_VARIANTS.map((b) => resolveBreakfastFoodKind(b.id)));
     expect(foodKinds.size).toBe(3);
+
+    // 4 selectable bunny coat palettes must all exist with distinct fur colors & safe normalization
+    expect(BUNNY_COAT_OPTIONS).toHaveLength(4);
+    const coatFurs = new Set(BUNNY_COAT_OPTIONS.map((c) => BUNNY_COATS[c.id].fur));
+    expect(coatFurs.size).toBe(4);
+    expect(normalizeProfile({ bunnyCoatId: 'caramel' }).bunnyCoatId).toBe('caramel');
+    expect(normalizeProfile({}).bunnyCoatId).toBe('sakura');
   });
 
   it('全天候所有任务阶段、暂停态、看板发呆与休眠模式均映射到合法动作，且上厕所绝不催促跺脚', () => {

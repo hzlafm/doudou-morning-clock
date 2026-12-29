@@ -1,4 +1,4 @@
-import type { OutfitVariantId } from '../../core/types';
+import type { BunnyCoatId, OutfitVariantId } from '../../core/types';
 import type {
   CoordinatedOutfitPalette,
   HeldFoodSpec,
@@ -75,21 +75,83 @@ export const rotY3 = (x: number, y: number, z: number, yaw: number): Vec3 => {
   return { x: x * c + z * s, y, z: -x * s + z * c };
 };
 
-export const SAKURA_COAT = {
-  fur: '#F3A8B7',
-  rim: '#D6899A',
-  light: '#FFF6F8',
-  pink: '#FCD2DC',
-  nose: '#DD5F77',
-  eye: '#FFFFFF',
-  pupil: '#211518',
-  lid: '#3B2026',
-  mouth: '#D65C72',
-  spin: [
-    [255, 255, 255],
-    [186, 102, 122],
-  ] as const,
+export interface BunnyCoatPalette {
+  fur: string;
+  rim: string;
+  light: string;
+  pink: string;
+  nose: string;
+  eye: string;
+  pupil: string;
+  lid: string;
+  mouth: string;
+  spin: readonly [readonly [number, number, number], readonly [number, number, number]];
+}
+
+export const BUNNY_COATS: Record<BunnyCoatId, BunnyCoatPalette> = {
+  sakura: {
+    fur: '#F3A8B7',
+    rim: '#D6899A',
+    light: '#FFF6F8',
+    pink: '#FCD2DC',
+    nose: '#DD5F77',
+    eye: '#FFFFFF',
+    pupil: '#211518',
+    lid: '#3B2026',
+    mouth: '#D65C72',
+    spin: [
+      [255, 255, 255],
+      [186, 102, 122],
+    ],
+  },
+  grey: {
+    fur: '#98A2AF',
+    rim: '#7D8794',
+    light: '#EDEFF2',
+    pink: '#F0A9AC',
+    nose: '#E07C86',
+    eye: '#FFFFFF',
+    pupil: '#14171B',
+    lid: '#2E343C',
+    mouth: '#7A1E2A',
+    spin: [
+      [255, 255, 255],
+      [92, 101, 112],
+    ],
+  },
+  cream: {
+    fur: '#EAE0D5',
+    rim: '#C8B6A5',
+    light: '#FFFFFF',
+    pink: '#F5BAC4',
+    nose: '#DF7183',
+    eye: '#FFFFFF',
+    pupil: '#221817',
+    lid: '#3E2B28',
+    mouth: '#8E2D3E',
+    spin: [
+      [255, 255, 255],
+      [150, 130, 114],
+    ],
+  },
+  caramel: {
+    fur: '#E8B278',
+    rim: '#C48A4F',
+    light: '#FFF5E8',
+    pink: '#F4B4B8',
+    nose: '#CF5F6C',
+    eye: '#FFF8EA',
+    pupil: '#21130D',
+    lid: '#442414',
+    mouth: '#7E242E',
+    spin: [
+      [255, 255, 255],
+      [166, 104, 46],
+    ],
+  },
 };
+
+export const SAKURA_COAT: BunnyCoatPalette = BUNNY_COATS.sakura;
 
 export const OUTFIT_PALETTES: Record<OutfitVariantId, CoordinatedOutfitPalette> = {
   sunny_cardigan: {
@@ -1431,7 +1493,12 @@ function drawOutingCap3D(
   ctx.restore();
 }
 
-function drawHeldBunnyFood(ctx: CanvasRenderingContext2D, sk: Skeleton, heldFood: HeldFoodSpec) {
+function drawHeldBunnyFood(
+  ctx: CanvasRenderingContext2D,
+  sk: Skeleton,
+  heldFood: HeldFoodSpec,
+  coat: BunnyCoatPalette
+) {
   const Lfl = sk.legs.legFL;
   const Lfr = sk.legs.legFR;
   const midPaw3 = mixV(Lfl.foot, Lfr.foot, 0.5);
@@ -1586,11 +1653,11 @@ function drawHeldBunnyFood(ctx: CanvasRenderingContext2D, sk: Skeleton, heldFood
   ] as const) {
     const hx = lerp(pt.x, f2.x, 0.14);
     const hy = lerp(pt.y, f2.y + 1.5, 0.18);
-    ctx.fillStyle = SAKURA_COAT.rim;
+    ctx.fillStyle = coat.rim;
     ctx.beginPath();
     ctx.ellipse(hx, hy, 4.9, 4.4, sideSign * 0.2, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = SAKURA_COAT.fur;
+    ctx.fillStyle = coat.fur;
     ctx.beginPath();
     ctx.ellipse(hx, hy, 4.0, 3.5, sideSign * 0.2, 0, TAU);
     ctx.fill();
@@ -1602,6 +1669,7 @@ export interface DrawBunnyOptions {
   x: number;
   y: number;
   scale?: number;
+  coatId?: BunnyCoatId;
   outfitId?: OutfitVariantId;
   wearsVest?: boolean;
   wearsHat?: boolean;
@@ -1616,6 +1684,7 @@ export function drawBunny(ctx: CanvasRenderingContext2D, rawPose: Pose, opts: Dr
     x,
     y,
     scale = 1.6,
+    coatId = 'sakura',
     outfitId = 'sunny_cardigan',
     wearsVest = false,
     wearsHat = false,
@@ -1624,7 +1693,7 @@ export function drawBunny(ctx: CanvasRenderingContext2D, rawPose: Pose, opts: Dr
     shadow = true,
     fx = true,
   } = opts;
-  const C = SAKURA_COAT;
+  const C = BUNNY_COATS[coatId] ?? SAKURA_COAT;
   const outfitPal = OUTFIT_PALETTES[outfitId] ?? OUTFIT_PALETTES.sunny_cardigan;
   const vestPal = wearsVest ? outfitPal : null;
   const sk = solveSkeleton(rawPose);
@@ -2503,7 +2572,7 @@ export function drawBunny(ctx: CanvasRenderingContext2D, rawPose: Pose, opts: Dr
 
   // 5c. Authentic Bunny-Held Food cradled right between both front paws!
   if (heldFood) {
-    drawHeldBunnyFood(ctx, sk, heldFood);
+    drawHeldBunnyFood(ctx, sk, heldFood, C);
   }
 
   // 6. Crisp Vector FX

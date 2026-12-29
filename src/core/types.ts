@@ -12,6 +12,15 @@ export type SceneId =
 
 export type OutfitVariantId = 'sunny_cardigan' | 'mint_cardigan' | 'sky_cardigan';
 
+export type BunnyCoatId = 'sakura' | 'grey' | 'cream' | 'caramel';
+
+export interface BunnyCoatOption {
+  id: BunnyCoatId;
+  label: string;
+  swatchFill: string;
+  swatchRim: string;
+}
+
 export type BreakfastVariantId = 'porridge_buns' | 'milk_toast' | 'milk_buns';
 
 export interface OutfitVariantOption {
@@ -204,6 +213,7 @@ export interface VoicePackOption {
 export interface ChildProfile {
   childNickname: string;
   bunnyName: string;
+  bunnyCoatId: BunnyCoatId;
   hasCompletedOnboarding: boolean;
   hasConfirmedSoundTest: boolean;
   nicknameAudioId: string | null;

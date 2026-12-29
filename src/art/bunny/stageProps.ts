@@ -1,11 +1,13 @@
-import type { OutfitVariantId } from '../../core/types';
+import type { BunnyCoatId, OutfitVariantId } from '../../core/types';
 import {
   bump,
+  BUNNY_COATS,
   clamp,
   lerp,
   OUTFIT_PALETTES,
   project,
   rotY3,
+  SAKURA_COAT,
   SE,
   ss,
   TAU,
@@ -1915,9 +1917,11 @@ export function drawCinematicBus(
   ctx: CanvasRenderingContext2D,
   bus: BusCinemaState,
   outfitId: OutfitVariantId,
-  tNorm: number
+  tNorm: number,
+  coatId: BunnyCoatId = 'sakura'
 ) {
   const vPal = OUTFIT_PALETTES[outfitId] ?? OUTFIT_PALETTES.sunny_cardigan;
+  const cPal = BUNNY_COATS[coatId] ?? SAKURA_COAT;
   ctx.save();
   ctx.translate(bus.busScreenX, bus.busScreenY);
   ctx.scale(bus.busScale, bus.busScale);
@@ -2014,8 +2018,8 @@ export function drawCinematicBus(
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#F3A8B7';
-    ctx.strokeStyle = '#D6899A';
+    ctx.fillStyle = cPal.fur;
+    ctx.strokeStyle = cPal.rim;
     ctx.lineWidth = 1.1;
     for (const [ex, rot] of [
       [-4.2, -0.18],
@@ -2028,26 +2032,26 @@ export function drawCinematicBus(
       ctx.ellipse(0, -3.5, 2.3, 5.0, 0, 0, TAU);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#FCD2DC';
+      ctx.fillStyle = cPal.pink;
       ctx.beginPath();
       ctx.ellipse(0, -3.3, 1.1, 3.2, 0, 0, TAU);
       ctx.fill();
       ctx.restore();
     }
 
-    ctx.fillStyle = '#F3A8B7';
-    ctx.strokeStyle = '#D6899A';
+    ctx.fillStyle = cPal.fur;
+    ctx.strokeStyle = cPal.rim;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.ellipse(bx, by - 4.8, 7.2, 6.2, 0, 0, TAU);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#FFF6F8';
+    ctx.fillStyle = cPal.light;
     ctx.beginPath();
     ctx.ellipse(bx, by - 2.4, 5.4, 2.8, 0, 0, TAU);
     ctx.fill();
 
-    ctx.strokeStyle = '#2B1B1E';
+    ctx.strokeStyle = cPal.lid;
     ctx.lineWidth = 1.3;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -2056,7 +2060,7 @@ export function drawCinematicBus(
     ctx.beginPath();
     ctx.arc(bx + 2.6, by - 4.8, 1.6, Math.PI * 1.1, Math.PI * 1.9);
     ctx.stroke();
-    ctx.fillStyle = '#DD5F77';
+    ctx.fillStyle = cPal.nose;
     ctx.beginPath();
     ctx.arc(bx, by - 3.3, 0.9, 0, TAU);
     ctx.fill();
@@ -2079,8 +2083,8 @@ export function drawCinematicBus(
     ctx.save();
     ctx.translate(bx + 7.2, by - 1.5);
     ctx.rotate(-0.35 + wAng);
-    ctx.fillStyle = '#F3A8B7';
-    ctx.strokeStyle = '#D6899A';
+    ctx.fillStyle = cPal.fur;
+    ctx.strokeStyle = cPal.rim;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.ellipse(0, -3.5, 2.4, 3.8, 0, 0, TAU);

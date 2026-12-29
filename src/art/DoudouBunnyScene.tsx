@@ -358,6 +358,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
       lastTs = nowTs;
 
       const cur = propsRef.current;
+      const coatId = cur.coatId ?? 'sakura';
       const outfitId = cur.outfitId ?? 'sunny_cardigan';
       const foodKind = resolveBreakfastFoodKind(cur.breakfastId);
       const isNightDim = Boolean(cur.isNightDim);
@@ -615,6 +616,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             x: renderX,
             y: renderY,
             scale: renderScale,
+            coatId,
             outfitId,
             wearsVest: renderVest,
             wearsHat: renderHat,
@@ -627,6 +629,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             x: renderX,
             y: renderY,
             scale: renderScale,
+            coatId,
             outfitId,
             wearsVest: renderVest,
             wearsHat: renderHat,
@@ -840,7 +843,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         // Special Full-Cinema Bus Departure Renderer (5 beats, proportional scaling)
         if (act.isBusCinema) {
           const bus = computeBusCinema(tNorm, metrics.homeX, metrics.homeY, metrics.baseScale, metrics.w);
-          drawCinematicBus(bgCtx, bus, outfitId, tNorm);
+          drawCinematicBus(bgCtx, bus, outfitId, tNorm, coatId);
           drawHoppingBackpack(bgCtx, bus, outfitId);
           if (bus.bunnyVisibleOutside) {
             const smoothedBusPose = smoother.apply(pose, dt);
@@ -848,6 +851,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
               x: bus.bunnyScreenX,
               y: bus.bunnyScreenY,
               scale: bus.bunnyScale,
+              coatId,
               outfitId,
               wearsVest: true,
               wearsHat: true,
@@ -925,6 +929,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           x: renderX,
           y: renderY,
           scale: renderScale,
+          coatId,
           outfitId,
           wearsVest: renderVest,
           wearsHat: renderHat,
@@ -941,6 +946,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           x: renderX,
           y: renderY,
           scale: renderScale,
+          coatId,
           outfitId,
           wearsVest: renderVest,
           wearsHat: renderHat,

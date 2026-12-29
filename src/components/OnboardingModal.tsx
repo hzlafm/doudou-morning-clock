@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { DEFAULT_VOICE_PACK_ID, VOICE_PACKS } from '../core/defaults';
-import type { ChildProfile, FlowDefinition, VoicePackId } from '../core/types';
+import {
+  BUNNY_COAT_OPTIONS,
+  DEFAULT_BUNNY_COAT_ID,
+  DEFAULT_VOICE_PACK_ID,
+  VOICE_PACKS,
+} from '../core/defaults';
+import type { BunnyCoatId, ChildProfile, FlowDefinition, VoicePackId } from '../core/types';
 import { computeSuggestedAlarmClock } from '../core/timeEngine';
 import { soundPlayer } from '../audio/soundPlayer';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
@@ -11,6 +16,7 @@ interface OnboardingModalProps {
   profile: ChildProfile;
   flow: FlowDefinition;
   wakeLockSupported: boolean;
+  onPreviewCoatChange?: (coatId: BunnyCoatId) => void;
   onComplete: (nextProfile: ChildProfile, nextFlow: FlowDefinition) => void;
 }
 
@@ -24,9 +30,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   profile,
   flow,
   wakeLockSupported,
+  onPreviewCoatChange,
   onComplete,
 }) => {
   const [nickname, setNickname] = useState(profile.childNickname || '宝贝');
+  const [bunnyCoatId, setBunnyCoatId] = useState<BunnyCoatId>(
+    profile.bunnyCoatId || DEFAULT_BUNNY_COAT_ID
+  );
   const [startClock, setStartClock] = useState(flow.startClock || '08:00');
   const [deadlineClock, setDeadlineClock] = useState(flow.deadlineClock || '08:30');
   const [nicknameAudioId, setNicknameAudioId] = useState<string | null>(profile.nicknameAudioId);
@@ -112,6 +122,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       ...profile,
       childNickname: nickname.trim() || '宝贝',
       bunnyName: '豆豆兔',
+      bunnyCoatId,
       nicknameAudioId,
       voicePackId,
     };
@@ -130,6 +141,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       {
         childNickname: nickname.trim() || '宝贝',
         bunnyName: '豆豆兔',
+        bunnyCoatId,
         hasCompletedOnboarding: true,
         hasConfirmedSoundTest: true,
         nicknameAudioId,
@@ -165,17 +177,59 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         <div className="modal-scroll-body">
           <div className="step-section">
-            <label htmlFor="onboard-nickname" className="step-label-row">
+            <div className="step-label-row">
               <span className="step-num-badge">1</span>
-              <span>女儿的小名</span>
-            </label>
-            <input
-              id="onboard-nickname"
-              className="form-input"
-              value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
-              placeholder="例如：朵朵"
-            />
+              <span>女儿的小名与豆豆兔毛色</span>
+            </div>
+            <div className="modal-grid-2" style={{ alignItems: 'end' }}>
+              <div className="form-row" style={{ marginBottom: 0 }}>
+                <label htmlFor="onboard-nickname" className="form-label">
+                  女儿的小名
+                </label>
+                <input
+                  id="onboard-nickname"
+                  className="form-input"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder="例如：朵朵"
+                />
+              </div>
+              <div className="form-row" style={{ marginBottom: 0 }}>
+                <span className="form-label">
+                  豆豆兔毛色：{BUNNY_COAT_OPTIONS.find((c) => c.id === bunnyCoatId)?.label ?? '樱花粉'}
+                </span>
+                <div className="coat-swatch-row">
+                  <div className="coat-swatch-pill" role="radiogroup" aria-label="选择豆豆兔毛色">
+                    {BUNNY_COAT_OPTIONS.map((coat) => {
+                      const isActive = bunnyCoatId === coat.id;
+                      return (
+                        <button
+                          key={coat.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isActive}
+                          aria-label={coat.label}
+                          title={coat.label}
+                          className={`coat-swatch-btn ${isActive ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setBunnyCoatId(coat.id);
+                            onPreviewCoatChange?.(coat.id);
+                          }}
+                        >
+                          <span
+                            className="coat-swatch-dot"
+                            style={{
+                              backgroundColor: coat.swatchFill,
+                              borderColor: coat.swatchRim,
+                            }}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="step-section">

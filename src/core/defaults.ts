@@ -3,6 +3,8 @@ import type {
   BreakfastVariantOption,
   BuiltInMusicId,
   BuiltInMusicTrack,
+  BunnyCoatId,
+  BunnyCoatOption,
   ChildProfile,
   EventDefinition,
   EventMusicConfig,
@@ -17,6 +19,15 @@ import type {
 } from './types';
 
 export const DEFAULT_VOICE_PACK_ID: VoicePackId = 'xiaoxiao';
+
+export const DEFAULT_BUNNY_COAT_ID: BunnyCoatId = 'sakura';
+
+export const BUNNY_COAT_OPTIONS: BunnyCoatOption[] = [
+  { id: 'sakura', label: '樱花粉', swatchFill: '#F3A8B7', swatchRim: '#D6899A' },
+  { id: 'grey', label: '灰蓝兔', swatchFill: '#98A2AF', swatchRim: '#7D8794' },
+  { id: 'cream', label: '奶白糯米', swatchFill: '#EAE0D5', swatchRim: '#C8B6A5' },
+  { id: 'caramel', label: '奶油橘', swatchFill: '#E8B278', swatchRim: '#C48A4F' },
+];
 
 export const DEFAULT_OUTFIT_ID: OutfitVariantId = 'sunny_cardigan';
 
@@ -340,6 +351,7 @@ export const DEFAULT_MORNING_FLOW: FlowDefinition = {
 export const DEFAULT_PROFILE: ChildProfile = {
   childNickname: '宝贝',
   bunnyName: '豆豆兔',
+  bunnyCoatId: DEFAULT_BUNNY_COAT_ID,
   hasCompletedOnboarding: false,
   hasConfirmedSoundTest: false,
   nicknameAudioId: null,

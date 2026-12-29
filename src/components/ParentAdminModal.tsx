@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type {
+  BunnyCoatId,
   ChildProfile,
   EventDefinition,
   FlowDefinition,
@@ -14,6 +15,8 @@ import { isFlowItemEnabled, validateFlowBuffer } from '../core/timeEngine';
 import { adjustStarLedger } from '../core/bundleValidation';
 import {
   ADVENTURE_STORIES,
+  BUNNY_COAT_OPTIONS,
+  DEFAULT_BUNNY_COAT_ID,
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WAKEUP_MUSIC_ID,
   getEventMusicTitle,
@@ -586,6 +589,18 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     flash(`已核销兑现「${wish.title}」！`);
   };
 
+  const handleSelectBunnyCoat = (nextCoatId: BunnyCoatId) => {
+    const label = BUNNY_COAT_OPTIONS.find((c) => c.id === nextCoatId)?.label ?? nextCoatId;
+    const nextProfile: ChildProfile = {
+      ...profileRef.current,
+      bunnyName: '豆豆兔',
+      bunnyCoatId: nextCoatId,
+    };
+    setProfile(nextProfile);
+    onSaveProfile(nextProfile);
+    flash(`已将豆豆兔毛色切换为「${label}」`);
+  };
+
   const handleSelectVoicePack = (nextVoiceId: VoicePackId, options?: { replayStoryKey?: string }) => {
     const currentVoice = profileRef.current.voicePackId || DEFAULT_VOICE_PACK_ID;
     const label = VOICE_PACKS.find((v) => v.id === nextVoiceId)?.label ?? nextVoiceId;
@@ -749,7 +764,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               彩排与故事试听
             </button>
             <button type="button" className={`tab-btn ${tab === 'backup' ? 'active' : ''}`} onClick={() => switchTab('backup')}>
-              声音与备份
+              毛色与声音
             </button>
           </div>
         </div>
@@ -1560,11 +1575,47 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
           </div>
         )}
 
-        {/* TAB 5: VOICE, NICKNAME & BACKUP */}
+        {/* TAB 5: APPEARANCE, VOICE, NICKNAME & BACKUP */}
         {tab === 'backup' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ padding: 14, borderRadius: 18, background: '#fffaf5', border: '1px solid #ead8c9', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 14, fontWeight: 900 }}>
+            <div className="ui-section-card">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <div className="ui-section-title">豆豆兔毛色（4 款可选，点一下立刻换色）</div>
+                  <div className="ui-section-desc" style={{ marginTop: 2 }}>
+                    当前毛色：{BUNNY_COAT_OPTIONS.find((c) => c.id === (profile.bunnyCoatId || DEFAULT_BUNNY_COAT_ID))?.label ?? '樱花粉'}
+                  </div>
+                </div>
+                <div className="coat-swatch-pill" role="radiogroup" aria-label="选择豆豆兔毛色">
+                  {BUNNY_COAT_OPTIONS.map((coat) => {
+                    const isActive = (profile.bunnyCoatId || DEFAULT_BUNNY_COAT_ID) === coat.id;
+                    return (
+                      <button
+                        key={coat.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        aria-label={coat.label}
+                        title={coat.label}
+                        className={`coat-swatch-btn ${isActive ? 'is-active' : ''}`}
+                        onClick={() => handleSelectBunnyCoat(coat.id)}
+                      >
+                        <span
+                          className="coat-swatch-dot"
+                          style={{
+                            backgroundColor: coat.swatchFill,
+                            borderColor: coat.swatchRim,
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="ui-section-card">
+              <div className="ui-section-title">
                 豆豆兔语音音色（4 套离线自然人声，点一下即切换并试听）
               </div>
               <div className="voice-pack-grid">

@@ -1,6 +1,8 @@
 import {
   BREAKFAST_VARIANTS,
   BUILT_IN_MUSIC_TRACKS,
+  BUNNY_COAT_OPTIONS,
+  DEFAULT_BUNNY_COAT_ID,
   DEFAULT_EVENTS,
   DEFAULT_MORNING_FLOW,
   DEFAULT_PROFILE,
@@ -16,6 +18,7 @@ import { pickDailyVariantsForDate } from './sessionEngine';
 import type {
   BreakfastVariantId,
   BuiltInMusicId,
+  BunnyCoatId,
   ChildProfile,
   DailySessionState,
   EventDefinition,
@@ -75,6 +78,7 @@ const VALID_SESSION_STATUSES = new Set<SessionStatus>([
 ]);
 
 const VALID_VOICE_PACK_IDS = new Set<VoicePackId>(VOICE_PACKS.map((v) => v.id));
+const VALID_BUNNY_COAT_IDS = new Set<BunnyCoatId>(BUNNY_COAT_OPTIONS.map((c) => c.id));
 const VALID_BUILTIN_MUSIC_IDS = new Set<BuiltInMusicId>(BUILT_IN_MUSIC_TRACKS.map((m) => m.id));
 const VALID_OUTFIT_IDS = new Set<OutfitVariantId>(OUTFIT_VARIANTS.map((o) => o.id));
 const VALID_BREAKFAST_IDS = new Set<BreakfastVariantId>(BREAKFAST_VARIANTS.map((b) => b.id));
@@ -123,6 +127,13 @@ export function normalizeVoicePackId(raw: unknown): VoicePackId {
   return DEFAULT_VOICE_PACK_ID;
 }
 
+export function normalizeBunnyCoatId(raw: unknown): BunnyCoatId {
+  if (typeof raw === 'string' && VALID_BUNNY_COAT_IDS.has(raw as BunnyCoatId)) {
+    return raw as BunnyCoatId;
+  }
+  return DEFAULT_BUNNY_COAT_ID;
+}
+
 const CLOCK_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -157,6 +168,7 @@ export function normalizeProfile(raw: Partial<ChildProfile>): ChildProfile {
         ? raw.childNickname.trim()
         : DEFAULT_PROFILE.childNickname,
     bunnyName: '豆豆兔',
+    bunnyCoatId: normalizeBunnyCoatId(raw.bunnyCoatId),
     hasCompletedOnboarding: Boolean(raw.hasCompletedOnboarding),
     hasConfirmedSoundTest: Boolean(raw.hasConfirmedSoundTest),
     nicknameAudioId: typeof raw.nicknameAudioId === 'string' ? raw.nicknameAudioId : null,

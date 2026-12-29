@@ -754,6 +754,7 @@ export const App: React.FC = () => {
         isLateDeparture={isLateDeparture}
         specialMode={hasValidRunningEvent ? undefined : specialSceneMode}
         isNightDim={isNightShell}
+        coatId={profile.bunnyCoatId}
         outfitId={activeSession.assignedOutfitId}
         breakfastId={activeSession.assignedBreakfastId}
         isDressed={isDressed}
@@ -1539,6 +1540,9 @@ export const App: React.FC = () => {
           profile={profile}
           flow={flow}
           wakeLockSupported={wakeLock.supported}
+          onPreviewCoatChange={(coatId) => {
+            setProfile((prev) => ({ ...prev, bunnyCoatId: coatId }));
+          }}
           onComplete={(nextProfile, nextFlow) => {
             setProfile(nextProfile);
             setFlow(nextFlow);

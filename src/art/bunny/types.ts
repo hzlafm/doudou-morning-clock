@@ -1,4 +1,4 @@
-import type { BreakfastVariantId, OutfitVariantId, SceneId } from '../../core/types';
+import type { BreakfastVariantId, BunnyCoatId, OutfitVariantId, SceneId } from '../../core/types';
 
 export type SpecialSceneMode =
   | 'wake_ready'
@@ -141,6 +141,7 @@ export interface DoudouBunnySceneProps {
   isLateDeparture?: boolean;
   specialMode?: SpecialSceneMode;
   isNightDim?: boolean;
+  coatId?: BunnyCoatId;
   outfitId?: OutfitVariantId;
   breakfastId?: BreakfastVariantId;
   /** Whether dress task is already finished/skipped (controls physical vest continuity) */

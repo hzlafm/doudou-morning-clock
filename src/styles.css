@@ -2036,6 +2036,58 @@ body,
   flex-wrap: wrap;
 }
 
+/* Bunny 4-Coat Pill Swatch Selector */
+.coat-swatch-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+
+.coat-swatch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: #f8f6f2;
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-xs);
+}
+
+.coat-swatch-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-spring), border-color 150ms ease;
+}
+
+.coat-swatch-btn:hover {
+  transform: scale(1.08);
+}
+
+.coat-swatch-btn:active {
+  transform: scale(0.95);
+}
+
+.coat-swatch-btn.is-active {
+  border-color: var(--text-primary);
+}
+
+.coat-swatch-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  display: block;
+}
+
 /* Voice Pack Selector Cards */
 .voice-pack-grid {
   display: grid;
