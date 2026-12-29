@@ -9,26 +9,9 @@ import type {
 
 export const DEG = Math.PI / 180;
 export const TAU = Math.PI * 2;
-export const DEFAULT_ELEV = 22 * DEG;
-export let ELEV = DEFAULT_ELEV;
-export let SE = Math.sin(ELEV);
-export let CE = Math.cos(ELEV);
-
-export function setProjectionElev(elevRad: number): void {
-  ELEV = clamp(elevRad, 12 * DEG, 56 * DEG);
-  SE = Math.sin(ELEV);
-  CE = Math.cos(ELEV);
-}
-
-export function withProjectionElev<T>(elevRad: number, fn: () => T): T {
-  const prev = ELEV;
-  setProjectionElev(elevRad);
-  try {
-    return fn();
-  } finally {
-    setProjectionElev(prev);
-  }
-}
+export const ELEV = 22 * DEG;
+export const SE = Math.sin(ELEV);
+export const CE = Math.cos(ELEV);
 
 export const clamp = (v: number, a = 0, b = 1): number => (v < a ? a : v > b ? b : v);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;

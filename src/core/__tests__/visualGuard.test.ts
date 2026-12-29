@@ -12,23 +12,7 @@ import {
   BASE_CLIPS,
   MORNING_ACTIONS,
 } from '../../art/bunny/clips';
-import {
-  BUNNY_COATS,
-  DEFAULT_ELEV,
-  DEG,
-  ELEV,
-  OUTFIT_PALETTES,
-  solveSkeleton,
-  withProjectionElev,
-} from '../../art/bunny/rigEngine';
-import {
-  CLAY_FLOOR_REGIONS,
-  CLAY_NAV_NODES,
-  CLAY_ROOM_SPECS,
-  planClayHomePath,
-  resolveClayRoomForStage,
-  shouldStayInCurrentRoomOnBoard,
-} from '../../art/bunny/homeClay3d';
+import { BUNNY_COATS, OUTFIT_PALETTES, solveSkeleton } from '../../art/bunny/rigEngine';
 import type { Pose, SpecialSceneMode } from '../../art/bunny/types';
 import {
   ADVENTURE_STORIES,
@@ -282,124 +266,6 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     expect(cssCode, '禁止把双画布包在带 z-index: 0 的父容器 bunny-stage-root 中，以免遮挡拍按钮层').not.toContain(
       '.bunny-stage-root'
     );
-    expect(cssCode, '立体软陶小家背景画布必须开启 pointer-events: auto 与 touch-action: none 支持自由拖动旋转与双指缩放').toMatch(
-      /\.bunny-stage-bg\s*\{[^}]*pointer-events:\s*auto[^}]*touch-action:\s*none/s
-    );
-    expect(
-      fs.existsSync(path.join(ROOT_DIR, 'public/home-3d-demo.html')),
-      '已正式合入主舞台后，临时演示页 public/home-3d-demo.html 应已清理，避免无用文件占用离线缓存'
-    ).toBe(false);
-  });
-
-  it('立体软陶小家（主卧+主卫）房间镜头映射完整、自由俯仰投影自动复原且保留原版豆豆兔融合', () => {
-    expect(resolveClayRoomForStage({ propKind: 'wakeup_bed', isNightDim: false, isRewardPlay: false })).toBe(
-      'master_bed_wake'
-    );
-    expect(resolveClayRoomForStage({ propKind: 'dress_basket', isNightDim: false, isRewardPlay: false })).toBe(
-      'master_bed_dress'
-    );
-    expect(resolveClayRoomForStage({ propKind: 'wash_stand', isNightDim: false, isRewardPlay: false })).toBe(
-      'master_bath_wash'
-    );
-    expect(resolveClayRoomForStage({ propKind: 'toilet_potty', isNightDim: false, isRewardPlay: false })).toBe(
-      'master_bath_toilet'
-    );
-    expect(resolveClayRoomForStage({ propKind: 'breakfast_table', isNightDim: false, isRewardPlay: false })).toBe(
-      'dining_breakfast'
-    );
-    expect(resolveClayRoomForStage({ propKind: 'shoes_entry', isNightDim: false, isRewardPlay: false })).toBe(
-      'entry_shoes'
-    );
-    expect(resolveClayRoomForStage({ propKind: 'bus_cinema', isNightDim: false, isRewardPlay: false })).toBe(
-      'outdoor_bus'
-    );
-    expect(
-      resolveClayRoomForStage({ propKind: 'none', isNightDim: false, isRewardPlay: false, specialMode: 'board_waiting' })
-    ).toBe('overview');
-    expect(
-      resolveClayRoomForStage({ propKind: 'wakeup_bed', isNightDim: true, isRewardPlay: false, specialMode: 'night_sleep' })
-    ).toBe('overview');
-    expect(resolveClayRoomForStage({ propKind: 'none', isNightDim: false, isRewardPlay: true })).toBe(
-      'living_reward'
-    );
-
-    // Every mapped room spec must have valid finite camera & bunny world coordinates
-    for (const spec of Object.values(CLAY_ROOM_SPECS)) {
-      for (const n of [...spec.target, ...spec.camSpherical, ...spec.bunnyPos, spec.bunnyWorldYaw]) {
-        expect(Number.isFinite(n)).toBe(true);
-      }
-    }
-
-    // Dynamic elevation wrapper for 360° orbit lockstep must always restore default 22° elevation
-    let insideElev = 0;
-    withProjectionElev(42 * DEG, () => {
-      insideElev = ELEV;
-    });
-    expect(Math.abs(insideElev - 42 * DEG)).toBeLessThan(1e-6);
-    expect(Math.abs(ELEV - DEFAULT_ELEV)).toBeLessThan(1e-6);
-
-    // Doorway-respecting room-to-room hopping pathfinder guard (zero teleporting, zero wall-cutting!)
-    expect(CLAY_NAV_NODES.length).toBeGreaterThanOrEqual(16);
-    const roomSpecs = Object.values(CLAY_ROOM_SPECS);
-    for (const fromSpec of roomSpecs) {
-      for (const toSpec of roomSpecs) {
-        const fromXZ: [number, number] = [fromSpec.bunnyPos[0], fromSpec.bunnyPos[2]];
-        const toXZ: [number, number] = [toSpec.bunnyPos[0], toSpec.bunnyPos[2]];
-        const pts = planClayHomePath(fromXZ, toXZ);
-        expect(pts.length, `${fromSpec.id} -> ${toSpec.id} 寻路结果不能为空`).toBeGreaterThanOrEqual(1);
-        for (const [px, pz] of pts) {
-          expect(Number.isFinite(px) && Number.isFinite(pz)).toBe(true);
-        }
-        const last = pts[pts.length - 1];
-        expect(Math.hypot(last[0] - toXZ[0], last[1] - toXZ[1])).toBeLessThan(1e-4);
-      }
-    }
-
-    // Master Bed -> Living Room MUST route via central corridor (not diagonally through Guest Bed / Sofa!)
-    const bedToLiving = planClayHomePath(
-      [CLAY_ROOM_SPECS.master_bed_wake.bunnyPos[0], CLAY_ROOM_SPECS.master_bed_wake.bunnyPos[2]],
-      [CLAY_ROOM_SPECS.overview.bunnyPos[0], CLAY_ROOM_SPECS.overview.bunnyPos[2]]
-    );
-    expect(bedToLiving.length).toBeGreaterThanOrEqual(5);
-    expect(
-      bedToLiving.some(([x, z]) => x > -0.5 && x < 0.3 && z > -1.2 && z < 0.4),
-      '从主卧到客厅必须沿中央走廊蹦跳经过，不得直接穿墙'
-    ).toBe(true);
-
-    // Entryway -> Outdoor Bus MUST pass through the front door opening (x ≈ -4.96)
-    const entryToBus = planClayHomePath(
-      [CLAY_ROOM_SPECS.entry_shoes.bunnyPos[0], CLAY_ROOM_SPECS.entry_shoes.bunnyPos[2]],
-      [CLAY_ROOM_SPECS.outdoor_bus.bunnyPos[0], CLAY_ROOM_SPECS.outdoor_bus.bunnyPos[2]]
-    );
-    expect(
-      entryToBus.some(([x, z]) => Math.abs(x - -4.96) < 0.25 && z > 3.4 && z < 4.4),
-      '从玄关出门坐校车必须经过入户大门门洞'
-    ).toBe(true);
-
-    // Non-overlapping floor partition guard: zero coplanar floor overlaps -> zero floor Z-fighting!
-    expect(CLAY_FLOOR_REGIONS.length).toBeGreaterThanOrEqual(10);
-    for (let i = 0; i < CLAY_FLOOR_REGIONS.length; i += 1) {
-      const a = CLAY_FLOOR_REGIONS[i];
-      expect(a.x1).toBeGreaterThan(a.x0);
-      expect(a.z1).toBeGreaterThan(a.z0);
-      for (let j = i + 1; j < CLAY_FLOOR_REGIONS.length; j += 1) {
-        const b = CLAY_FLOOR_REGIONS[j];
-        const overlapX = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
-        const overlapZ = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
-        expect(
-          overlapX > 1e-4 && overlapZ > 1e-4,
-          `地板区域 ${a.id} 与 ${b.id} 存在共面重叠，会导致画面闪烁，请拆分为严格不重叠的分区`
-        ).toBe(false);
-      }
-    }
-
-    // Between morning tasks on board_waiting, camera zooms out to full house while Doudou stays right
-    // where she just finished (only goes to living room rug for daytime rest / afternoon play).
-    expect(shouldStayInCurrentRoomOnBoard('board_waiting')).toBe(true);
-    expect(shouldStayInCurrentRoomOnBoard('daytime_school_dormant')).toBe(false);
-    expect(shouldStayInCurrentRoomOnBoard('afternoon_story')).toBe(false);
-    expect(shouldStayInCurrentRoomOnBoard('home_rest_late')).toBe(false);
-    expect(shouldStayInCurrentRoomOnBoard('night_sleep')).toBe(false);
   });
 
   it('守卫回归：自定义事件不借用换衣服语音、应用语言为中文、长按锁防系统菜单且录音自动保存', () => {
