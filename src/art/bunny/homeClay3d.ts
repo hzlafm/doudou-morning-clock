@@ -298,24 +298,39 @@ function addFramedWindow(
   w: number,
   h: number,
   rotY: number,
-  skyMat: THREE.MeshStandardMaterial
+  skyMat: THREE.MeshStandardMaterial,
+  panesX = 2
 ): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = rotY;
 
   const frameMat = clayMat(0xffffff, 0.55);
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.08, h - 0.08), skyMat);
-  pane.position.z = 0.015;
-  g.add(pane);
+  const frameDepth = 0.22; // Spans cleanly through 0.16m wall thickness so window shows from BOTH inside & outside!
+  const paneGeo = new THREE.PlaneGeometry(w - 0.08, h - 0.08);
+
+  const paneIn = new THREE.Mesh(paneGeo, skyMat);
+  paneIn.position.z = 0.092;
+  g.add(paneIn);
+
+  const paneOut = new THREE.Mesh(paneGeo, skyMat);
+  paneOut.position.z = -0.092;
+  paneOut.rotation.y = Math.PI;
+  g.add(paneOut);
 
   const t = 0.055;
-  addRoundedBox(g, w, t, 0.06, 0.02, frameMat, 0, h * 0.5 - t * 0.5, 0.02, false, false);
-  addRoundedBox(g, w + 0.06, t * 1.25, 0.09, 0.025, frameMat, 0, -h * 0.5 + t * 0.5, 0.03, true, false);
-  addRoundedBox(g, t, h, 0.06, 0.02, frameMat, -w * 0.5 + t * 0.5, 0, 0.02, false, false);
-  addRoundedBox(g, t, h, 0.06, 0.02, frameMat, w * 0.5 - t * 0.5, 0, 0.02, false, false);
-  addRoundedBox(g, w - 0.08, 0.032, 0.035, 0.01, frameMat, 0, 0.02, 0.026, false, false);
-  addRoundedBox(g, 0.032, h - 0.08, 0.035, 0.01, frameMat, 0, 0, 0.026, false, false);
+  addRoundedBox(g, w, t, frameDepth, 0.02, frameMat, 0, h * 0.5 - t * 0.5, 0, false, false);
+  addRoundedBox(g, w + 0.06, t * 1.25, frameDepth + 0.04, 0.025, frameMat, 0, -h * 0.5 + t * 0.5, 0.015, true, false);
+  addRoundedBox(g, t, h, frameDepth, 0.02, frameMat, -w * 0.5 + t * 0.5, 0, 0, false, false);
+  addRoundedBox(g, t, h, frameDepth, 0.02, frameMat, w * 0.5 - t * 0.5, 0, 0, false, false);
+
+  // Horizontal transom bar
+  addRoundedBox(g, w - 0.08, 0.032, frameDepth - 0.01, 0.01, frameMat, 0, 0.04, 0, false, false);
+  // Vertical mullions (evenly divided by panesX)
+  for (let i = 1; i < panesX; i += 1) {
+    const mx = -w * 0.5 + (w * i) / panesX;
+    addRoundedBox(g, 0.032, h - 0.08, frameDepth - 0.01, 0.01, frameMat, mx, 0, 0, false, false);
+  }
 
   parent.add(g);
   return g;
@@ -701,7 +716,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
 
   // Warm Master Bedroom Bedside Lamp (illuminates Master Bed at night!)
   const nightLampLight = new THREE.PointLight(0xffc268, 0, 8.4, 1.45);
-  nightLampLight.position.set(3.82, 1.18, -3.72);
+  nightLampLight.position.set(3.81, 1.18, -3.72);
   scene.add(nightLampLight);
 
   // =========================================================================
@@ -849,7 +864,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   addClayWall(-4.98, -3.40, 0.80, 0.96, 1.42, wallMat);
   addClayWall(-5.04, -4.88, 0.80, 3.32, 1.42, wallMat);
   addClayWall(-5.04, -4.88, 4.42, 4.88, 1.12, wallMat);
-  addClayWall(4.86, 5.02, -4.96, -1.72, 1.32, wallMat);
+  addClayWall(4.86, 5.02, -4.96, -1.72, 1.48, wallMat);
 
   const railGroup = new THREE.Group();
   addRoundedBox(railGroup, 0.06, 0.36, 6.55, 0.015, glassMat, 4.92, 0.22, 1.56, false, false);
@@ -868,20 +883,27 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   addClayWall(0.52, 0.68, -1.72, 0.36, 0.96, wallMat);
   addClayWall(0.52, 3.72, 1.12, 1.28, 1.02, wallMat);
 
-  // Wall Decor: Sunny 4-Pane Windows, Bunting, Moon Art, Clock, Pendant Lamps
-  addFramedWindow(houseRoot, 3.92, 1.02, -4.79, 1.12, 0.82, 0, windowSkyMat);
-  addFramedWindow(houseRoot, -4.86, 0.92, 2.08, 1.12, 0.72, Math.PI * 0.5, windowSkyMat);
+  // Wall Decor: Double-Sided Sunny Windows (Master East Full Panoramic, Study West, Kitchen North), Bunting, Moon Art, Clock, Pendant Lamps
+  // 1. Master Bedroom full-width panoramic window along the entire East exterior wall (+X)
+  addFramedWindow(houseRoot, 4.94, 0.94, -3.32, 2.86, 0.92, -Math.PI * 0.5, windowSkyMat, 4);
+  // 2. Study window on the West exterior wall (-X)
+  const studyWindow = addFramedWindow(houseRoot, -3.48, 0.96, -1.80, 1.24, 0.78, Math.PI * 0.5, windowSkyMat, 2);
+  registerCutaway(studyWindow, -2.88, 0.96);
+  // 3. Kitchen window on the North wall (-Z) right above the wash sink
+  const kitchenWindow = addFramedWindow(houseRoot, -4.16, 1.04, 0.88, 1.12, 0.64, 0, windowSkyMat, 2);
+  registerCutaway(kitchenWindow, 0.80, 0.96);
+
   addBuntingGarland(houseRoot, 0.95, 4.65, 1.56, -4.76, 11);
   const diningBunting = addBuntingGarland(houseRoot, -3.22, -0.96, 1.16, 1.01, 6);
   registerCutaway(diningBunting, 0.9, 1.1);
 
   const moonArt = new THREE.Group();
-  addRoundedBox(moonArt, 0.68, 0.68, 0.045, 0.02, woodMidMat, 2.68, 1.16, -4.77, true, false);
+  addRoundedBox(moonArt, 0.68, 0.68, 0.045, 0.02, woodMidMat, 2.63, 1.16, -4.77, true, false);
   const moonPic = new THREE.Mesh(
     new THREE.PlaneGeometry(0.58, 0.58),
     new THREE.MeshStandardMaterial({ map: moonArtTex, roughness: 0.7 })
   );
-  moonPic.position.set(2.68, 1.16, -4.74);
+  moonPic.position.set(2.63, 1.16, -4.74);
   moonArt.add(moonPic);
   houseRoot.add(moonArt);
 
@@ -905,15 +927,15 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const livingLamp = addPendantLamp(houseRoot, 3.22, 2.26, 2.15, pal.lampCone);
   registerCutaway(livingLamp.group, 1.9, 2.4);
 
-  // --- MASTER BEDROOM FURNITURE ---
+  // --- MASTER BEDROOM FURNITURE (Bed + Nightstands + Full-Width East Bay Window Seat 飘窗) ---
   const masterBedGroup = new THREE.Group();
-  addRoundedBox(masterBedGroup, 1.98, 0.88, 0.16, 0.06, woodMidMat, 2.74, 0.46, -4.64);
-  addRoundedBox(masterBedGroup, 1.92, 0.24, 1.56, 0.07, woodLightMat, 2.74, 0.15, -3.86);
-  addRoundedBox(masterBedGroup, 1.84, 0.22, 1.48, 0.09, whiteFabricMat, 2.74, 0.36, -3.86);
-  addRoundedBox(masterBedGroup, 1.90, 0.20, 1.04, 0.09, masterDuvetMat, 2.74, 0.41, -3.58);
-  addRoundedBox(masterBedGroup, 1.88, 0.10, 0.18, 0.045, whiteFabricMat, 2.74, 0.48, -4.06);
-  for (const px of [2.32, 3.16]) {
-    const pil = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), whiteFabricMat);
+  addRoundedBox(masterBedGroup, 1.88, 0.88, 0.16, 0.06, woodMidMat, 2.63, 0.46, -4.64);
+  addRoundedBox(masterBedGroup, 1.82, 0.24, 1.56, 0.07, woodLightMat, 2.63, 0.15, -3.86);
+  addRoundedBox(masterBedGroup, 1.74, 0.22, 1.48, 0.09, whiteFabricMat, 2.63, 0.36, -3.86);
+  addRoundedBox(masterBedGroup, 1.80, 0.20, 1.04, 0.09, masterDuvetMat, 2.63, 0.41, -3.58);
+  addRoundedBox(masterBedGroup, 1.78, 0.10, 0.18, 0.045, whiteFabricMat, 2.63, 0.48, -4.06);
+  for (const px of [2.24, 3.02]) {
+    const pil = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 16), whiteFabricMat);
     pil.scale.set(1.25, 0.48, 0.78);
     pil.position.set(px, 0.54, -4.34);
     pil.rotation.x = 0.22;
@@ -921,14 +943,14 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     pil.receiveShadow = true;
     masterBedGroup.add(pil);
   }
-  for (const nx of [1.46, 4.02]) {
-    addRoundedBox(masterBedGroup, 0.46, 0.42, 0.42, 0.06, woodMidMat, nx, 0.23, -4.46);
+  for (const nx of [1.47, 3.81]) {
+    addRoundedBox(masterBedGroup, 0.40, 0.42, 0.40, 0.06, woodMidMat, nx, 0.23, -4.46);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), woodDarkMat);
-    knob.position.set(nx, 0.30, -4.24);
+    knob.position.set(nx, 0.30, -4.25);
     masterBedGroup.add(knob);
   }
   const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.14, 16), woodLightMat);
-  lampBase.position.set(4.02, 0.50, -4.46);
+  lampBase.position.set(3.81, 0.50, -4.46);
   masterBedGroup.add(lampBase);
   const nightShadeMat = new THREE.MeshStandardMaterial({
     color: 0xfff5dc,
@@ -937,9 +959,17 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     roughness: 0.45,
   });
   const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 0.22, 20), nightShadeMat);
-  lampShade.position.set(4.02, 0.67, -4.46);
+  lampShade.position.set(3.81, 0.67, -4.46);
   lampShade.castShadow = true;
   masterBedGroup.add(lampShade);
+
+  // Full-width sunny bay window seat (飘窗) along East panoramic window (+X)
+  addRoundedBox(masterBedGroup, 0.62, 0.36, 2.92, 0.05, woodLightMat, 4.55, 0.20, -3.32);
+  addRoundedBox(masterBedGroup, 0.58, 0.09, 2.84, 0.04, whiteFabricMat, 4.55, 0.415, -3.32);
+  const bayPilA = addRoundedBox(masterBedGroup, 0.14, 0.30, 0.34, 0.06, sofaPillowAMat, 4.68, 0.58, -2.42);
+  bayPilA.rotation.set(0.08, -0.18, 0.24);
+  const bayPilB = addRoundedBox(masterBedGroup, 0.14, 0.30, 0.34, 0.06, sofaPillowBMat, 4.68, 0.58, -4.22);
+  bayPilB.rotation.set(-0.08, 0.18, 0.24);
 
   addRoundedBox(masterBedGroup, 0.52, 1.38, 1.56, 0.06, woodMidMat, 0.96, 0.71, -3.78);
   addRoundedBox(masterBedGroup, 0.04, 1.24, 0.68, 0.015, woodLightMat, 1.22, 0.71, -4.16, false, true);
@@ -1003,12 +1033,13 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
 
   // --- STUDY, PUBLIC BATH, GUEST BEDROOM ---
   const studyGroup = new THREE.Group();
-  addRoundedBox(studyGroup, 1.48, 0.24, 1.85, 0.05, woodLightMat, -2.58, 0.14, -1.80);
+  // Tatami sits cleanly below the West exterior window; colorful bookshelf sits along North wall so window is unobstructed!
+  addRoundedBox(studyGroup, 1.48, 0.24, 1.56, 0.05, woodLightMat, -2.58, 0.14, -1.58);
   const tatamiCush = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.09, 20), sofaPillowAMat);
-  tatamiCush.position.set(-2.35, 0.30, -1.55);
+  tatamiCush.position.set(-2.45, 0.30, -1.52);
   tatamiCush.castShadow = true;
   studyGroup.add(tatamiCush);
-  addColorfulBookshelf(studyGroup, -3.22, -1.78, Math.PI * 0.5, woodMidMat);
+  addColorfulBookshelf(studyGroup, -2.32, -2.64, 0, woodMidMat);
   houseRoot.add(studyGroup);
   registerCutaway(studyGroup, -2.85, -0.8);
 
@@ -1036,16 +1067,42 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   houseRoot.add(guestBedGroup);
   registerCutaway(guestBedGroup, -1.62, 0.15);
 
-  // --- KITCHEN & DINING ---
+  // --- KITCHEN & DINING (L-Shaped: North Wash Sink under Window + West 2-Burner Stove + East Bar) ---
   const kitchenGroup = new THREE.Group();
-  addRoundedBox(kitchenGroup, 1.88, 0.68, 0.58, 0.05, woodLightMat, -3.90, 0.36, 1.28);
-  addRoundedBox(kitchenGroup, 1.92, 0.07, 0.62, 0.03, ceramicMat, -3.90, 0.72, 1.28);
-  addRoundedBox(kitchenGroup, 0.56, 0.03, 0.36, 0.015, clayMat(0x46484f, 0.45), -4.35, 0.76, 1.28);
+  // North counter (under kitchen window): Wash Sink (洗碗台)
+  addRoundedBox(kitchenGroup, 1.94, 0.68, 0.58, 0.05, woodLightMat, -3.88, 0.36, 1.28);
+  addRoundedBox(kitchenGroup, 1.98, 0.07, 0.62, 0.03, ceramicMat, -3.88, 0.72, 1.28);
+  // Double wash sink basins + curved chrome faucet under the North kitchen window
+  addRoundedBox(kitchenGroup, 0.30, 0.03, 0.34, 0.015, clayMat(0xcde8f5, 0.22), -4.18, 0.76, 1.30);
+  addRoundedBox(kitchenGroup, 0.26, 0.03, 0.34, 0.015, clayMat(0xcde8f5, 0.22), -3.84, 0.76, 1.30);
+  const kFaucetStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.14, 10), chromeMat);
+  kFaucetStem.position.set(-4.01, 0.82, 1.07);
+  kitchenGroup.add(kFaucetStem);
+  const kFaucetArc = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 10, 16, Math.PI), chromeMat);
+  kFaucetArc.rotation.y = Math.PI * 0.5;
+  kFaucetArc.position.set(-4.01, 0.89, 1.14);
+  kitchenGroup.add(kFaucetArc);
+  addRoundedBox(kitchenGroup, 0.09, 0.035, 0.06, 0.014, clayMat(0xffdc6e, 0.7), -3.52, 0.77, 1.26);
+
+  // West counter (along left exterior wall): 2-Burner Gas Stove (灶台) + coral cooking pot
+  addRoundedBox(kitchenGroup, 0.58, 0.68, 1.56, 0.05, woodLightMat, -4.56, 0.36, 2.34);
+  addRoundedBox(kitchenGroup, 0.62, 0.07, 1.60, 0.03, ceramicMat, -4.56, 0.72, 2.34);
+  addRoundedBox(kitchenGroup, 0.38, 0.03, 0.68, 0.015, clayMat(0x46484f, 0.45), -4.56, 0.76, 2.26);
+  for (const bz of [2.08, 2.44]) {
+    const burner = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.014, 8, 18), clayMat(0x2d2f34, 0.5));
+    burner.rotation.x = Math.PI * 0.5;
+    burner.position.set(-4.56, 0.78, bz);
+    kitchenGroup.add(burner);
+  }
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.12, 16), clayMat(0xf4847a, 0.42));
-  pot.position.set(-4.35, 0.83, 1.28);
+  pot.position.set(-4.56, 0.84, 2.44);
   pot.castShadow = true;
   kitchenGroup.add(pot);
-  addRoundedBox(kitchenGroup, 0.46, 0.03, 0.34, 0.015, clayMat(0xcde8f5, 0.22), -3.42, 0.76, 1.28);
+  const potKnob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), clayMat(0xffe09c, 0.45));
+  potKnob.position.set(-4.56, 0.91, 2.44);
+  kitchenGroup.add(potKnob);
+
+  // East bar counter separating kitchen & dining
   addRoundedBox(kitchenGroup, 0.42, 0.76, 1.72, 0.06, woodMidMat, -2.76, 0.40, 2.08);
   addRoundedBox(kitchenGroup, 0.48, 0.07, 1.78, 0.03, whiteFabricMat, -2.76, 0.80, 2.08);
   houseRoot.add(kitchenGroup);
@@ -1135,13 +1192,14 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const pB = addRoundedBox(sofa, 0.34, 0.32, 0.14, 0.065, sofaPillowBMat, 0.80, 0.58, -0.05);
   pB.rotation.set(-0.20, -0.26, -0.14);
   livingGroup.add(sofa);
-  addColorfulBookshelf(livingGroup, 0.20, 1.48, 0, woodMidMat);
   houseRoot.add(livingGroup);
   registerCutaway(livingGroup, 1.30, 2.25);
 
   const tvGroup = new THREE.Group();
-  addRoundedBox(tvGroup, 2.20, 0.34, 0.42, 0.06, woodMidMat, 1.65, 0.20, 4.46);
-  addRoundedBox(tvGroup, 1.38, 0.62, 0.06, 0.03, clayMat(0x363942, 0.38), 1.65, 0.66, 4.54);
+  addRoundedBox(tvGroup, 2.12, 0.34, 0.42, 0.06, woodMidMat, 1.38, 0.20, 4.46);
+  addRoundedBox(tvGroup, 1.38, 0.62, 0.06, 0.03, clayMat(0x363942, 0.38), 1.38, 0.66, 4.54);
+  // Colorful living-room bookshelf right beside the TV console (facing into living room!)
+  addColorfulBookshelf(tvGroup, 3.08, 4.50, Math.PI, woodMidMat);
   houseRoot.add(tvGroup);
   registerCutaway(tvGroup, 4.25, 4.78);
 
