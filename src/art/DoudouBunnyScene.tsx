@@ -619,6 +619,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
       const coatId = cur.coatId ?? 'sakura';
       const guestId = cur.guestId ?? 'orange_cat';
       const outfitId = cur.outfitId ?? 'sunny_cardigan';
+      const dinnerVariantId = cur.dinnerVariantId ?? 'pumpkin_riceball';
       const foodKind = resolveBreakfastFoodKind(cur.breakfastId);
       const isNightDim = Boolean(cur.isNightDim);
       const rewardActive = Boolean(cur.rewardPlayActive);
@@ -1432,6 +1433,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           propKind: gardenPhase === 'inactive' ? desiredPlan.propKind : 'none',
           eatStage: desiredPlan.eatStage,
           foodKind,
+          dinnerVariantId,
           isNightDim,
           isSleepInMasterBed: desiredSleepInMasterBed,
           hideInSceneBunny: drawBunnyOnOverlay,

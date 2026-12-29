@@ -44,6 +44,13 @@ export interface BunnyCoatOption {
 
 export type BreakfastVariantId = 'porridge_buns' | 'milk_toast' | 'milk_buns';
 
+export type DinnerVariantId = 'pumpkin_riceball' | 'tomato_egg' | 'stew_pot';
+
+export interface DinnerVariantOption {
+  id: DinnerVariantId;
+  label: string;
+}
+
 export interface OutfitVariantOption {
   id: OutfitVariantId;
   label: string;
@@ -146,6 +153,7 @@ export interface DinnerSessionState {
   completedAtMs: number | null;
   wasAbortedByParent?: boolean;
   earnedDinnerStar: boolean;
+  assignedDinnerId?: DinnerVariantId;
 }
 
 export interface PausedEventProgress {

@@ -25,6 +25,7 @@ import {
   DEFAULT_STAR_LEDGER,
   DEFAULT_WISHES,
   DINNER_STEP_IDS,
+  DINNER_VARIANTS,
   GARDEN_GUEST_BY_ID,
   OUTFIT_VARIANTS,
   resolveEventStageCaption,
@@ -35,6 +36,7 @@ import {
   canStartDinnerNow,
   completeDinnerEvent,
   createInitialDinnerSession,
+  cycleRehearsalDinnerVariant,
   isDinnerSessionActive,
   isDinnerStepUnlocked,
   parentAbortDinnerSession,
@@ -890,6 +892,15 @@ export const App: React.FC = () => {
     flashHome(`彩排预览已切换：${outfitLabel} · ${breakfastLabel}`);
   };
 
+  const handleCycleRehearsalDinnerVariant = () => {
+    if (!isDinnerRehearsalActive || !rehearsalDinnerSession) return;
+    const next = cycleRehearsalDinnerVariant(rehearsalDinnerSession);
+    setRehearsalDinnerSession(next);
+    const dinnerLabel =
+      DINNER_VARIANTS.find((d) => d.id === next.assignedDinnerId)?.label ?? '';
+    flashHome(`晚饭菜色已切换：${dinnerLabel}`);
+  };
+
   const handleExitRehearsal = () => {
     soundPlayer.stopAll();
     setRewardPlayPhase('idle');
@@ -1161,6 +1172,7 @@ export const App: React.FC = () => {
         coatId={profile.bunnyCoatId}
         outfitId={activeSession.assignedOutfitId}
         breakfastId={activeSession.assignedBreakfastId}
+        dinnerVariantId={activeDinnerSession.assignedDinnerId}
         isDressed={isDressed}
         isPaused={isTaskPaused}
         isBoardIdle={isBoardIdle}
@@ -1282,6 +1294,16 @@ export const App: React.FC = () => {
                       title="切换预览每日不同的衣服与早点组合"
                     >
                       换装/早点
+                    </button>
+                  )}
+                  {isDinnerRehearsalActive && (
+                    <button
+                      type="button"
+                      className="rehearsal-chip-btn"
+                      onClick={handleCycleRehearsalDinnerVariant}
+                      title="切换预览 3 款每日轮换的家常晚饭菜色"
+                    >
+                      换晚饭菜色
                     </button>
                   )}
                 </>

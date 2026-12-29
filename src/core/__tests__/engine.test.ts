@@ -11,6 +11,7 @@ import {
   DEFAULT_STAR_LEDGER,
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WISHES,
+  DINNER_VARIANTS,
   GARDEN_GUESTS,
   OUTFIT_VARIANTS,
   resolveEventStageCaption,
@@ -30,9 +31,11 @@ import {
   canStartDinnerNow,
   completeDinnerEvent,
   createInitialDinnerSession,
+  cycleRehearsalDinnerVariant,
   isDinnerStepUnlocked,
   parentAbortDinnerSession,
   parentSkipDinnerEvent,
+  pickDailyDinnerVariantForDate,
   selectDinnerEvent,
   startDinnerSession,
   tickDinnerSession,
@@ -751,5 +754,31 @@ describe('晚饭三步流程状态机与 1 颗星星奖励', () => {
     expect(norm.windowEndClock).toBe(DEFAULT_DINNER_FLOW.windowEndClock);
     expect(norm.eatMin).toBe(25);
     expect(buildDinnerEventsMap(norm).dinner_eat.plannedMin).toBe(25);
+  });
+
+  it('晚饭菜色每日自动轮换 3 款不连重，彩排支持一键循环切换全部 3 款', () => {
+    expect(DINNER_VARIANTS).toHaveLength(3);
+    expect(new Set(DINNER_VARIANTS.map((v) => v.id)).size).toBe(3);
+
+    // 同一天确定不变，连续三天依次覆全 3 款且相邻两天不重复
+    const d1 = pickDailyDinnerVariantForDate('2026-04-18');
+    const d1Repeat = pickDailyDinnerVariantForDate('2026-04-18');
+    const d2 = pickDailyDinnerVariantForDate('2026-04-19');
+    const d3 = pickDailyDinnerVariantForDate('2026-04-20');
+    expect(d1).toBe(d1Repeat);
+    expect(d1).not.toBe(d2);
+    expect(d2).not.toBe(d3);
+    expect(new Set([d1, d2, d3]).size).toBe(3);
+
+    let reh = createInitialDinnerSession('2026-04-18', true);
+    const seen = new Set<string>();
+    for (let i = 0; i < 3; i += 1) {
+      seen.add(reh.assignedDinnerId ?? '');
+      reh = cycleRehearsalDinnerVariant(reh);
+    }
+    expect(seen.size).toBe(3);
+
+    const real = createInitialDinnerSession('2026-04-18', false);
+    expect(cycleRehearsalDinnerVariant(real)).toBe(real);
   });
 });

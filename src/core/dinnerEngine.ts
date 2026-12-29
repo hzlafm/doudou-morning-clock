@@ -3,13 +3,19 @@ import type {
   DailySessionState,
   DinnerFlowConfig,
   DinnerSessionState,
+  DinnerVariantId,
   EventDefinition,
   PausedEventProgress,
   ScheduleOverrideConfig,
   SystemVoiceCueKey,
   VoiceCue,
 } from './types';
-import { DEFAULT_DINNER_EVENTS, DEFAULT_EVENTS, DINNER_STEP_IDS } from './defaults';
+import {
+  DEFAULT_DINNER_EVENTS,
+  DEFAULT_EVENTS,
+  DINNER_STEP_IDS,
+  DINNER_VARIANTS,
+} from './defaults';
 import { isSchoolDay } from './holidayCalendar';
 
 export type DinnerTransition = {
@@ -148,6 +154,29 @@ export function isDinnerStepUnlocked(
   return false;
 }
 
+export function pickDailyDinnerVariantForDate(dateKey: string): DinnerVariantId {
+  const parts = dateKey.split('-').map(Number);
+  const y = parts[0] || 2026;
+  const m = parts[1] || 1;
+  const d = parts[2] || 1;
+  const dayNum = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+  const idx = ((dayNum % DINNER_VARIANTS.length) + DINNER_VARIANTS.length) % DINNER_VARIANTS.length;
+  return DINNER_VARIANTS[idx].id;
+}
+
+export function cycleRehearsalDinnerVariant(state: DinnerSessionState): DinnerSessionState {
+  if (!state.isRehearsal) return state;
+  const curIdx = Math.max(
+    0,
+    DINNER_VARIANTS.findIndex((v) => v.id === state.assignedDinnerId)
+  );
+  const next = DINNER_VARIANTS[(curIdx + 1) % DINNER_VARIANTS.length];
+  return {
+    ...state,
+    assignedDinnerId: next.id,
+  };
+}
+
 export function createInitialDinnerSession(
   dateKey: string,
   isRehearsal = false
@@ -173,6 +202,7 @@ export function createInitialDinnerSession(
     completedAtMs: null,
     wasAbortedByParent: false,
     earnedDinnerStar: false,
+    assignedDinnerId: pickDailyDinnerVariantForDate(dateKey),
   };
 }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { BunnyCoatId, GardenGuestId, OutfitVariantId } from '../../core/types';
+import type { BunnyCoatId, DinnerVariantId, GardenGuestId, OutfitVariantId } from '../../core/types';
 import {
   CLAY_THEMES,
   createFramedArtTexture,
@@ -122,10 +122,10 @@ export const CLAY_ROOM_SPECS: Record<ClayHomeRoomId, ClayRoomCameraSpec> = {
   },
   dining_breakfast: {
     id: 'dining_breakfast',
-    target: [-1.38, 0.58, 2.04],
-    camSpherical: [6.0, 0.22, 1.12],
-    bunnyPos: [-0.66, 0.04, 2.16],
-    bunnyWorldYaw: -0.42,
+    target: [-1.24, 0.66, 2.02],
+    camSpherical: [5.4, 0.24, 1.08],
+    bunnyPos: [-0.80, 0.04, 2.02],
+    bunnyWorldYaw: -1.18,
     cutPlaneZ: 3.16,
   },
   entry_shoes: {
@@ -502,8 +502,8 @@ export const CLAY_NAV_NODES: readonly ClayNavNode[] = [
   { id: 'corridor_exit', x: -0.16, z: 1.40, neighbors: ['corridor_mid', 'corridor_south'] },
   { id: 'corridor_south', x: -0.64, z: 1.48, neighbors: ['corridor_exit', 'dining_breakfast'] },
 
-  // Dining Room aisle (clear of dining table corner xMax=-1.09!)
-  { id: 'dining_breakfast', x: -0.66, z: 2.16, neighbors: ['corridor_south', 'hall_junction'] },
+  // Dining Room baby high-chair seat at East head of table (0.29m clear of dining_table xMax=-1.09!)
+  { id: 'dining_breakfast', x: -0.80, z: 2.02, neighbors: ['corridor_south', 'hall_junction'] },
 
   // Open South Hall (south of dining chairs & sofa; north of TV & entry front cabinet)
   { id: 'hall_junction', x: -0.65, z: 3.12, neighbors: ['dining_breakfast', 'living_rug', 'entry_approach'] },
@@ -717,6 +717,7 @@ export interface ClayHomeFrameParams {
   propKind: PropSceneKind;
   eatStage: 0 | 1 | 2;
   foodKind: BunnyFoodKind;
+  dinnerVariantId?: DinnerVariantId;
   isNightDim: boolean;
   isSleepInMasterBed: boolean;
   /** True while Doudou Bunny hops off the 3D floor onto the top overlay canvas to pat a button */
@@ -919,11 +920,14 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
 
   // Dynamic outfit-coordinated clay materials (update whenever daily outfitId changes!)
   const foldedVestMat = clayMat(0xf6d56b, 0.74);
+  const foldedVestRibMat = clayMat(0xe5bf52, 0.76);
   const shoePropMat = clayMat(0xdf8e42, 0.6);
+  const shoeStrapMat = clayMat(0xb86d28, 0.58);
   const backpackBodyMat = clayMat(0xf2ae34, 0.65);
   const backpackFlapMat = clayMat(0xfbd56e, 0.65);
   const canteenMat = clayMat(0x7ccbd6, 0.38);
   const waitingCapMat = clayMat(0xf8c943, 0.6);
+  const waitingCapVisorMat = clayMat(0xdca728, 0.62);
 
   // Diorama Wooden Baseplate (Exact Stepped Floorplan Footprint — zero coplanar overlap!)
   addRoundedBox(houseRoot, 8.76, 0.42, 10.08, 0.14, plinthBaseMat, 0.76, -0.22, 0.0, true, true);
@@ -1302,75 +1306,362 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     }
     diningGroup.add(cg);
   }
-  // Breakfast plate + milk mug + food items (adapt to daily breakfastId & eatStage!)
-  const bfPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.03, 20), ceramicMat);
-  bfPlate.position.set(-1.52, 0.62, 2.10);
-  diningGroup.add(bfPlate);
-  const bfMilk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.052, 0.13, 14), clayMat(0xe5f5fd, 0.3));
-  bfMilk.position.set(-1.82, 0.67, 2.06);
-  diningGroup.add(bfMilk);
-  const bfFoodGroup = new THREE.Group();
-  bfFoodGroup.position.set(-1.52, 0.65, 2.10);
-  const leafFood = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), clayMat(0x7ad16a, 0.55));
-  leafFood.scale.set(1.25, 0.35, 0.9);
-  leafFood.position.set(-0.04, 0, 0.02);
-  bfFoodGroup.add(leafFood);
-  const accentFoodMat = clayMat(0xf78634, 0.45);
-  const accentFood = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), accentFoodMat);
-  accentFood.position.set(0.05, 0.02, -0.02);
-  bfFoodGroup.add(accentFood);
-  diningGroup.add(bfFoodGroup);
+  // Bunny's Dedicated Oak & Mint Baby Dining Chair at East Head of the Family Table (-0.80, 0, 2.02)!
+  // Puts Guaiguai Bunny right AT the dining table (paws & face cleanly level with tabletop) instead of on the floor!
+  const bunnyDiningChair = new THREE.Group();
+  bunnyDiningChair.position.set(-0.80, 0, 2.02);
+  const chairCushionMat = clayMat(0xcdebd9, 0.76);
+  for (const [fx, fz] of [
+    [-0.14, -0.14],
+    [0.14, -0.14],
+    [-0.14, 0.14],
+    [0.14, 0.14],
+  ]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.27, 10), woodMidMat);
+    leg.position.set(fx, 0.135, fz);
+    leg.castShadow = true;
+    bunnyDiningChair.add(leg);
+  }
+  // Wooden side stretchers & front footrest facing the dining table (-X)
+  addRoundedBox(bunnyDiningChair, 0.036, 0.028, 0.30, 0.01, woodLightMat, -0.14, 0.12, 0);
+  addRoundedBox(bunnyDiningChair, 0.28, 0.024, 0.024, 0.008, woodMidMat, 0, 0.10, -0.14);
+  addRoundedBox(bunnyDiningChair, 0.28, 0.024, 0.024, 0.008, woodMidMat, 0, 0.10, 0.14);
+  // Seat board + plump mint-cream cushion (top surface ~ Y = 0.295)
+  addRoundedBox(bunnyDiningChair, 0.34, 0.045, 0.36, 0.02, woodLightMat, 0, 0.265, 0);
+  addRoundedBox(bunnyDiningChair, 0.30, 0.048, 0.32, 0.024, chairCushionMat, -0.005, 0.295, 0);
+  // Curved oak backrest on the East (+X) side behind Bunny + gentle side armrests (never blocks camera or table!)
+  for (const bz of [-0.13, 0.13]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 10), woodMidMat);
+    post.position.set(0.15, 0.40, bz);
+    post.castShadow = true;
+    bunnyDiningChair.add(post);
+    // Low side armrest rail
+    addRoundedBox(bunnyDiningChair, 0.24, 0.028, 0.032, 0.012, woodLightMat, 0.04, 0.38, bz * 1.18);
+  }
+  addRoundedBox(bunnyDiningChair, 0.042, 0.14, 0.34, 0.02, woodLightMat, 0.155, 0.49, 0);
+  addRoundedBox(bunnyDiningChair, 0.028, 0.10, 0.26, 0.014, chairCushionMat, 0.132, 0.49, 0);
+  diningGroup.add(bunnyDiningChair);
 
-  // Cozy Dinner Bowl + Soup Pot + Veggie Side Dish (neutral family dinnerware, distinct from breakfast!)
-  const dinnerTableGroup = new THREE.Group();
-  const dinnerRiceBowl = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.135, 0.088, 0.09, 20),
-    clayMat(0xf08c55, 0.42)
+  // Woven Silicone Placemat on the East half of the Dining Table right in front of Bunny's chair!
+  const placemat = addRoundedBox(
+    diningGroup,
+    0.58,
+    0.014,
+    0.52,
+    0.006,
+    clayMat(0xfbe8d3, 0.82),
+    -1.42,
+    0.612,
+    2.02,
+    false,
+    true
   );
-  dinnerRiceBowl.position.set(-1.46, 0.65, 2.12);
-  dinnerRiceBowl.castShadow = true;
-  dinnerTableGroup.add(dinnerRiceBowl);
-  const dinnerRiceTop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.115, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  addRoundedBox(placemat, 0.52, 0.006, 0.46, 0.003, clayMat(0xfff6ea, 0.86), 0, 0.006, 0, false, true);
+
+  // =========================================================================
+  // 1b. REFINED BREAKFAST SETS (3 Daily Rotating Clay Meals + Milk Mug w/ Straw!)
+  // =========================================================================
+  const breakfastTableGroup = new THREE.Group();
+  breakfastTableGroup.position.set(-1.42, 0.62, 2.02);
+
+  // Porcelain plate with sculpted inner well
+  const bfPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.145, 0.028, 28), ceramicMat);
+  bfPlate.position.set(0.06, 0.014, 0.04);
+  bfPlate.castShadow = true;
+  bfPlate.receiveShadow = true;
+  breakfastTableGroup.add(bfPlate);
+  const bfPlateRim = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.014, 10, 28), clayMat(0xf4e3cf, 0.35));
+  bfPlateRim.rotation.x = Math.PI * 0.5;
+  bfPlateRim.position.set(0.06, 0.028, 0.04);
+  breakfastTableGroup.add(bfPlateRim);
+
+  // Warm cream milk mug with curved handle & cute pastel drinking straw
+  const bfMilkGroup = new THREE.Group();
+  bfMilkGroup.position.set(-0.18, 0, -0.09);
+  const bfMugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.125, 20), clayMat(0xdff3fc, 0.32));
+  bfMugBody.position.y = 0.063;
+  bfMugBody.castShadow = true;
+  bfMilkGroup.add(bfMugBody);
+  const bfMugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.011, 8, 16, Math.PI), clayMat(0xbce3f7, 0.34));
+  bfMugHandle.rotation.z = Math.PI * 0.5;
+  bfMugHandle.position.set(-0.058, 0.065, 0);
+  bfMilkGroup.add(bfMugHandle);
+  const bfMilkTop = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.01, 18), whiteFabricMat);
+  bfMilkTop.position.y = 0.122;
+  bfMilkGroup.add(bfMilkTop);
+  const bfStraw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.11, 10), clayMat(0xf58fa6, 0.4));
+  bfStraw.position.set(0.018, 0.155, 0.01);
+  bfStraw.rotation.z = -0.28;
+  bfMilkGroup.add(bfStraw);
+  breakfastTableGroup.add(bfMilkGroup);
+
+  // Wooden fork neatly beside plate
+  const bfFork = new THREE.Group();
+  bfFork.position.set(0.06, 0.01, -0.19);
+  addRoundedBox(bfFork, 0.15, 0.012, 0.02, 0.005, woodMidMat, 0, 0, 0);
+  addRoundedBox(bfFork, 0.045, 0.012, 0.036, 0.005, woodMidMat, -0.08, 0, 0);
+  breakfastTableGroup.add(bfFork);
+
+  const bfFoodGroup = new THREE.Group();
+  bfFoodGroup.position.set(0.06, 0.034, 0.04);
+
+  // Breakfast Variant 1: Sculpted Clay Carrot w/ Leafy Fronds + Lettuce + Cherry Tomatoes
+  const bfSetCarrot = new THREE.Group();
+  const carrotBody = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.16, 16), clayMat(0xf57e2c, 0.45));
+  carrotBody.rotation.z = -Math.PI * 0.46;
+  carrotBody.rotation.y = 0.35;
+  carrotBody.position.set(0.01, 0.028, 0.02);
+  carrotBody.castShadow = true;
+  bfSetCarrot.add(carrotBody);
+  for (const ang of [-0.35, 0, 0.35]) {
+    const frond = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), clayMat(0x64be5c, 0.5));
+    frond.scale.set(1.5, 0.5, 0.6);
+    frond.position.set(-0.085, 0.038, 0.04 + ang * 0.045);
+    frond.rotation.y = ang;
+    bfSetCarrot.add(frond);
+  }
+  for (const [lx, lz, sc] of [
+    [-0.04, -0.04, 1.0],
+    [0.05, -0.05, 0.85],
+  ] as const) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.055 * sc, 12, 10), clayMat(0x83d673, 0.54));
+    leaf.scale.set(1.25, 0.34, 0.92);
+    leaf.position.set(lx, 0.012, lz);
+    bfSetCarrot.add(leaf);
+  }
+  for (const [tx, tz] of [
+    [0.075, 0.055],
+    [0.03, 0.085],
+  ] as const) {
+    const tom = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), clayMat(0xe85348, 0.3));
+    tom.position.set(tx, 0.022, tz);
+    tom.castShadow = true;
+    bfSetCarrot.add(tom);
+  }
+  bfFoodGroup.add(bfSetCarrot);
+
+  // Breakfast Variant 2: Ruby Apple Wedges w/ Cream Flesh + Buttered Golden Toast
+  const bfSetApple = new THREE.Group();
+  const toastSlice = addRoundedBox(bfSetApple, 0.13, 0.028, 0.13, 0.012, clayMat(0xdf9f53, 0.72), -0.045, 0.014, -0.02);
+  addRoundedBox(toastSlice, 0.105, 0.012, 0.105, 0.005, clayMat(0xfbe8c0, 0.8), 0, 0.012, 0, false, true);
+  addRoundedBox(toastSlice, 0.042, 0.012, 0.042, 0.005, clayMat(0xffe173, 0.42), 0.005, 0.021, 0);
+  for (const [ax, az, ry] of [
+    [0.065, -0.03, 0.4],
+    [0.075, 0.045, -0.25],
+    [0.015, 0.075, -0.9],
+  ] as const) {
+    const wedge = new THREE.Group();
+    wedge.position.set(ax, 0.022, az);
+    wedge.rotation.y = ry;
+    const skin = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), clayMat(0xea4f5e, 0.34));
+    skin.scale.set(1.15, 0.55, 0.52);
+    wedge.add(skin);
+    const flesh = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), clayMat(0xfff6dc, 0.52));
+    flesh.scale.set(1.05, 0.46, 0.45);
+    flesh.position.set(0, 0.009, 0.008);
+    wedge.add(flesh);
+    bfSetApple.add(wedge);
+  }
+  bfFoodGroup.add(bfSetApple);
+
+  // Breakfast Variant 3: Lush Baby Salad Greens + Two Plump Golden-Cream Steamed Mini-Buns (小馒头)
+  const bfSetLeaf = new THREE.Group();
+  for (const [bx, bz] of [
+    [-0.045, 0.035],
+    [0.045, 0.045],
+  ] as const) {
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 12), clayMat(0xfff1d2, 0.72));
+    bun.scale.set(1.12, 0.78, 1.05);
+    bun.position.set(bx, 0.032, bz);
+    bun.castShadow = true;
+    bfSetLeaf.add(bun);
+  }
+  for (const [lx, lz, ry] of [
+    [-0.05, -0.055, 0.2],
+    [0.01, -0.065, -0.15],
+    [0.065, -0.045, -0.5],
+  ] as const) {
+    const gLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), clayMat(0x6ec967, 0.5));
+    gLeaf.scale.set(1.3, 0.34, 0.82);
+    gLeaf.rotation.y = ry;
+    gLeaf.position.set(lx, 0.015, lz);
+    bfSetLeaf.add(gLeaf);
+  }
+  bfFoodGroup.add(bfSetLeaf);
+  breakfastTableGroup.add(bfFoodGroup);
+  diningGroup.add(breakfastTableGroup);
+
+  // =========================================================================
+  // 1c. REFINED DINNER SETS (3 Daily Rotating Home-Cooked Clay Meals + Rising Steam!)
+  // =========================================================================
+  const dinnerTableGroup = new THREE.Group();
+  dinnerTableGroup.position.set(-1.42, 0.62, 2.02);
+
+  // Shared wooden spoon & chopsticks resting cleanly on placemat
+  const dnSpoon = new THREE.Group();
+  dnSpoon.position.set(0.18, 0.01, -0.18);
+  addRoundedBox(dnSpoon, 0.14, 0.012, 0.018, 0.005, woodMidMat, -0.01, 0, 0);
+  const dnSpoonHead = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), woodLightMat);
+  dnSpoonHead.scale.set(1.25, 0.38, 0.9);
+  dnSpoonHead.position.set(-0.085, 0.002, 0);
+  dnSpoon.add(dnSpoonHead);
+  dinnerTableGroup.add(dnSpoon);
+
+  // Dinner Variant 1: Pumpkin Soup Bowl + Nori Rice Ball + Broccoli & Carrot Plate
+  const dnSetPumpkin = new THREE.Group();
+  const pumpkinBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.075, 0.082, 22), clayMat(0xf4a855, 0.42));
+  pumpkinBowl.position.set(-0.11, 0.042, 0.03);
+  pumpkinBowl.castShadow = true;
+  dnSetPumpkin.add(pumpkinBowl);
+  const dnPumpkinFood = new THREE.Group();
+  const pumpkinSoup = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.102, 0.014, 20), clayMat(0xf8b936, 0.25));
+  pumpkinSoup.position.set(-0.11, 0.082, 0.03);
+  dnPumpkinFood.add(pumpkinSoup);
+  const soupSwirl = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.009, 8, 18), whiteFabricMat);
+  soupSwirl.rotation.x = Math.PI * 0.5;
+  soupSwirl.position.set(-0.11, 0.09, 0.03);
+  dnPumpkinFood.add(soupSwirl);
+  const ricePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.10, 0.022, 22), ceramicMat);
+  ricePlate.position.set(0.13, 0.011, 0.04);
+  dnSetPumpkin.add(ricePlate);
+  // Plump triangular rice ball (onigiri) wrapped in dark nori band
+  const onigiri = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.042, 3), whiteFabricMat);
+  onigiri.rotation.x = Math.PI * 0.5;
+  onigiri.position.set(0.10, 0.052, 0.06);
+  onigiri.castShadow = true;
+  dnPumpkinFood.add(onigiri);
+  addRoundedBox(dnPumpkinFood, 0.042, 0.048, 0.048, 0.008, clayMat(0x2d4234, 0.72), 0.10, 0.036, 0.06);
+  // Broccoli florets & carrot coins
+  for (const [bx, bz] of [
+    [0.17, 0.01],
+    [0.145, -0.025],
+    [0.185, 0.06],
+  ] as const) {
+    const broc = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), clayMat(0x4ea854, 0.58));
+    broc.position.set(bx, 0.04, bz);
+    broc.castShadow = true;
+    dnPumpkinFood.add(broc);
+  }
+  const carrotCoin = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 12), clayMat(0xf58030, 0.45));
+  carrotCoin.position.set(0.16, 0.028, 0.09);
+  dnPumpkinFood.add(carrotCoin);
+  dnSetPumpkin.add(dnPumpkinFood);
+  dinnerTableGroup.add(dnSetPumpkin);
+
+  // Dinner Variant 2: Tomato & Scrambled Eggs + Terracotta Rice Bowl + Jade Greens
+  const dnSetTomatoEgg = new THREE.Group();
+  const teRiceBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.068, 0.085, 22), clayMat(0xe88352, 0.4));
+  teRiceBowl.position.set(0.14, 0.043, 0.07);
+  teRiceBowl.castShadow = true;
+  dnSetTomatoEgg.add(teRiceBowl);
+  const tePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.11, 0.024, 24), ceramicMat);
+  tePlate.position.set(-0.11, 0.012, 0.01);
+  dnSetTomatoEgg.add(tePlate);
+  const teVeggieBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.052, 18), clayMat(0x9bd6b5, 0.44));
+  teVeggieBowl.position.set(0.08, 0.026, -0.12);
+  dnSetTomatoEgg.add(teVeggieBowl);
+
+  const dnTomatoEggFood = new THREE.Group();
+  const teRiceMound = new THREE.Mesh(
+    new THREE.SphereGeometry(0.092, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
     whiteFabricMat
   );
-  dinnerRiceTop.scale.set(1, 0.55, 1);
-  dinnerRiceTop.position.set(-1.46, 0.685, 2.12);
-  dinnerTableGroup.add(dinnerRiceTop);
-
-  const dinnerSoupPot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.145, 0.13, 0.11, 20),
-    clayMat(0xf5c563, 0.45)
-  );
-  dinnerSoupPot.position.set(-1.82, 0.66, 1.94);
-  dinnerSoupPot.castShadow = true;
-  dinnerTableGroup.add(dinnerSoupPot);
-  const dinnerSoupRim = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.125, 0.125, 0.02, 18),
-    clayMat(0xf6d88b, 0.35)
-  );
-  dinnerSoupRim.position.set(-1.82, 0.71, 1.94);
-  dinnerTableGroup.add(dinnerSoupRim);
-
-  const dinnerVeggiePlate = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.11, 0.026, 18),
-    ceramicMat
-  );
-  dinnerVeggiePlate.position.set(-1.54, 0.62, 1.84);
-  dinnerTableGroup.add(dinnerVeggiePlate);
-  const dinnerVeggies = new THREE.Group();
-  dinnerVeggies.position.set(-1.54, 0.648, 1.84);
-  for (const [vx, vz, col] of [
-    [-0.04, 0.02, 0x6ec967],
-    [0.04, -0.01, 0xf39249],
-    [0.01, 0.04, 0x82d679],
+  teRiceMound.scale.set(1, 0.62, 1);
+  teRiceMound.position.set(0.14, 0.082, 0.07);
+  dnTomatoEggFood.add(teRiceMound);
+  // Glossy tomato wedges & fluffy golden scrambled eggs
+  for (const [tx, tz, col] of [
+    [-0.14, 0.03, 0xe84d3d],
+    [-0.08, -0.02, 0xe84d3d],
+    [-0.11, -0.04, 0xfcd556],
+    [-0.07, 0.04, 0xfcd556],
+    [-0.14, -0.02, 0xf9c83c],
+    [-0.10, 0.055, 0xfbe074],
   ] as const) {
-    const piece = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), clayMat(col, 0.55));
-    piece.scale.set(1.1, 0.55, 1.0);
-    piece.position.set(vx, 0, vz);
-    dinnerVeggies.add(piece);
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), clayMat(col, 0.36));
+    puff.scale.set(1.15, 0.62, 1.0);
+    puff.position.set(tx, 0.036, tz);
+    puff.castShadow = true;
+    dnTomatoEggFood.add(puff);
   }
-  dinnerTableGroup.add(dinnerVeggies);
+  for (const [gx, gz] of [
+    [0.06, -0.12],
+    [0.10, -0.11],
+    [0.08, -0.14],
+  ] as const) {
+    const gl = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), clayMat(0x61bd59, 0.52));
+    gl.scale.set(1.2, 0.45, 0.9);
+    gl.position.set(gx, 0.052, gz);
+    dnTomatoEggFood.add(gl);
+  }
+  dnSetTomatoEgg.add(dnTomatoEggFood);
+  dinnerTableGroup.add(dnSetTomatoEgg);
+
+  // Dinner Variant 3: Coral Two-Handled Stew Pot (Potato & Carrot) + Sweet Corn Plate + Warm Water Cup
+  const dnSetStew = new THREE.Group();
+  const stewPot = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.11, 0.105, 22), clayMat(0xed786c, 0.42));
+  stewPot.position.set(-0.10, 0.053, 0.02);
+  stewPot.castShadow = true;
+  dnSetStew.add(stewPot);
+  for (const hx of [-0.228, 0.028]) {
+    const ear = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.009, 8, 14), clayMat(0xd96154, 0.45));
+    ear.rotation.y = Math.PI * 0.5;
+    ear.position.set(hx, 0.072, 0.02);
+    dnSetStew.add(ear);
+  }
+  const cornPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.088, 0.022, 20), ceramicMat);
+  cornPlate.position.set(0.14, 0.011, 0.06);
+  dnSetStew.add(cornPlate);
+  const warmCup = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.095, 16), clayMat(0xfbe5a4, 0.36));
+  warmCup.position.set(0.09, 0.048, -0.14);
+  warmCup.castShadow = true;
+  dnSetStew.add(warmCup);
+
+  const dnStewFood = new THREE.Group();
+  const broth = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.014, 20), clayMat(0xe59c42, 0.25));
+  broth.position.set(-0.10, 0.098, 0.02);
+  dnStewFood.add(broth);
+  for (const [sx, sz, col] of [
+    [-0.13, 0.04, 0xf6d378],
+    [-0.07, 0.01, 0xf47a2c],
+    [-0.11, -0.02, 0x6ec967],
+    [-0.06, 0.05, 0xf6d378],
+  ] as const) {
+    addRoundedBox(dnStewFood, 0.036, 0.024, 0.036, 0.008, clayMat(col, 0.45), sx, 0.106, sz);
+  }
+  for (const [cx, cz] of [
+    [0.115, 0.05],
+    [0.165, 0.07],
+  ] as const) {
+    const corn = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.045, 16), clayMat(0xfad246, 0.4));
+    corn.rotation.z = Math.PI * 0.5;
+    corn.rotation.y = 0.4;
+    corn.position.set(cx, 0.044, cz);
+    corn.castShadow = true;
+    dnStewFood.add(corn);
+  }
+  dnSetStew.add(dnStewFood);
+  dinnerTableGroup.add(dnSetStew);
+
+  // Subtle translucent rising steam puffs above hot dinner bowl (Stages 0 & 1)
+  const dinnerSteamGroup = new THREE.Group();
+  dinnerSteamGroup.position.set(-0.10, 0.14, 0.02);
+  const steamMat = new THREE.MeshStandardMaterial({
+    color: 0xfffaf2,
+    emissive: 0xfff5e4,
+    emissiveIntensity: 0.22,
+    roughness: 0.3,
+    transparent: true,
+    opacity: 0.52,
+  });
+  const dinnerSteamPuffs: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.024 + i * 0.006, 10, 8), steamMat);
+    dinnerSteamGroup.add(sp);
+    dinnerSteamPuffs.push(sp);
+  }
+  dinnerTableGroup.add(dinnerSteamGroup);
+
   dinnerTableGroup.visible = false;
   diningGroup.add(dinnerTableGroup);
 
@@ -1448,62 +1739,209 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   registerCutaway(addPottedClayTree(houseRoot, 4.32, 3.78, 1.05), 3.4, 4.1);
 
   // =========================================================================
-  // 2. CONTEXTUAL 3D CLAY STAGE PROPS (Outfit & Stage Linked!)
+  // 2. REFINED CONTEXTUAL 3D CLAY STAGE PROPS (Handcrafted Soft-Clay Detail!)
   // =========================================================================
+  // 2a. Scalloped Cloud Donut Bed + Folded Blanket + Bunny Pillow + House Slippers
   const donutBed = new THREE.Group();
   donutBed.position.set(2.85, 0.04, -2.35);
-  const bolster = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.085, 16, 32), clayMat(0xf7c5d2, 0.82));
+  const bedPinkMat = clayMat(0xf7c5d2, 0.8);
+  const bedLightPinkMat = clayMat(0xfde0e8, 0.82);
+  const bolster = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.075, 16, 36), bedPinkMat);
   bolster.rotation.x = Math.PI * 0.5;
-  bolster.position.y = 0.065;
+  bolster.position.y = 0.062;
   bolster.castShadow = true;
   bolster.receiveShadow = true;
   donutBed.add(bolster);
-  const padInner = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.43, 0.055, 24), whiteFabricMat);
-  padInner.position.y = 0.035;
+  // 10 scalloped cloud-petal bolster puffs around rim
+  for (let i = 0; i < 10; i += 1) {
+    const ang = (i / 10) * Math.PI * 2;
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.115, 14, 12),
+      i % 2 === 0 ? bedPinkMat : bedLightPinkMat
+    );
+    puff.scale.set(1.15, 0.72, 1.0);
+    puff.position.set(Math.cos(ang) * 0.47, 0.075, Math.sin(ang) * 0.47);
+    puff.castShadow = true;
+    puff.receiveShadow = true;
+    donutBed.add(puff);
+  }
+  const padInner = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.43, 0.06, 28), whiteFabricMat);
+  padInner.position.y = 0.036;
   padInner.receiveShadow = true;
   donutBed.add(padInner);
+  // Plump cream bedtime pillow & folded pastel corner blanket
+  const bedPillow = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), clayMat(0xfff9ee, 0.82));
+  bedPillow.scale.set(1.25, 0.48, 0.82);
+  bedPillow.position.set(-0.22, 0.11, -0.22);
+  bedPillow.rotation.y = 0.65;
+  bedPillow.castShadow = true;
+  donutBed.add(bedPillow);
+  const bedBlanket = addRoundedBox(donutBed, 0.34, 0.065, 0.28, 0.03, clayMat(0xfbe5b8, 0.82), 0.18, 0.085, 0.16);
+  bedBlanket.rotation.y = -0.35;
+  // Cute pair of soft house slippers lined neatly beside the cloud bed
+  for (const [sx, sz] of [
+    [-0.14, 0.62],
+    [0.04, 0.64],
+  ] as const) {
+    const slip = new THREE.Group();
+    slip.position.set(sx, 0, sz);
+    slip.rotation.y = 0.18;
+    addRoundedBox(slip, 0.095, 0.025, 0.17, 0.012, whiteFabricMat, 0, 0.014, 0);
+    const vamp = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), clayMat(0xf7b2c4, 0.76));
+    vamp.scale.set(0.95, 0.65, 1.25);
+    vamp.position.set(0, 0.042, 0.022);
+    vamp.castShadow = true;
+    slip.add(vamp);
+    donutBed.add(slip);
+  }
   houseRoot.add(donutBed);
 
+  // 2b. Braided Rattan Wardrobe Basket + Detailed Folded Knitted Vest + Rolled Socks
   const dressBasket = new THREE.Group();
   dressBasket.position.set(1.58, 0.04, -3.02);
-  const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.20, 0.26, 22), clayMat(0xdda86e, 0.78));
-  bBody.position.y = 0.13;
+  const rattanMat = clayMat(0xdda86e, 0.78);
+  const rattanDarkMat = clayMat(0xc48b52, 0.76);
+  const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.195, 0.25, 24), rattanMat);
+  bBody.position.y = 0.125;
   bBody.castShadow = true;
   dressBasket.add(bBody);
-  const bRim = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.032, 10, 24), clayMat(0xc99258, 0.75));
+  for (const [wy, wr] of [
+    [0.07, 0.215],
+    [0.14, 0.232],
+    [0.20, 0.246],
+  ] as const) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(wr, 0.016, 8, 28), rattanDarkMat);
+    band.rotation.x = Math.PI * 0.5;
+    band.position.y = wy;
+    dressBasket.add(band);
+  }
+  const bRim = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.028, 10, 28), rattanDarkMat);
   bRim.rotation.x = Math.PI * 0.5;
-  bRim.position.y = 0.26;
+  bRim.position.y = 0.255;
   dressBasket.add(bRim);
-  const foldedVestMesh = addRoundedBox(dressBasket, 0.30, 0.10, 0.24, 0.045, foldedVestMat, 0, 0.29, 0);
+  // Arched side carrying handles
+  for (const hx of [-0.255, 0.255]) {
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 8, 16, Math.PI), rattanDarkMat);
+    handle.rotation.y = Math.PI * 0.5;
+    handle.position.set(hx, 0.255, 0);
+    dressBasket.add(handle);
+  }
+  // Detailed folded knitted vest (body + ribbed hem + cream collar + wooden buttons)
+  const foldedVestMesh = new THREE.Group();
+  foldedVestMesh.position.set(-0.02, 0.275, 0);
+  foldedVestMesh.rotation.y = 0.14;
+  addRoundedBox(foldedVestMesh, 0.28, 0.082, 0.23, 0.036, foldedVestMat, 0, 0.025, 0);
+  addRoundedBox(foldedVestMesh, 0.285, 0.026, 0.045, 0.012, foldedVestRibMat, 0, 0.016, 0.105);
+  addRoundedBox(foldedVestMesh, 0.12, 0.025, 0.07, 0.012, whiteFabricMat, 0, 0.068, -0.06);
+  for (const bz of [-0.01, 0.05]) {
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10), woodDarkMat);
+    btn.position.set(0, 0.07, bz);
+    foldedVestMesh.add(btn);
+  }
+  dressBasket.add(foldedVestMesh);
+  // Neatly rolled tiny socks beside the basket
+  for (const [sx, sz, col] of [
+    [0.24, 0.20, 0xfff5e4],
+    [0.31, 0.16, 0xf7c5d2],
+  ] as const) {
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.09, 12), clayMat(col, 0.8));
+    sock.rotation.z = Math.PI * 0.5;
+    sock.rotation.y = 0.5;
+    sock.position.set(sx, 0.034, sz);
+    sock.castShadow = true;
+    dressBasket.add(sock);
+  }
   dressBasket.visible = false;
   houseRoot.add(dressBasket);
 
+  // 2c. Handcrafted Oak Wash Stand + Gooseneck Faucet + Pump Soap + Towel Bar + Toothbrush/Rinse Cup
   const washStand = new THREE.Group();
   washStand.position.set(-0.34, 0.04, -3.96);
-  addRoundedBox(washStand, 0.54, 0.06, 0.42, 0.025, woodLightMat, 0, 0.28, 0);
+  // Top oak slab, lower slatted shelf & sculpted backsplash
+  addRoundedBox(washStand, 0.56, 0.055, 0.44, 0.022, woodLightMat, 0, 0.285, 0);
+  addRoundedBox(washStand, 0.48, 0.03, 0.34, 0.012, woodMidMat, 0, 0.09, 0);
+  addRoundedBox(washStand, 0.54, 0.12, 0.036, 0.016, woodLightMat, 0, 0.36, -0.20);
   for (const [lx, lz] of [
-    [-0.20, -0.14],
-    [0.20, -0.14],
-    [-0.20, 0.14],
-    [0.20, 0.14],
+    [-0.22, -0.16],
+    [0.22, -0.16],
+    [-0.22, 0.16],
+    [0.22, 0.16],
   ]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.26, 10), woodMidMat);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.019, 0.28, 12), woodMidMat);
     leg.position.set(lx, 0.14, lz);
+    leg.castShadow = true;
     washStand.add(leg);
   }
-  const washBasin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.09, 20), ceramicMat);
-  washBasin.position.set(-0.06, 0.35, 0);
+  // Side wooden towel rod with draped folded mint washcloth
+  const towelRod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.28, 10), woodDarkMat);
+  towelRod.rotation.x = Math.PI * 0.5;
+  towelRod.position.set(-0.31, 0.25, 0);
+  washStand.add(towelRod);
+  addRoundedBox(washStand, 0.042, 0.15, 0.18, 0.016, clayMat(0xbbe9d7, 0.82), -0.32, 0.19, 0);
+
+  // Ceramic washbasin + curved gooseneck chrome faucet + hot/cold knobs + sparkling water ripple
+  const washBasin = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.12, 0.095, 24), ceramicMat);
+  washBasin.position.set(-0.07, 0.355, 0.02);
+  washBasin.castShadow = true;
   washStand.add(washBasin);
-  const waterDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.02, 18), clayMat(0xbbe6fc, 0.15));
-  waterDisc.position.set(-0.06, 0.39, 0);
+  const washBasinRim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.016, 10, 24), ceramicMat);
+  washBasinRim.rotation.x = Math.PI * 0.5;
+  washBasinRim.position.set(-0.07, 0.402, 0.02);
+  washStand.add(washBasinRim);
+  const waterDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.016, 22), clayMat(0xbbe6fc, 0.12));
+  waterDisc.position.set(-0.07, 0.392, 0.02);
   washStand.add(waterDisc);
-  const soapBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 14), clayMat(0xf7b2c4, 0.4));
-  soapBottle.position.set(0.16, 0.38, -0.04);
+  const faucetStem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.12, 10), chromeMat);
+  faucetStem.position.set(-0.07, 0.43, -0.15);
+  washStand.add(faucetStem);
+  const faucetArc = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 10, 16, Math.PI), chromeMat);
+  faucetArc.rotation.y = Math.PI * 0.5;
+  faucetArc.position.set(-0.07, 0.488, -0.095);
+  washStand.add(faucetArc);
+  for (const [kx, col] of [
+    [-0.13, 0xf28b82],
+    [-0.01, 0x7bc3eb],
+  ] as const) {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 10), clayMat(col, 0.35));
+    knob.position.set(kx, 0.33, -0.15);
+    washStand.add(knob);
+  }
+
+  // Chubby pink pump-soap bottle with curved pump nozzle & foam dot
+  const soapBottle = new THREE.Group();
+  soapBottle.position.set(0.17, 0.312, -0.08);
+  const soapBody = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.115, 16), clayMat(0xf7b2c4, 0.38));
+  soapBody.position.y = 0.058;
+  soapBody.castShadow = true;
+  soapBottle.add(soapBody);
+  const soapCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.028, 12), whiteFabricMat);
+  soapCollar.position.y = 0.128;
+  soapBottle.add(soapCollar);
+  const soapNozzle = addRoundedBox(soapBottle, 0.052, 0.016, 0.018, 0.007, whiteFabricMat, -0.018, 0.152, 0);
+  soapNozzle.castShadow = false;
+  const soapFoam = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), clayMat(0xeef9ff, 0.2));
+  soapFoam.position.set(-0.045, 0.145, 0);
+  soapBottle.add(soapFoam);
   washStand.add(soapBottle);
-  const rinseCupMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.046, 0.12, 16), clayMat(0xfbe082, 0.36));
-  rinseCupMesh.position.set(0.15, 0.37, 0.09);
-  rinseCupMesh.castShadow = true;
-  rinseCupMesh.visible = false;
+
+  // Sunny yellow ceramic rinse/toothbrush cup (toothbrush shows during morning wash; water sparkles during dinner rinse!)
+  const rinseCupMesh = new THREE.Group();
+  rinseCupMesh.position.set(0.16, 0.312, 0.09);
+  const cupBody = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.043, 0.11, 18), clayMat(0xfbe082, 0.34));
+  cupBody.position.y = 0.055;
+  cupBody.castShadow = true;
+  rinseCupMesh.add(cupBody);
+  const cupWater = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 16), clayMat(0xb8e6fb, 0.15));
+  cupWater.position.y = 0.098;
+  rinseCupMesh.add(cupWater);
+  const cupToothbrush = new THREE.Group();
+  const tbHandle = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.12, 6, 8), clayMat(0xf47b96, 0.38));
+  tbHandle.position.set(0.012, 0.12, 0);
+  tbHandle.rotation.z = -0.28;
+  cupToothbrush.add(tbHandle);
+  const tbHead = addRoundedBox(cupToothbrush, 0.022, 0.034, 0.016, 0.006, whiteFabricMat, 0.038, 0.175, 0);
+  tbHead.rotation.z = -0.28;
+  rinseCupMesh.add(cupToothbrush);
   washStand.add(rinseCupMesh);
   washStand.visible = false;
   houseRoot.add(washStand);
@@ -1526,45 +1964,136 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   bubbleGroup.visible = false;
   houseRoot.add(bubbleGroup);
 
+  // 2d. Sculpted Ergonomic Toddler Potty + Flush Button + Oak Footstool + Tissue Stand
   const toddlerPotty = new THREE.Group();
   toddlerPotty.position.set(-1.38, 0.04, -3.58);
-  const pottyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.22, 24), ceramicMat);
+  const pottyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.22, 26), ceramicMat);
   pottyBase.position.y = 0.11;
   pottyBase.castShadow = true;
   toddlerPotty.add(pottyBase);
-  const pottyRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.055, 12, 24), clayMat(0x9ce0c6, 0.45));
+  const pottyRing = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.052, 14, 28), clayMat(0x9ce0c6, 0.44));
   pottyRing.rotation.x = Math.PI * 0.5;
   pottyRing.position.y = 0.23;
+  pottyRing.castShadow = true;
   toddlerPotty.add(pottyRing);
-  addRoundedBox(toddlerPotty, 0.32, 0.34, 0.14, 0.06, ceramicMat, 0, 0.28, -0.22);
+  // Sculpted tank backrest + top lip + mint flush button
+  addRoundedBox(toddlerPotty, 0.30, 0.35, 0.13, 0.055, ceramicMat, 0, 0.28, -0.22);
+  addRoundedBox(toddlerPotty, 0.33, 0.045, 0.15, 0.02, whiteFabricMat, 0, 0.465, -0.22);
+  addRoundedBox(toddlerPotty, 0.08, 0.028, 0.05, 0.012, clayMat(0x88d6b8, 0.35), 0.08, 0.495, -0.22);
+  // Low oak anti-slip toddler footstool in front
+  const footStool = new THREE.Group();
+  footStool.position.set(0, 0, 0.33);
+  addRoundedBox(footStool, 0.32, 0.036, 0.16, 0.016, woodLightMat, 0, 0.095, 0);
+  addRoundedBox(footStool, 0.24, 0.01, 0.10, 0.004, clayMat(0xbbe9d7, 0.7), 0, 0.115, 0, false, true);
+  for (const fx of [-0.12, 0.12]) {
+    addRoundedBox(footStool, 0.036, 0.085, 0.13, 0.01, woodMidMat, fx, 0.045, 0);
+  }
+  toddlerPotty.add(footStool);
+  // Cute wooden tissue roll stand beside potty
+  const tissueStand = new THREE.Group();
+  tissueStand.position.set(0.36, 0, -0.10);
+  const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, 0.022, 16), woodMidMat);
+  tBase.position.y = 0.011;
+  tissueStand.add(tBase);
+  const tPole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.28, 10), woodMidMat);
+  tPole.position.y = 0.15;
+  tissueStand.add(tPole);
+  const tRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.10, 16), whiteFabricMat);
+  tRoll.position.y = 0.21;
+  tRoll.castShadow = true;
+  tissueStand.add(tRoll);
+  toddlerPotty.add(tissueStand);
   toddlerPotty.visible = false;
   houseRoot.add(toddlerPotty);
 
+  // 2e. Handcrafted Entryway Shoe Bench + Detailed Backpack + Straw Canteen + Visor Cap + Sneakers
   const entryProps = new THREE.Group();
   entryProps.position.set(-2.78, 0.04, 3.98);
-  const entryMatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.56, 0.022, 28), rugMat);
+  const entryMatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.56, 0.024, 30), rugMat);
   entryMatMesh.position.y = 0.012;
   entryMatMesh.receiveShadow = true;
   entryProps.add(entryMatMesh);
-  // Tucked cleanly on the open north wall east of entryBackGroup (world X:-3.01..-2.35, Z:3.23..3.57 — zero aisle clipping!)
-  addRoundedBox(entryProps, 0.66, 0.06, 0.34, 0.025, woodLightMat, 0.10, 0.26, -0.58);
-  for (const lx of [-0.12, 0.32]) {
-    addRoundedBox(entryProps, 0.07, 0.24, 0.28, 0.02, woodMidMat, lx, 0.12, -0.58);
+  // Two-tier oak shoe bench tucked cleanly against north entry wall (world X:-3.01..-2.35, Z:3.23..3.57)
+  addRoundedBox(entryProps, 0.66, 0.055, 0.34, 0.024, woodLightMat, 0.10, 0.265, -0.58);
+  addRoundedBox(entryProps, 0.56, 0.026, 0.26, 0.01, woodMidMat, 0.10, 0.09, -0.58);
+  for (const lx of [-0.14, 0.34]) {
+    addRoundedBox(entryProps, 0.062, 0.25, 0.29, 0.02, woodMidMat, lx, 0.125, -0.58);
   }
-  addRoundedBox(entryProps, 0.28, 0.30, 0.18, 0.06, backpackBodyMat, -0.02, 0.44, -0.58);
-  addRoundedBox(entryProps, 0.22, 0.12, 0.06, 0.03, backpackFlapMat, -0.02, 0.39, -0.47);
-  const canteen = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.18, 14), canteenMat);
-  canteen.position.set(0.20, 0.38, -0.56);
-  canteen.castShadow = true;
-  entryProps.add(canteen);
-  const waitingCapMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+  // Detailed 3D Kindergarten Backpack (body + top loop + flap + front zip pocket + brass clasps + cloud charm)
+  const backpackGroup = new THREE.Group();
+  backpackGroup.position.set(-0.04, 0.295, -0.58);
+  addRoundedBox(backpackGroup, 0.28, 0.30, 0.17, 0.065, backpackBodyMat, 0, 0.15, 0);
+  const bpHandle = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 8, 16, Math.PI), backpackFlapMat);
+  bpHandle.position.set(0, 0.295, -0.01);
+  backpackGroup.add(bpHandle);
+  addRoundedBox(backpackGroup, 0.25, 0.13, 0.065, 0.035, backpackFlapMat, 0, 0.20, 0.072);
+  addRoundedBox(backpackGroup, 0.20, 0.10, 0.055, 0.026, backpackFlapMat, 0, 0.075, 0.078);
+  for (const bx of [-0.055, 0.055]) {
+    const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), clayMat(0xffe594, 0.3));
+    clasp.position.set(bx, 0.15, 0.106);
+    backpackGroup.add(clasp);
+  }
+  // Fluffy white cloud charm on backpack flap
+  const charm = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), whiteFabricMat);
+  charm.scale.set(1.25, 0.85, 0.7);
+  charm.position.set(0, 0.205, 0.11);
+  backpackGroup.add(charm);
+  entryProps.add(backpackGroup);
+
+  // Detailed Canteen Water Bottle (rounded body + contrast collar + flip straw lid)
+  const canteenGroup = new THREE.Group();
+  canteenGroup.position.set(0.19, 0.295, -0.56);
+  const canteenBody = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.054, 0.165, 16), canteenMat);
+  canteenBody.position.y = 0.082;
+  canteenBody.castShadow = true;
+  canteenGroup.add(canteenBody);
+  const canteenCap = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.05, 0.036, 16), whiteFabricMat);
+  canteenCap.position.y = 0.178;
+  canteenGroup.add(canteenCap);
+  const canteenStraw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.036, 8), clayMat(0xffd268, 0.4));
+  canteenStraw.position.set(0.012, 0.208, 0);
+  canteenStraw.rotation.z = -0.22;
+  canteenGroup.add(canteenStraw);
+  entryProps.add(canteenGroup);
+
+  // Detailed Coordinated Outing Visor Cap (dome + curved visor + band + top button)
+  const waitingCapMesh = new THREE.Group();
+  waitingCapMesh.position.set(0.33, 0.295, -0.56);
+  const capCrown = new THREE.Mesh(
+    new THREE.SphereGeometry(0.105, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
     waitingCapMat
   );
-  waitingCapMesh.position.set(0.32, 0.30, -0.56);
+  capCrown.castShadow = true;
+  waitingCapMesh.add(capCrown);
+  const capBand = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.013, 8, 20), whiteFabricMat);
+  capBand.rotation.x = Math.PI * 0.5;
+  capBand.position.y = 0.015;
+  waitingCapMesh.add(capBand);
+  const capVisor = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.092, 0.016, 16), waitingCapVisorMat);
+  capVisor.scale.set(1.05, 1, 0.72);
+  capVisor.position.set(0, 0.01, 0.075);
+  waitingCapMesh.add(capVisor);
+  const capPom = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), whiteFabricMat);
+  capPom.position.y = 0.108;
+  waitingCapMesh.add(capPom);
   entryProps.add(waitingCapMesh);
-  for (const sx of [-0.14, 0.14]) {
-    addRoundedBox(entryProps, 0.12, 0.08, 0.20, 0.038, shoePropMat, sx, 0.06, 0.24);
+
+  // Detailed Pair of Toddler Sneakers (white rubber sole + white toe-cap + colored upper + velcro strap)
+  for (const [sx, ry] of [
+    [-0.135, 0.14],
+    [0.135, -0.14],
+  ] as const) {
+    const shoe = new THREE.Group();
+    shoe.position.set(sx, 0.024, 0.24);
+    shoe.rotation.y = ry;
+    addRoundedBox(shoe, 0.125, 0.032, 0.215, 0.014, whiteFabricMat, 0, 0.016, 0);
+    addRoundedBox(shoe, 0.112, 0.068, 0.175, 0.032, shoePropMat, 0, 0.058, -0.012);
+    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), whiteFabricMat);
+    toeCap.scale.set(1.0, 0.62, 0.92);
+    toeCap.position.set(0, 0.044, 0.068);
+    shoe.add(toeCap);
+    addRoundedBox(shoe, 0.118, 0.02, 0.042, 0.008, shoeStrapMat, 0, 0.085, 0.015);
+    entryProps.add(shoe);
   }
   entryProps.visible = false;
   houseRoot.add(entryProps);
@@ -2310,6 +2839,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     }
   };
 
+  let diningChairLift = 0;
+
   const renderFrame = (params: ClayHomeFrameParams) => {
     const {
       dt,
@@ -2317,6 +2848,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       propKind,
       eatStage,
       foodKind,
+      dinnerVariantId = 'pumpkin_riceball',
       isNightDim,
       isSleepInMasterBed,
       hideInSceneBunny,
@@ -2358,11 +2890,14 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       lastOutfitApplied = outfitId;
       const op = OUTFIT_PALETTES[outfitId] ?? OUTFIT_PALETTES.sunny_cardigan;
       foldedVestMat.color.setHex(hexNum(op.body));
+      foldedVestRibMat.color.setHex(hexNum(op.rib));
       shoePropMat.color.setHex(hexNum(op.shoeUpper));
+      shoeStrapMat.color.setHex(hexNum(op.shoeStrap));
       backpackBodyMat.color.setHex(hexNum(op.bpBody));
       backpackFlapMat.color.setHex(hexNum(op.bpFlap));
       canteenMat.color.setHex(hexNum(op.canteen));
       waitingCapMat.color.setHex(hexNum(op.capMid));
+      waitingCapVisorMat.color.setHex(hexNum(op.capVisor));
     }
 
     // 2. Smooth Chase-and-Zoom Camera Choreography!
@@ -2478,7 +3013,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       propKind === 'toilet_wash' ||
       propKind === 'dinner_handwash' ||
       propKind === 'dinner_rinse';
-    rinseCupMesh.visible = propKind === 'dinner_rinse';
+    rinseCupMesh.visible = propKind === 'wash_stand' || propKind === 'dinner_rinse';
+    cupToothbrush.visible = propKind === 'wash_stand';
     bubbleGroup.visible =
       !isTraveling &&
       (propKind === 'wash_stand' ||
@@ -2489,19 +3025,41 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     entryProps.visible = propKind === 'shoes_entry';
     waitingCapMesh.visible = propKind === 'shoes_entry' && !wearsHat;
 
-    // Dining food adapts to breakfast vs warm family dinnerware & eatStage
+    // Dining food adapts cleanly to 3 daily breakfast sets OR 3 daily home-cooked dinner sets + 3 eating stages!
     const isDinnerDining = propKind === 'dinner_table';
-    bfPlate.visible = !isDinnerDining;
-    bfMilk.visible = !isDinnerDining;
+    breakfastTableGroup.visible = !isDinnerDining;
     bfFoodGroup.visible = !isDinnerDining && (propKind !== 'breakfast_table' || eatStage < 2);
-    bfFoodGroup.scale.setScalar(propKind === 'breakfast_table' && eatStage === 1 ? 0.65 : 1.0);
-    accentFoodMat.color.setHex(foodKind === 'apple' ? 0xf05f72 : foodKind === 'leaf' ? 0x6dc760 : 0xf78634);
+    bfSetCarrot.visible = foodKind === 'carrot';
+    bfSetApple.visible = foodKind === 'apple';
+    bfSetLeaf.visible = foodKind === 'leaf';
+    bfFoodGroup.scale.setScalar(propKind === 'breakfast_table' && eatStage === 1 ? 0.68 : 1.0);
 
     dinnerTableGroup.visible = isDinnerDining;
-    dinnerRiceTop.visible = isDinnerDining && eatStage < 2;
-    dinnerRiceTop.scale.set(1, eatStage === 1 ? 0.28 : 0.55, 1);
-    dinnerVeggies.visible = isDinnerDining && eatStage < 2;
-    dinnerVeggies.scale.setScalar(eatStage === 1 ? 0.62 : 1.0);
+    dnSetPumpkin.visible = isDinnerDining && dinnerVariantId === 'pumpkin_riceball';
+    dnSetTomatoEgg.visible = isDinnerDining && dinnerVariantId === 'tomato_egg';
+    dnSetStew.visible = isDinnerDining && dinnerVariantId === 'stew_pot';
+    const dinnerFoodVisible = isDinnerDining && eatStage < 2;
+    const dinnerFoodScale = eatStage === 1 ? 0.62 : 1.0;
+    dnPumpkinFood.visible = dinnerFoodVisible;
+    dnPumpkinFood.scale.setScalar(dinnerFoodScale);
+    dnTomatoEggFood.visible = dinnerFoodVisible;
+    dnTomatoEggFood.scale.setScalar(dinnerFoodScale);
+    dnStewFood.visible = dinnerFoodVisible;
+    dnStewFood.scale.setScalar(dinnerFoodScale);
+
+    // Subtle rising clay steam puffs above hot dinner bowl during stages 0 & 1
+    dinnerSteamGroup.visible = isDinnerDining && eatStage < 2;
+    if (dinnerSteamGroup.visible) {
+      dinnerSteamPuffs.forEach((sp, idx) => {
+        const ph = (animClock * 0.42 + idx * 0.33) % 1;
+        sp.position.set(
+          Math.sin(animClock * 1.6 + idx * 1.9) * 0.025,
+          ph * 0.22,
+          Math.cos(animClock * 1.4 + idx) * 0.02
+        );
+        sp.scale.setScalar(Math.max(0.01, Math.sin(ph * Math.PI) * (0.7 + idx * 0.15)));
+      });
+    }
 
     // Outdoor 3D Yellow School Bus animation:
     // Drives smoothly IN from off-screen LEFT -> stops neatly at stop sign -> drives FORWARD RIGHT off-screen!
@@ -2575,17 +3133,33 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
 
     const inCushionOrPotty =
       !isTraveling && (propKind === 'wakeup_bed' || propKind === 'toilet_potty' || isSleepInMasterBed);
+    const isSeatedAtDiningChair =
+      !isTraveling && (propKind === 'breakfast_table' || propKind === 'dinner_table');
+    diningChairLift = lerp(
+      diningChairLift,
+      isSeatedAtDiningChair ? 0.25 : 0,
+      1 - Math.exp(-dt * 9.5)
+    );
     bunnyAnchorGroup.position.set(
       curBunnyPos.x,
-      curBunnyPos.y + (inCushionOrPotty ? 0.065 : 0) + (isTraveling ? hopLiftY : 0),
+      curBunnyPos.y +
+        (inCushionOrPotty ? 0.065 : 0) +
+        diningChairLift +
+        (isTraveling ? hopLiftY : 0),
       curBunnyPos.z
     );
     bunnyAnchorGroup.quaternion.copy(camera.quaternion);
     bunnyAnchorGroup.scale.setScalar(worldBunnyMul);
-    bunnyPlane.position.set(0, FEET_LIFT_Y, inCushionOrPotty ? 0.24 : 0.09);
+    bunnyPlane.position.set(
+      0,
+      FEET_LIFT_Y,
+      inCushionOrPotty ? 0.24 : diningChairLift > 0.08 ? 0.16 : 0.09
+    );
 
-    bunnyFloorShadow.position.set(curBunnyPos.x, 0.068, curBunnyPos.z);
-    bunnyFloorShadow.scale.setScalar(worldBunnyMul * (pose.shadow?.scale ?? 1));
+    bunnyFloorShadow.position.set(curBunnyPos.x, 0.068 + diningChairLift * 0.94, curBunnyPos.z);
+    bunnyFloorShadow.scale.setScalar(
+      worldBunnyMul * (pose.shadow?.scale ?? 1) * (diningChairLift > 0.08 ? 0.78 : 1.0)
+    );
 
     // Floating soap bubbles rise around Doudou Bunny during wash / toilet_wash
     if (bubbleGroup.visible) {

@@ -11,11 +11,13 @@ import {
   DEFAULT_STAR_LEDGER,
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WISHES,
+  DINNER_VARIANTS,
   GARDEN_GUESTS,
   OUTFIT_VARIANTS,
   VOICE_PACKS,
 } from './defaults';
 import { pickDailyVariantsForDate } from './sessionEngine';
+import { pickDailyDinnerVariantForDate } from './dinnerEngine';
 import type {
   BreakfastVariantId,
   BunnyCoatId,
@@ -23,6 +25,7 @@ import type {
   DailySessionState,
   DinnerFlowConfig,
   DinnerSessionState,
+  DinnerVariantId,
   EventDefinition,
   FlowDefinition,
   FlowItem,
@@ -68,6 +71,7 @@ const VALID_VOICE_PACK_IDS = new Set<VoicePackId>(VOICE_PACKS.map((v) => v.id));
 const VALID_BUNNY_COAT_IDS = new Set<BunnyCoatId>(BUNNY_COAT_OPTIONS.map((c) => c.id));
 const VALID_OUTFIT_IDS = new Set<OutfitVariantId>(OUTFIT_VARIANTS.map((o) => o.id));
 const VALID_BREAKFAST_IDS = new Set<BreakfastVariantId>(BREAKFAST_VARIANTS.map((b) => b.id));
+const VALID_DINNER_VARIANT_IDS = new Set<DinnerVariantId>(DINNER_VARIANTS.map((d) => d.id));
 const VALID_GARDEN_GUEST_IDS = new Set<GardenGuestId>(GARDEN_GUESTS.map((g) => g.id));
 const BUILT_IN_EVENT_BY_ID = new Map<string, EventDefinition>(
   DEFAULT_EVENTS.map((ev) => [ev.id, ev])
@@ -265,10 +269,17 @@ function validateDinnerSession(raw: unknown): DinnerSessionState | null {
   ) {
     return null;
   }
+  const assignedDinnerId: DinnerVariantId =
+    typeof raw.assignedDinnerId === 'string' &&
+    VALID_DINNER_VARIANT_IDS.has(raw.assignedDinnerId as DinnerVariantId)
+      ? (raw.assignedDinnerId as DinnerVariantId)
+      : pickDailyDinnerVariantForDate(raw.dateKey);
+
   return {
     ...(raw as unknown as DinnerSessionState),
     earnedDinnerStar: Boolean(raw.earnedDinnerStar),
     wasAbortedByParent: Boolean(raw.wasAbortedByParent),
+    assignedDinnerId,
   };
 }
 

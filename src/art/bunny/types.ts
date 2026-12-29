@@ -1,6 +1,7 @@
 import type {
   BreakfastVariantId,
   BunnyCoatId,
+  DinnerVariantId,
   GardenGuestId,
   OutfitVariantId,
   SceneId,
@@ -150,6 +151,7 @@ export interface DoudouBunnySceneProps {
   coatId?: BunnyCoatId;
   outfitId?: OutfitVariantId;
   breakfastId?: BreakfastVariantId;
+  dinnerVariantId?: DinnerVariantId;
   /** Whether dress task is already finished/skipped (controls physical vest continuity) */
   isDressed?: boolean;
   /** Whether current task is paused by parent (triggers calm loading pose) */

@@ -41,6 +41,7 @@ import {
   BUNNY_COAT_OPTIONS,
   DEFAULT_CHILD_NICKNAME,
   DEFAULT_MORNING_FLOW,
+  DINNER_VARIANTS,
   GARDEN_GUESTS,
   OUTFIT_VARIANTS,
   VOICE_PACKS,
@@ -540,6 +541,21 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       '校车车轮几何体必须先做 tireGeo.rotateX(Math.PI * 0.5)，避免绕 Z 轴滚动时因欧拉角顺序发生斜向扭转'
     ).toContain('tireGeo.rotateX(Math.PI * 0.5)');
 
+    // Bunny must dine seated on her own baby dining chair at the family table (never on the floor),
+    // and dinner must support 3 rotating home-cooked soft-clay sets with rising steam.
+    expect(DINNER_VARIANTS).toHaveLength(3);
+    expect(new Set(DINNER_VARIANTS.map((v) => v.id)).size).toBe(3);
+    expect(new Set(DINNER_VARIANTS.map((v) => v.label)).size).toBe(3);
+    expect(
+      homeClayCode,
+      '餐厅必须为乖乖兔配备专属宝宝餐椅并抬高坐姿上桌吃饭（禁止坐在地板上吃）'
+    ).toContain('bunnyDiningChair');
+    expect(homeClayCode).toContain('diningChairLift');
+    expect(homeClayCode).toContain('dnSetPumpkin');
+    expect(homeClayCode).toContain('dnSetTomatoEgg');
+    expect(homeClayCode).toContain('dnSetStew');
+    expect(homeClayCode).toContain('dinnerSteamGroup');
+
     // Between morning tasks on board_waiting, camera zooms out to full house while Doudou stays right
     // where she just finished (only goes to living room rug for daytime rest / afternoon play).
     expect(shouldStayInCurrentRoomOnBoard('board_waiting')).toBe(true);
@@ -621,6 +637,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     );
     expect(appCode, '早点与晚饭吃饭页必须提供「提醒专心吃」手动提醒按钮').toContain('提醒专心吃');
     expect(appCode, '主屏必须包含晚饭三步开局入口').toContain('开饭啦 · 陪乖乖兔吃晚饭');
+    expect(appCode, '晚饭彩排顶栏必须支持一键切换每日三款晚饭菜色').toContain('换晚饭菜色');
     expect(appCode, '主屏不再残留实拍对照图浮窗').not.toContain('floating-ref-polaroid');
     const afterLoadedReturn = appCode.split('if (!loaded) {')[1] ?? '';
     expect(

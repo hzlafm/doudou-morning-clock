@@ -5,6 +5,8 @@ import type {
   BunnyCoatOption,
   ChildProfile,
   DinnerFlowConfig,
+  DinnerVariantId,
+  DinnerVariantOption,
   EventDefinition,
   FlowDefinition,
   GardenGuestId,
@@ -104,6 +106,14 @@ export const GARDEN_GUEST_BY_ID: Record<GardenGuestId, GardenGuestOption> = Obje
 export const DEFAULT_OUTFIT_ID: OutfitVariantId = 'sunny_cardigan';
 
 export const DEFAULT_BREAKFAST_ID: BreakfastVariantId = 'porridge_buns';
+
+export const DEFAULT_DINNER_VARIANT_ID: DinnerVariantId = 'pumpkin_riceball';
+
+export const DINNER_VARIANTS: readonly DinnerVariantOption[] = [
+  { id: 'pumpkin_riceball', label: '南瓜浓汤配海苔小饭团与西兰花' },
+  { id: 'tomato_egg', label: '番茄滑蛋配软糯白米饭与青菜' },
+  { id: 'stew_pot', label: '胡萝卜土豆暖炖盅配甜玉米段' },
+] as const;
 
 export const OUTFIT_VARIANTS: OutfitVariantOption[] = [
   {
