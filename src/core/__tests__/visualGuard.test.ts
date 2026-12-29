@@ -22,10 +22,12 @@ import {
   withProjectionElev,
 } from '../../art/bunny/rigEngine';
 import {
+  CLAY_FLOOR_REGIONS,
   CLAY_NAV_NODES,
   CLAY_ROOM_SPECS,
   planClayHomePath,
   resolveClayRoomForStage,
+  shouldStayInCurrentRoomOnBoard,
 } from '../../art/bunny/homeClay3d';
 import type { Pose, SpecialSceneMode } from '../../art/bunny/types';
 import {
@@ -373,6 +375,31 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
       entryToBus.some(([x, z]) => Math.abs(x - -4.96) < 0.25 && z > 3.4 && z < 4.4),
       '从玄关出门坐校车必须经过入户大门门洞'
     ).toBe(true);
+
+    // Non-overlapping floor partition guard: zero coplanar floor overlaps -> zero floor Z-fighting!
+    expect(CLAY_FLOOR_REGIONS.length).toBeGreaterThanOrEqual(10);
+    for (let i = 0; i < CLAY_FLOOR_REGIONS.length; i += 1) {
+      const a = CLAY_FLOOR_REGIONS[i];
+      expect(a.x1).toBeGreaterThan(a.x0);
+      expect(a.z1).toBeGreaterThan(a.z0);
+      for (let j = i + 1; j < CLAY_FLOOR_REGIONS.length; j += 1) {
+        const b = CLAY_FLOOR_REGIONS[j];
+        const overlapX = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+        const overlapZ = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+        expect(
+          overlapX > 1e-4 && overlapZ > 1e-4,
+          `地板区域 ${a.id} 与 ${b.id} 存在共面重叠，会导致画面闪烁，请拆分为严格不重叠的分区`
+        ).toBe(false);
+      }
+    }
+
+    // Between morning tasks on board_waiting, camera zooms out to full house while Doudou stays right
+    // where she just finished (only goes to living room rug for daytime rest / afternoon play).
+    expect(shouldStayInCurrentRoomOnBoard('board_waiting')).toBe(true);
+    expect(shouldStayInCurrentRoomOnBoard('daytime_school_dormant')).toBe(false);
+    expect(shouldStayInCurrentRoomOnBoard('afternoon_story')).toBe(false);
+    expect(shouldStayInCurrentRoomOnBoard('home_rest_late')).toBe(false);
+    expect(shouldStayInCurrentRoomOnBoard('night_sleep')).toBe(false);
   });
 
   it('守卫回归：自定义事件不借用换衣服语音、应用语言为中文、长按锁防系统菜单且录音自动保存', () => {

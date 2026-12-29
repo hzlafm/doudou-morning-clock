@@ -6,6 +6,7 @@ import {
   type ClayHomeRoomId,
   createClayHomeEngine,
   resolveClayRoomForStage,
+  shouldStayInCurrentRoomOnBoard,
 } from './bunny/homeClay3d';
 import {
   clamp,
@@ -724,6 +725,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             roomId: desiredRoomId,
             isSleepInMasterBed: desiredSleepInMasterBed,
             holdPosition: patPhase !== 'idle' || settleClipPhase !== 'none',
+            stayInCurrentRoom: shouldStayInCurrentRoomOnBoard(cur.specialMode),
           })
         : null;
 

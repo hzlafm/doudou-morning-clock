@@ -96,10 +96,10 @@ export const CLAY_ROOM_SPECS: Record<ClayHomeRoomId, ClayRoomCameraSpec> = {
   },
   dining_breakfast: {
     id: 'dining_breakfast',
-    target: [-1.45, 0.58, 2.02],
+    target: [-1.38, 0.58, 2.04],
     camSpherical: [6.0, 0.22, 1.12],
-    bunnyPos: [-0.88, 0.04, 2.12],
-    bunnyWorldYaw: -0.35,
+    bunnyPos: [-0.66, 0.04, 2.16],
+    bunnyWorldYaw: -0.42,
     cutPlaneZ: 3.16,
   },
   entry_shoes: {
@@ -119,6 +119,37 @@ export const CLAY_ROOM_SPECS: Record<ClayHomeRoomId, ClayRoomCameraSpec> = {
     cutPlaneZ: null,
   },
 };
+
+export function shouldStayInCurrentRoomOnBoard(specialMode?: string): boolean {
+  return specialMode === 'board_waiting';
+}
+
+export interface ClayFloorRegion {
+  id: string;
+  kind: 'wood' | 'bath' | 'pubBath' | 'kitchen' | 'entry' | 'balcony';
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+/**
+ * Strictly non-overlapping partition of the real-home floorplan (zero coplanar Z-fighting!).
+ */
+export const CLAY_FLOOR_REGIONS: readonly ClayFloorRegion[] = [
+  { id: 'master_bath', kind: 'bath', x0: -3.4, x1: 0.6, z0: -4.8, z1: -2.9 },
+  { id: 'master_bed', kind: 'wood', x0: 0.6, x1: 4.9, z0: -4.8, z1: -1.7 },
+  { id: 'study', kind: 'wood', x0: -3.4, x1: -0.8, z0: -2.9, z1: -0.7 },
+  { id: 'pub_bath', kind: 'pubBath', x0: -3.4, x1: -0.8, z0: -0.7, z1: 0.9 },
+  { id: 'corridor', kind: 'wood', x0: -0.8, x1: 0.6, z0: -2.9, z1: 0.9 },
+  { id: 'guest_bed', kind: 'wood', x0: 0.6, x1: 3.7, z0: -1.7, z1: 1.2 },
+  { id: 'kitchen', kind: 'kitchen', x0: -4.9, x1: -2.8, z0: 0.9, z1: 3.2 },
+  { id: 'dining', kind: 'wood', x0: -2.8, x1: 0.6, z0: 0.9, z1: 3.2 },
+  { id: 'living', kind: 'wood', x0: 0.6, x1: 3.7, z0: 1.2, z1: 4.8 },
+  { id: 'south_hall', kind: 'wood', x0: -0.6, x1: 0.6, z0: 3.2, z1: 4.8 },
+  { id: 'entry', kind: 'entry', x0: -4.9, x1: -0.6, z0: 3.2, z1: 4.8 },
+  { id: 'balcony', kind: 'balcony', x0: 3.7, x1: 4.9, z0: -1.7, z1: 4.8 },
+] as const;
 
 export function resolveClayRoomForStage(params: {
   propKind: PropSceneKind;
@@ -255,11 +286,12 @@ function addColorfulBookshelf(
   const w = 1.15;
   const h = 1.05;
   const d = 0.30;
-  addRoundedBox(g, w, h, 0.04, 0.015, woodMat, 0, h * 0.5, -d * 0.5 + 0.02);
+  // Clean non-overlapping joinery (zero coplanar Z-fighting on sides or back!)
+  addRoundedBox(g, w - 0.004, h - 0.004, 0.04, 0.015, woodMat, 0, h * 0.5, -d * 0.5 + 0.02);
   addRoundedBox(g, 0.055, h, d, 0.02, woodMat, -w * 0.5 + 0.028, h * 0.5, 0);
   addRoundedBox(g, 0.055, h, d, 0.02, woodMat, w * 0.5 - 0.028, h * 0.5, 0);
   for (const sy of [0.08, 0.40, 0.72, 1.02]) {
-    addRoundedBox(g, w, 0.045, d, 0.015, woodMat, 0, sy, 0);
+    addRoundedBox(g, w - 0.112, 0.045, d - 0.044, 0.015, woodMat, 0, sy, 0.022);
   }
 
   const bookPalette = [0xf27d95, 0x6ec3e8, 0xffd268, 0x85d494, 0xb89ef2, 0xffa06e, 0x6cd4c6];
@@ -319,17 +351,18 @@ function addFramedWindow(
   g.add(paneOut);
 
   const t = 0.055;
+  // Butt-jointed outer frame & staggered-depth mullions (zero corner or cross Z-fighting!)
   addRoundedBox(g, w, t, frameDepth, 0.02, frameMat, 0, h * 0.5 - t * 0.5, 0, false, false);
   addRoundedBox(g, w + 0.06, t * 1.25, frameDepth + 0.04, 0.025, frameMat, 0, -h * 0.5 + t * 0.5, 0.015, true, false);
-  addRoundedBox(g, t, h, frameDepth, 0.02, frameMat, -w * 0.5 + t * 0.5, 0, 0, false, false);
-  addRoundedBox(g, t, h, frameDepth, 0.02, frameMat, w * 0.5 - t * 0.5, 0, 0, false, false);
+  addRoundedBox(g, t, h - t * 2, frameDepth, 0.02, frameMat, -w * 0.5 + t * 0.5, 0, 0, false, false);
+  addRoundedBox(g, t, h - t * 2, frameDepth, 0.02, frameMat, w * 0.5 - t * 0.5, 0, 0, false, false);
 
   // Horizontal transom bar
-  addRoundedBox(g, w - 0.08, 0.032, frameDepth - 0.01, 0.01, frameMat, 0, 0.04, 0, false, false);
-  // Vertical mullions (evenly divided by panesX)
+  addRoundedBox(g, w - t * 2, 0.032, frameDepth - 0.012, 0.01, frameMat, 0, 0.04, 0, false, false);
+  // Vertical mullions (staggered depth so center cross never Z-fights!)
   for (let i = 1; i < panesX; i += 1) {
     const mx = -w * 0.5 + (w * i) / panesX;
-    addRoundedBox(g, 0.032, h - 0.08, frameDepth - 0.01, 0.01, frameMat, mx, 0, 0, false, false);
+    addRoundedBox(g, 0.032, h - t * 2, frameDepth - 0.022, 0.01, frameMat, mx, 0, 0, false, false);
   }
 
   parent.add(g);
@@ -440,8 +473,8 @@ export const CLAY_NAV_NODES: readonly ClayNavNode[] = [
   { id: 'corridor_exit', x: -0.16, z: 1.04, neighbors: ['corridor_mid', 'corridor_south'] },
   { id: 'corridor_south', x: -0.74, z: 1.12, neighbors: ['corridor_exit', 'dining_breakfast'] },
 
-  // Dining Room aisle (between dining table xMax=-1.09 & living bookshelf xMin=-0.38)
-  { id: 'dining_breakfast', x: -0.88, z: 2.12, neighbors: ['corridor_south', 'hall_junction'] },
+  // Dining Room aisle (clear of dining table corner xMax=-1.09!)
+  { id: 'dining_breakfast', x: -0.66, z: 2.16, neighbors: ['corridor_south', 'hall_junction'] },
 
   // Open South Hall (south of dining chairs & sofa; north of TV & entry front cabinet)
   { id: 'hall_junction', x: -0.65, z: 3.12, neighbors: ['dining_breakfast', 'living_rug', 'entry_approach'] },
@@ -632,6 +665,7 @@ export interface ClayHomeEngine {
     roomId: ClayHomeRoomId;
     isSleepInMasterBed: boolean;
     holdPosition: boolean;
+    stayInCurrentRoom?: boolean;
   }) => ClayNavStepResult;
   /** Advance camera, lighting, cutaway, bus cinema, original Doudou Bunny billboard & render 1 frame */
   renderFrame: (params: ClayHomeFrameParams) => {
@@ -689,7 +723,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const bgCol = new THREE.Color(pal.bgDay);
   scene.background = bgCol;
 
-  const camera = new THREE.PerspectiveCamera(29, 1.4, 0.2, 120);
+  const camera = new THREE.PerspectiveCamera(29, 1.4, 0.8, 80);
 
   // Soft sunlit clay-toy lighting rig
   const hemiLight = new THREE.HemisphereLight(0xfffdf8, 0xe8caa6, 1.42);
@@ -730,7 +764,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     cutawayItems.push({ obj, zMin, zMax, baseScaleY: obj.scale.y, isWall });
   };
 
-  const woodFloorTex = createWoodFloorTexture(pal, 4.5, 4.5);
+  const woodFloorTex = createWoodFloorTexture(pal, 1, 1);
   const bathTileTex = createTileTexture(pal.bathTileBg, pal.bathTileGrout, 3.8, 2.2);
   const pubBathTileTex = createTileTexture(pal.bathTileBg, pal.bathTileGrout, 2.6, 1.8);
   const kitchenTileTex = createTileTexture(pal.kitchenTileBg, 'rgba(170,150,126,0.24)', 2.4, 2.4);
@@ -790,11 +824,11 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const canteenMat = clayMat(0x7ccbd6, 0.38);
   const waitingCapMat = clayMat(0xf8c943, 0.6);
 
-  // Diorama Wooden Baseplate (Exact Stepped Floorplan Footprint)
+  // Diorama Wooden Baseplate (Exact Stepped Floorplan Footprint — zero coplanar overlap!)
   addRoundedBox(houseRoot, 8.76, 0.42, 10.08, 0.14, plinthBaseMat, 0.76, -0.22, 0.0, true, true);
   addRoundedBox(houseRoot, 8.86, 0.14, 10.18, 0.06, plinthTrimMat, 0.76, -0.05, 0.0, true, true);
-  addRoundedBox(houseRoot, 1.96, 0.42, 4.36, 0.14, plinthBaseMat, -4.18, -0.22, 2.86, true, true);
-  addRoundedBox(houseRoot, 2.04, 0.14, 4.46, 0.06, plinthTrimMat, -4.18, -0.05, 2.86, true, true);
+  addRoundedBox(houseRoot, 1.58, 0.412, 4.35, 0.14, plinthBaseMat, -4.39, -0.224, 2.86, true, true);
+  addRoundedBox(houseRoot, 1.56, 0.132, 4.44, 0.06, plinthTrimMat, -4.43, -0.054, 2.86, true, true);
 
   const shadowFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(38, 38),
@@ -805,20 +839,37 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   shadowFloor.receiveShadow = true;
   scene.add(shadowFloor);
 
-  // Floors
-  const addFloor = (x0: number, x1: number, z0: number, z1: number, mat: THREE.Material) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.05, z1 - z0), mat);
-    m.position.set((x0 + x1) * 0.5, 0.005, (z0 + z1) * 0.5);
+  // Strictly Non-Overlapping Floors (World-Space Continuous Wood Planks + Zero Z-Fighting!)
+  const floorMaterials: Record<ClayFloorRegion['kind'], THREE.Material> = {
+    wood: woodFloorMat,
+    bath: bathFloorMat,
+    pubBath: pubBathFloorMat,
+    kitchen: kitchenFloorMat,
+    entry: entryFloorMat,
+    balcony: balconyFloorMat,
+  };
+  for (const reg of CLAY_FLOOR_REGIONS) {
+    const rw = reg.x1 - reg.x0;
+    const rd = reg.z1 - reg.z0;
+    const geo = new THREE.BoxGeometry(rw, 0.05, rd);
+    if (reg.kind === 'wood') {
+      const pos = geo.attributes.position;
+      const nrm = geo.attributes.normal;
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i += 1) {
+        if (nrm.getY(i) > 0.5) {
+          const wx = (reg.x0 + reg.x1) * 0.5 + pos.getX(i);
+          const wz = (reg.z0 + reg.z1) * 0.5 + pos.getZ(i);
+          uv.setXY(i, wx * 0.62, wz * 0.62);
+        }
+      }
+      uv.needsUpdate = true;
+    }
+    const m = new THREE.Mesh(geo, floorMaterials[reg.kind]);
+    m.position.set((reg.x0 + reg.x1) * 0.5, 0.005, (reg.z0 + reg.z1) * 0.5);
     m.receiveShadow = true;
     houseRoot.add(m);
-  };
-  addFloor(-3.4, 3.7, -2.9, 4.8, woodFloorMat);
-  addFloor(0.6, 4.9, -4.8, -1.7, woodFloorMat);
-  addFloor(-3.4, 0.6, -4.8, -2.9, bathFloorMat);
-  addFloor(-3.4, -0.8, -0.7, 0.9, pubBathFloorMat);
-  addFloor(-4.9, -2.8, 0.9, 3.2, kitchenFloorMat);
-  addFloor(-4.9, -0.6, 3.2, 4.8, entryFloorMat);
-  addFloor(3.7, 4.9, -1.7, 4.8, balconyFloorMat);
+  }
 
   // Striped Circular Rugs
   const livingRug = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.40, 0.024, 40), rugMat);
@@ -850,36 +901,41 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     const cz = (z0 + z1) * 0.5;
     addRoundedBox(g, w, h, d, 0.032, mat, cx, h * 0.5 + 0.02, cz, true, true);
     if (withBaseboard && h > 0.45) {
-      addRoundedBox(g, w + 0.025, 0.11, d + 0.025, 0.015, baseboardMat, cx, 0.075, cz, false, true);
+      // Expand baseboard only perpendicular to the wall so T/L corners never overlap or Z-fight!
+      const isEastWest = w >= d;
+      const bw = isEastWest ? Math.max(0.04, w - 0.004) : w + 0.024;
+      const bd = isEastWest ? d + 0.024 : Math.max(0.04, d - 0.004);
+      addRoundedBox(g, bw, 0.11, bd, 0.015, baseboardMat, cx, 0.075, cz, false, true);
     }
     houseRoot.add(g);
     registerCutaway(g, Math.min(z0, z1), Math.max(z0, z1), true);
     return g;
   };
 
-  addClayWall(-3.48, 0.62, -4.96, -4.80, 1.68, bathWallMat);
-  addClayWall(0.62, 4.98, -4.96, -4.80, 1.68, wallMat);
-  addClayWall(-3.56, -3.40, -4.96, -2.88, 1.68, bathWallMat);
+  // Clean Butt-Jointed Walls (Zero Overlapping Corners!)
+  addClayWall(-3.56, 0.62, -4.96, -4.80, 1.68, bathWallMat);
+  addClayWall(0.62, 5.02, -4.96, -4.80, 1.68, wallMat);
+  addClayWall(-3.56, -3.40, -4.80, -2.88, 1.68, bathWallMat);
   addClayWall(-3.56, -3.40, -2.88, 0.96, 1.48, wallMat);
-  addClayWall(-4.98, -3.40, 0.80, 0.96, 1.42, wallMat);
-  addClayWall(-5.04, -4.88, 0.80, 3.32, 1.42, wallMat);
-  addClayWall(-5.04, -4.88, 4.42, 4.88, 1.12, wallMat);
-  addClayWall(4.86, 5.02, -4.96, -1.72, 1.48, wallMat);
+  addClayWall(-5.04, -3.56, 0.80, 0.96, 1.42, wallMat);
+  addClayWall(-5.04, -4.88, 0.96, 3.32, 1.42, wallMat);
+  addClayWall(-5.04, -4.88, 4.42, 4.78, 1.12, wallMat);
+  addClayWall(4.86, 5.02, -4.80, -1.72, 1.48, wallMat);
 
   const railGroup = new THREE.Group();
-  addRoundedBox(railGroup, 0.06, 0.36, 6.55, 0.015, glassMat, 4.92, 0.22, 1.56, false, false);
-  addRoundedBox(railGroup, 0.11, 0.065, 6.62, 0.025, woodMidMat, 4.92, 0.42, 1.56, true, true);
+  addRoundedBox(railGroup, 0.06, 0.36, 6.50, 0.015, glassMat, 4.92, 0.22, 1.54, false, false);
+  addRoundedBox(railGroup, 0.11, 0.065, 6.56, 0.025, woodMidMat, 4.92, 0.42, 1.54, true, true);
   houseRoot.add(railGroup);
   registerCutaway(railGroup, -1.7, 4.8);
 
-  addClayWall(-5.02, 4.98, 4.78, 4.94, 0.22, wallMat, false);
-  addClayWall(0.52, 0.68, -4.84, -3.68, 1.48, wallMat);
-  addClayWall(-3.44, -0.78, -2.98, -2.82, 0.94, wallMat);
-  addClayWall(1.38, 4.90, -1.80, -1.64, 0.96, wallMat);
-  addClayWall(-0.88, -0.72, -2.90, -1.56, 0.92, wallMat);
-  addClayWall(-0.88, -0.72, -0.72, 0.12, 0.92, wallMat);
-  addClayWall(-3.44, -0.78, -0.78, -0.62, 0.92, wallMat);
-  addClayWall(-3.44, -0.78, 0.82, 0.98, 1.24, wallMat);
+  addClayWall(-5.04, 5.00, 4.78, 4.94, 0.22, wallMat, false);
+  addClayWall(0.52, 0.68, -4.80, -3.68, 1.48, wallMat);
+  addClayWall(-3.40, -0.72, -2.98, -2.82, 0.94, wallMat);
+  addClayWall(1.38, 4.86, -1.80, -1.64, 0.96, wallMat);
+  addClayWall(-0.88, -0.72, -2.82, -1.56, 0.92, wallMat);
+  addClayWall(-0.88, -0.72, -0.62, 0.12, 0.92, wallMat);
+  addClayWall(-3.40, -0.72, -0.78, -0.62, 0.92, wallMat);
+  addClayWall(-3.40, -0.78, 0.82, 0.98, 1.24, wallMat);
   addClayWall(0.52, 0.68, -1.72, 0.36, 0.96, wallMat);
   addClayWall(0.52, 3.72, 1.12, 1.28, 1.02, wallMat);
 
@@ -1084,9 +1140,9 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   kitchenGroup.add(kFaucetArc);
   addRoundedBox(kitchenGroup, 0.09, 0.035, 0.06, 0.014, clayMat(0xffdc6e, 0.7), -3.52, 0.77, 1.26);
 
-  // West counter (along left exterior wall): 2-Burner Gas Stove (灶台) + coral cooking pot
-  addRoundedBox(kitchenGroup, 0.58, 0.68, 1.56, 0.05, woodLightMat, -4.56, 0.36, 2.34);
-  addRoundedBox(kitchenGroup, 0.62, 0.07, 1.60, 0.03, ceramicMat, -4.56, 0.72, 2.34);
+  // West counter (along left exterior wall — butt-joined cleanly at z=1.59, zero overlap!): 2-Burner Gas Stove (灶台)
+  addRoundedBox(kitchenGroup, 0.58, 0.68, 1.52, 0.05, woodLightMat, -4.56, 0.36, 2.35);
+  addRoundedBox(kitchenGroup, 0.62, 0.07, 1.54, 0.03, ceramicMat, -4.56, 0.72, 2.36);
   addRoundedBox(kitchenGroup, 0.38, 0.03, 0.68, 0.015, clayMat(0x46484f, 0.45), -4.56, 0.76, 2.26);
   for (const bz of [2.08, 2.44]) {
     const burner = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.014, 8, 18), clayMat(0x2d2f34, 0.5));
@@ -1447,17 +1503,20 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   bunnyAnchorGroup.add(bunnyPlane);
   houseRoot.add(bunnyAnchorGroup);
 
-  // Soft floor contact shadow disc directly beneath Doudou Bunny's feet
+  // Soft floor contact shadow disc directly beneath Doudou Bunny's feet (polygonOffset prevents rug Z-fighting!)
   const bunnyFloorShadow = new THREE.Mesh(
     new THREE.PlaneGeometry(0.92, 0.92),
     new THREE.MeshBasicMaterial({
       map: shadowDiscTex,
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   bunnyFloorShadow.rotation.x = -Math.PI * 0.5;
-  bunnyFloorShadow.position.set(1.55, 0.048, 3.05);
+  bunnyFloorShadow.position.set(1.55, 0.068, 3.05);
   houseRoot.add(bunnyFloorShadow);
 
   // =========================================================================
@@ -1587,8 +1646,9 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     roomId: ClayHomeRoomId;
     isSleepInMasterBed: boolean;
     holdPosition: boolean;
+    stayInCurrentRoom?: boolean;
   }): ClayNavStepResult => {
-    const { dt, roomId, isSleepInMasterBed, holdPosition } = navParams;
+    const { dt, roomId, isSleepInMasterBed, holdPosition, stayInCurrentRoom = false } = navParams;
     const roomSpec = CLAY_ROOM_SPECS[roomId];
     const destSpec = isSleepInMasterBed ? CLAY_ROOM_SPECS.master_bed_wake : roomSpec;
     const destX = destSpec.bunnyPos[0];
@@ -1634,6 +1694,27 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       orbitOffsetAz = 0;
       orbitOffsetPol = 0;
       orbitZoomMul = 1.0;
+    }
+
+    // When returning to the morning task board to pick the next task, zoom out to full-house overview
+    // while keeping Doudou Bunny waiting naturally right where she just finished (no silly sprint to living room!).
+    if (stayInCurrentRoom) {
+      isTraveling = false;
+      travelWaypoints = [];
+      travelTotalDist = 0;
+      travelDistDone = 0;
+      travelGoalX = curBunnyPos.x;
+      travelGoalZ = curBunnyPos.z;
+      const boardTurnRate = 1 - Math.exp(-dt * 8.5);
+      curBunnyWorldYaw = wrap(curBunnyWorldYaw + wrap(0.18 - curBunnyWorldYaw) * boardTurnRate);
+      return {
+        isTraveling: false,
+        travelStyle,
+        travelProgress: 1,
+        totalDistance: 0,
+        justArrived: false,
+        roomId: activeRoomId,
+      };
     }
 
     if (holdPosition) {
@@ -1983,7 +2064,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     bunnyAnchorGroup.scale.setScalar(worldBunnyMul);
     bunnyPlane.position.set(0, FEET_LIFT_Y, inCushionOrPotty ? 0.24 : 0.09);
 
-    bunnyFloorShadow.position.set(curBunnyPos.x, 0.048, curBunnyPos.z);
+    bunnyFloorShadow.position.set(curBunnyPos.x, 0.068, curBunnyPos.z);
     bunnyFloorShadow.scale.setScalar(worldBunnyMul * (pose.shadow?.scale ?? 1));
 
     // Floating soap bubbles rise around Doudou Bunny during wash / toilet_wash
