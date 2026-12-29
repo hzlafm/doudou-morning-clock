@@ -167,7 +167,7 @@ export function normalizeProfile(raw: Partial<ChildProfile>): ChildProfile {
       typeof raw.childNickname === 'string' && raw.childNickname.trim()
         ? raw.childNickname.trim()
         : DEFAULT_PROFILE.childNickname,
-    bunnyName: '豆豆兔',
+    bunnyName: '乖乖兔',
     bunnyCoatId: normalizeBunnyCoatId(raw.bunnyCoatId),
     hasCompletedOnboarding: Boolean(raw.hasCompletedOnboarding),
     hasConfirmedSoundTest: Boolean(raw.hasConfirmedSoundTest),
@@ -176,17 +176,33 @@ export function normalizeProfile(raw: Partial<ChildProfile>): ChildProfile {
   };
 }
 
+function migrateLegacyBunnyName(text: string): string {
+  return text.replace(/豆豆兔/g, '乖乖兔');
+}
+
 export function normalizeEvents(list: EventDefinition[]): EventDefinition[] {
   return list.map((ev) => {
+    const isBuiltIn = Boolean(ev.isBuiltIn);
     const prompts = { ...ev.prompts };
     // Repair legacy saved custom events that mistakenly borrowed dress_start / dress_done
-    if (!ev.isBuiltIn) {
+    if (!isBuiltIn) {
       if (prompts.startKey === 'dress_start') delete prompts.startKey;
       if (prompts.doneKey === 'dress_done') delete prompts.doneKey;
+    } else {
+      prompts.startText = migrateLegacyBunnyName(prompts.startText);
+      prompts.doneText = migrateLegacyBunnyName(prompts.doneText);
+      if (typeof prompts.midText === 'string') {
+        prompts.midText = migrateLegacyBunnyName(prompts.midText);
+      }
+      if (typeof prompts.lastMinText === 'string') {
+        prompts.lastMinText = migrateLegacyBunnyName(prompts.lastMinText);
+      }
     }
+    const stageCaptions = ev.stageCaptions.map((cap) =>
+      isBuiltIn ? migrateLegacyBunnyName(cap) : cap.replace(/^豆豆兔正在陪你/, '乖乖兔正在陪你')
+    );
     const plannedMin = Math.max(1, Math.round(Number(ev.plannedMin) || 1));
     const minFloorMin = Math.max(1, Math.min(plannedMin, Math.round(Number(ev.minFloorMin) || 1)));
-    const isBuiltIn = Boolean(ev.isBuiltIn);
     return {
       ...ev,
       title: ev.title.trim() || '早起任务',
@@ -195,6 +211,7 @@ export function normalizeEvents(list: EventDefinition[]): EventDefinition[] {
       plannedMin,
       minFloorMin,
       stageCount: ev.stageCount === 3 ? 3 : 2,
+      stageCaptions,
       prompts,
       music: normalizeEventMusic(ev.music, ev.id, isBuiltIn),
       isBuiltIn,

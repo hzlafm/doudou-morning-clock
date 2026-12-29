@@ -387,7 +387,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       plannedMin: Math.max(1, newEventMin),
       minFloorMin: Math.max(1, Math.min(newEventMin, 2)),
       stageCount: 2,
-      stageCaptions: [`豆豆兔正在陪你${title}…`, `快要完成${title}啦～`],
+      stageCaptions: [`乖乖兔正在陪你${title}…`, `快要完成${title}啦～`],
       prompts: {
         // Custom events intentionally have no built-in prepackaged key so they play gentle chimes unless recorded
         startText: `现在我们开始${title}吧`,
@@ -433,7 +433,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       title,
       actionButtonLabel: btnLabel,
       sceneId: editScene,
-      stageCaptions: [`豆豆兔正在陪你${title}…`, `快要完成${title}啦～`],
+      stageCaptions: [`乖乖兔正在陪你${title}…`, `快要完成${title}啦～`],
       prompts: {
         ...eventsMap[eventId]?.prompts,
         startText: `现在我们开始${title}吧`,
@@ -593,12 +593,12 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     const label = BUNNY_COAT_OPTIONS.find((c) => c.id === nextCoatId)?.label ?? nextCoatId;
     const nextProfile: ChildProfile = {
       ...profileRef.current,
-      bunnyName: '豆豆兔',
+      bunnyName: '乖乖兔',
       bunnyCoatId: nextCoatId,
     };
     setProfile(nextProfile);
     onSaveProfile(nextProfile);
-    flash(`已将豆豆兔毛色切换为「${label}」`);
+    flash(`已将乖乖兔毛色切换为「${label}」`);
   };
 
   const handleSelectVoicePack = (nextVoiceId: VoicePackId, options?: { replayStoryKey?: string }) => {
@@ -607,12 +607,12 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     if (currentVoice !== nextVoiceId) {
       const nextProfile: ChildProfile = {
         ...profileRef.current,
-        bunnyName: '豆豆兔',
+        bunnyName: '乖乖兔',
         voicePackId: nextVoiceId,
       };
       setProfile(nextProfile);
       onSaveProfile(nextProfile);
-      flash(`已切换豆豆兔语音为「${label}」`);
+      flash(`已切换乖乖兔语音为「${label}」`);
     }
     if (options?.replayStoryKey) {
       void soundPlayer.playStoryTrack(options.replayStoryKey, nextVoiceId);
@@ -664,7 +664,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
       profile: {
         ...profile,
         childNickname: profile.childNickname.trim() || '宝贝',
-        bunnyName: '豆豆兔',
+        bunnyName: '乖乖兔',
       },
       events,
       flow,
@@ -677,7 +677,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `豆豆兔早安座钟备份_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `乖乖柚小家备份_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     flash('本地备份文件已导出');
@@ -1581,12 +1581,12 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
             <div className="ui-section-card">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                 <div>
-                  <div className="ui-section-title">豆豆兔毛色（4 款可选，点一下立刻换色）</div>
+                  <div className="ui-section-title">乖乖兔毛色（4 款可选，点一下立刻换色）</div>
                   <div className="ui-section-desc" style={{ marginTop: 2 }}>
                     当前毛色：{BUNNY_COAT_OPTIONS.find((c) => c.id === (profile.bunnyCoatId || DEFAULT_BUNNY_COAT_ID))?.label ?? '樱花粉'}
                   </div>
                 </div>
-                <div className="coat-swatch-pill" role="radiogroup" aria-label="选择豆豆兔毛色">
+                <div className="coat-swatch-pill" role="radiogroup" aria-label="选择乖乖兔毛色">
                   {BUNNY_COAT_OPTIONS.map((coat) => {
                     const isActive = (profile.bunnyCoatId || DEFAULT_BUNNY_COAT_ID) === coat.id;
                     return (
@@ -1652,7 +1652,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                   style={{ width: '100%', marginTop: 4 }}
                   value={profile.childNickname}
                   onChange={(e) => {
-                    const next = { ...profile, childNickname: e.target.value, bunnyName: '豆豆兔' };
+                    const next = { ...profile, childNickname: e.target.value, bunnyName: '乖乖兔' };
                     setProfile(next);
                     if (e.target.value.trim()) {
                       onSaveProfile(next);
@@ -1660,7 +1660,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                   }}
                   onBlur={() => {
                     if (!profile.childNickname.trim()) {
-                      const next = { ...profile, childNickname: '宝贝', bunnyName: '豆豆兔' };
+                      const next = { ...profile, childNickname: '宝贝', bunnyName: '乖乖兔' };
                       setProfile(next);
                       onSaveProfile(next);
                       flash('小名不能为空，已恢复默认称呼「宝贝」');
