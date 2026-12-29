@@ -798,7 +798,7 @@ export const App: React.FC = () => {
     if (activeSession.wasAbortedByParent) {
       specialSceneMode = 'home_rest_late';
     } else {
-      specialSceneMode = activeSession.storyUnlocked ? 'daytime_school_dormant' : 'home_rest_late';
+      specialSceneMode = 'daytime_school_dormant';
     }
   } else if (screenPhase === 'afternoon_story_ready') {
     specialSceneMode = 'afternoon_story';
@@ -1478,7 +1478,7 @@ export const App: React.FC = () => {
                   <>
                     <h1 className="island-hero-title">彩排完成 · 晚了一点点</h1>
                     <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
-                      正式早起若超过 {flow.deadlineClock} 或有跳过步骤，会获得 1 颗完成鼓励星，乖乖兔在家安静看书休息。
+                      正式早起若超过 {flow.deadlineClock} 或有跳过步骤，会获得 1 颗完成鼓励星，没等到校车，乖乖兔会背好书包自己走路去幼儿园。
                     </p>
                   </>
                 )
@@ -1493,9 +1493,9 @@ export const App: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <h1 className="island-hero-title">乖乖兔今天在家安静看书</h1>
+                  <h1 className="island-hero-title">乖乖兔自己走路去幼儿园啦</h1>
                   <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
-                    今天早上已经完成早起任务拿到 1 颗鼓励星，明天我们早一点一起赶校车去探险！
+                    今天校车先开走啦，乖乖兔勇敢背好书包自己走去学校，也拿到了 1 颗完成鼓励星，明天我们早一点一起赶校车！
                   </p>
                 </>
               )}

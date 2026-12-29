@@ -624,8 +624,9 @@ export function completeEvent(
     isLast &&
     nowMs <= getDeadlineEndMs(state.dateKey, flow.deadlineClock) &&
     state.parentSkippedRequiredIds.length === 0;
-  // On-time final departure runs the full 6.2s yellow school bus boarding cinema (+ quick pat lead-in)
-  const durationMs = isBeforeDeadlineForLast ? 7000 : isLast ? 3000 : def.id === 'toilet' ? 3200 : 2200;
+  // On-time departure runs the 7s school bus arrival & boarding cinema;
+  // Late departure runs the 6.4s empty bus stop & brave walk-to-school animation!
+  const durationMs = isBeforeDeadlineForLast ? 7000 : isLast ? 6400 : def.id === 'toilet' ? 3200 : 2200;
   const next: DailySessionState = {
     ...state,
     completedRequiredIds,

@@ -268,18 +268,19 @@ export function resolveBunnyStagePlan(params: {
     case 'door_shoes':
       if (isCelebrating) {
         if (isLateDeparture) {
+          // Missed the school bus: hops out front door, sees empty bus stop, bravely walks to kindergarten!
           return {
             mode: 'base_clip',
-            baseClipId: 'purr360',
-            propKind: 'shoes_entry',
+            baseClipId: 'walk',
+            propKind: 'walk_to_school',
             eatStage: 0,
             targetVest: true,
             targetHat: true,
-            baseYaw: -0.22,
+            baseYaw: 0,
             allowAlertThump: false,
           };
         }
-        // On-time departure grand finale: School bus arrives -> door opens -> bunny hops aboard -> drives off!
+        // On-time departure grand finale: School bus drives in from left -> picks up bunny -> drives forward!
         return {
           mode: 'morning_action',
           morningActionId: 'shoes_2',

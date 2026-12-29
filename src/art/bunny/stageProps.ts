@@ -23,7 +23,8 @@ export type PropSceneKind =
   | 'toilet_wash'
   | 'breakfast_table'
   | 'shoes_entry'
-  | 'bus_cinema';
+  | 'bus_cinema'
+  | 'walk_to_school';
 
 export interface ScenePropLayer {
   depth: number;

@@ -98,25 +98,25 @@ export const CLAY_ROOM_SPECS: Record<ClayHomeRoomId, ClayRoomCameraSpec> = {
   },
   master_bed_dress: {
     id: 'master_bed_dress',
-    target: [2.14, 0.62, -3.05],
+    target: [2.14, 0.62, -3.00],
     camSpherical: [6.2, 0.26, 1.12],
-    bunnyPos: [2.28, 0.04, -2.42],
+    bunnyPos: [2.28, 0.04, -2.32],
     bunnyWorldYaw: -0.36,
     cutPlaneZ: -1.78,
   },
   master_bath_wash: {
     id: 'master_bath_wash',
-    target: [-1.12, 0.62, -3.86],
+    target: [-0.88, 0.62, -3.90],
     camSpherical: [5.9, 0.16, 1.12],
-    bunnyPos: [-0.98, 0.04, -3.48],
-    bunnyWorldYaw: 0.12,
+    bunnyPos: [-0.98, 0.04, -3.52],
+    bunnyWorldYaw: 0.42,
     cutPlaneZ: -2.96,
   },
   master_bath_toilet: {
     id: 'master_bath_toilet',
     target: [-1.38, 0.58, -3.86],
     camSpherical: [5.9, 0.18, 1.12],
-    bunnyPos: [-1.32, 0.04, -3.48],
+    bunnyPos: [-1.38, 0.04, -3.52],
     bunnyWorldYaw: 0.18,
     cutPlaneZ: -2.96,
   },
@@ -132,16 +132,16 @@ export const CLAY_ROOM_SPECS: Record<ClayHomeRoomId, ClayRoomCameraSpec> = {
     id: 'entry_shoes',
     target: [-2.85, 0.58, 3.84],
     camSpherical: [6.0, 0.24, 1.12],
-    bunnyPos: [-2.78, 0.04, 3.92],
+    bunnyPos: [-2.78, 0.04, 3.98],
     bunnyWorldYaw: 0.10,
     cutPlaneZ: 4.30,
   },
   outdoor_bus: {
     id: 'outdoor_bus',
-    target: [-6.55, 0.65, 3.85],
-    camSpherical: [7.8, 0.22, 1.12],
-    bunnyPos: [-5.52, 0.04, 4.38],
-    bunnyWorldYaw: -0.25,
+    target: [-7.45, 0.56, 4.66],
+    camSpherical: [9.4, 0.14, 0.86],
+    bunnyPos: [-5.62, 0.04, 4.36],
+    bunnyWorldYaw: -1.45,
     cutPlaneZ: null,
   },
 };
@@ -185,7 +185,7 @@ export function resolveClayRoomForStage(params: {
 }): ClayHomeRoomId {
   const { propKind, isNightDim, isRewardPlay, specialMode } = params;
   if (isRewardPlay) return 'garden_reward';
-  if (propKind === 'bus_cinema') return 'outdoor_bus';
+  if (propKind === 'bus_cinema' || propKind === 'walk_to_school') return 'outdoor_bus';
   if (specialMode === 'night_sleep' || (isNightDim && specialMode === 'wake_ready')) {
     return 'overview';
   }
@@ -482,22 +482,22 @@ export interface ClayNavNode {
 export const CLAY_NAV_NODES: readonly ClayNavNode[] = [
   // Master Bedroom (X: 0.6..4.9, Z: -4.8..-1.7)
   { id: 'master_bed_wake', x: 2.85, z: -2.35, neighbors: ['master_bed_dress'] },
-  { id: 'master_bed_dress', x: 2.28, z: -2.42, neighbors: ['master_bed_wake', 'master_door'] },
+  { id: 'master_bed_dress', x: 2.28, z: -2.32, neighbors: ['master_bed_wake', 'master_door'] },
   // Clear opening south of wardrobe (zMax=-3.00) & north of Master/Guest divider wall (zMin=-1.80)
-  { id: 'master_door', x: 0.96, z: -2.38, neighbors: ['master_bed_dress', 'corridor_north'] },
+  { id: 'master_door', x: 0.96, z: -2.32, neighbors: ['master_bed_dress', 'corridor_north'] },
 
   // Master Bathroom (X: -3.4..0.6, Z: -4.8..-2.9)
-  { id: 'bath_door', x: -0.32, z: -2.98, neighbors: ['corridor_north', 'bath_mid'] },
-  { id: 'bath_mid', x: -0.82, z: -3.22, neighbors: ['bath_door', 'master_bath_wash', 'master_bath_toilet'] },
-  { id: 'master_bath_wash', x: -0.98, z: -3.48, neighbors: ['bath_mid', 'master_bath_toilet'] },
-  { id: 'master_bath_toilet', x: -1.32, z: -3.48, neighbors: ['bath_mid', 'master_bath_wash'] },
+  { id: 'bath_door', x: -0.10, z: -2.90, neighbors: ['corridor_north', 'bath_mid'] },
+  { id: 'bath_mid', x: -0.28, z: -3.38, neighbors: ['bath_door', 'master_bath_wash'] },
+  { id: 'master_bath_wash', x: -0.98, z: -3.52, neighbors: ['bath_mid', 'master_bath_toilet'] },
+  { id: 'master_bath_toilet', x: -1.38, z: -3.52, neighbors: ['master_bath_wash'] },
 
   // Central Corridor spine (X: -0.72..+0.52 clear runway)
-  { id: 'corridor_north', x: -0.08, z: -2.48, neighbors: ['master_door', 'bath_door', 'corridor_mid'] },
+  { id: 'corridor_north', x: -0.08, z: -2.42, neighbors: ['master_door', 'bath_door', 'corridor_mid'] },
   { id: 'corridor_mid', x: -0.10, z: -0.55, neighbors: ['corridor_north', 'corridor_exit'] },
-  // Clean turn north of living bookshelf (zMin=1.33) & south of public bath wall (zMax=0.98)
-  { id: 'corridor_exit', x: -0.16, z: 1.04, neighbors: ['corridor_mid', 'corridor_south'] },
-  { id: 'corridor_south', x: -0.74, z: 1.12, neighbors: ['corridor_exit', 'dining_breakfast'] },
+  // Clean turn south of public bath wall (zMax=0.98) & west of living sofa (xMin=0.54)
+  { id: 'corridor_exit', x: -0.16, z: 1.40, neighbors: ['corridor_mid', 'corridor_south'] },
+  { id: 'corridor_south', x: -0.64, z: 1.48, neighbors: ['corridor_exit', 'dining_breakfast'] },
 
   // Dining Room aisle (clear of dining table corner xMax=-1.09!)
   { id: 'dining_breakfast', x: -0.66, z: 2.16, neighbors: ['corridor_south', 'hall_junction'] },
@@ -508,15 +508,51 @@ export const CLAY_NAV_NODES: readonly ClayNavNode[] = [
   // Living Room striped rug (overview & living_reward)
   { id: 'living_rug', x: 1.55, z: 3.05, neighbors: ['hall_junction'] },
 
-  // Entryway foyer aisle -> open front door -> outdoor school bus stop & courtyard garden path
-  { id: 'entry_approach', x: -1.58, z: 3.84, neighbors: ['hall_junction', 'entry_shoes'] },
-  { id: 'entry_shoes', x: -2.78, z: 3.92, neighbors: ['entry_approach', 'entry_door_in'] },
-  { id: 'entry_door_in', x: -4.15, z: 4.02, neighbors: ['entry_shoes', 'front_door'] },
-  { id: 'front_door', x: -4.96, z: 3.95, neighbors: ['entry_door_in', 'outdoor_bus', 'outdoor_garden_path'] },
-  { id: 'outdoor_bus', x: -5.52, z: 4.38, neighbors: ['front_door'] },
-  { id: 'outdoor_garden_path', x: -5.66, z: 3.12, neighbors: ['front_door', 'garden_gate'] },
+  // Entryway foyer aisle (south of shoe bench & north of front cabinet) -> dead-center front door -> bus & garden!
+  { id: 'entry_approach', x: -1.58, z: 3.92, neighbors: ['hall_junction', 'entry_shoes'] },
+  { id: 'entry_shoes', x: -2.78, z: 3.98, neighbors: ['entry_approach', 'entry_door_in'] },
+  { id: 'entry_door_in', x: -4.15, z: 3.88, neighbors: ['entry_shoes', 'front_door'] },
+  { id: 'front_door', x: -4.96, z: 3.86, neighbors: ['entry_door_in', 'outdoor_entry_pad'] },
+  { id: 'outdoor_entry_pad', x: -5.58, z: 3.86, neighbors: ['front_door', 'outdoor_bus', 'outdoor_garden_path'] },
+  { id: 'outdoor_bus', x: -5.62, z: 4.36, neighbors: ['outdoor_entry_pad'] },
+  { id: 'outdoor_garden_path', x: -5.92, z: 3.05, neighbors: ['outdoor_entry_pad', 'garden_gate'] },
   { id: 'garden_gate', x: -5.98, z: 2.02, neighbors: ['outdoor_garden_path', 'garden_lawn'] },
   { id: 'garden_lawn', x: -7.42, z: -0.05, neighbors: ['garden_gate'] },
+] as const;
+
+/**
+ * Exported solid obstacle AABBs (walls, furniture, props, opened front door, bus stop sign & parked bus)
+ * used by automated clearance guard tests so future edits can never re-introduce clipping!
+ */
+export const CLAY_SOLID_OBSTACLES: ReadonlyArray<{
+  id: string;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  excludeNodes?: readonly string[];
+}> = [
+  { id: 'wall_bath_south', x0: -3.40, x1: -0.72, z0: -2.98, z1: -2.82 },
+  { id: 'wall_master_guest', x0: 1.38, x1: 4.86, z0: -1.80, z1: -1.64 },
+  { id: 'wall_pub_dining', x0: -3.40, x1: -0.78, z0: 0.82, z1: 0.98 },
+  { id: 'wall_guest_living', x0: 0.52, x1: 3.72, z0: 1.12, z1: 1.28 },
+  { id: 'master_bed', x0: 1.72, x1: 3.54, z0: -4.64, z1: -3.08 },
+  { id: 'master_wardrobe', x0: 0.70, x1: 1.22, z0: -4.56, z1: -3.00 },
+  { id: 'bath_vanity', x0: -0.98, x1: 0.34, z0: -4.75, z1: -4.21 },
+  { id: 'dining_table', x0: -2.27, x1: -1.09, z0: 1.56, z1: 2.48 },
+  { id: 'dining_chairs_n', x0: -2.14, x1: -1.22, z0: 1.23, z1: 1.57 },
+  { id: 'dining_chairs_s', x0: -2.14, x1: -1.22, z0: 2.47, z1: 2.81 },
+  { id: 'living_sofa', x0: 0.54, x1: 3.02, z0: 1.34, z1: 2.18 },
+  { id: 'tv_console', x0: 0.32, x1: 2.44, z0: 4.25, z1: 4.67 },
+  { id: 'entry_back_cab', x0: -4.63, x1: -3.28, z0: 3.19, z1: 3.53 },
+  { id: 'entry_front_cab', x0: -4.23, x1: -1.28, z0: 4.35, z1: 4.73 },
+  { id: 'dress_basket', x0: 1.32, x1: 1.84, z0: -3.28, z1: -2.76 },
+  { id: 'wash_stand', x0: -0.61, x1: -0.07, z0: -4.17, z1: -3.75 },
+  { id: 'entry_bench', x0: -3.01, x1: -2.35, z0: 3.23, z1: 3.57 },
+  { id: 'open_front_door', x0: -5.26, x1: -5.00, z0: 2.30, z1: 3.36 },
+  { id: 'bus_stop_sign', x0: -6.98, x1: -6.78, z0: 3.78, z1: 3.98 },
+  { id: 'school_bus_parked', x0: -8.68, x1: -6.42, z0: 5.23, z1: 6.29 },
+  { id: 'garden_bench', x0: -9.29, x1: -8.01, z0: -3.02, z1: -2.66 },
 ] as const;
 
 const NAV_NODE_MAP = new Map<string, ClayNavNode>(CLAY_NAV_NODES.map((n) => [n.id, n]));
@@ -1321,15 +1357,18 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   houseRoot.add(tvGroup);
   registerCutaway(tvGroup, 4.25, 4.78);
 
-  // --- ENTRYWAY FOYER (With Hinged Front Door that swings open when hopping out to school bus!) ---
+  // --- ENTRYWAY FOYER (Outer-north hinged Front Door folds flat along kitchen wall when open — zero path/bus clipping!) ---
   const entryBackGroup = new THREE.Group();
   const frontDoorPivot = new THREE.Group();
-  frontDoorPivot.position.set(-4.94, 0, 3.36);
+  frontDoorPivot.position.set(-5.02, 0, 3.34);
   addRoundedBox(frontDoorPivot, 0.12, 1.44, 1.04, 0.04, woodMidMat, 0, 0.74, 0.52);
   addRoundedBox(frontDoorPivot, 0.15, 0.42, 0.42, 0.03, glassMat, 0, 1.06, 0.52, false, false);
-  const knobDoor = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), clayMat(0xf5c856, 0.32, 0.4));
-  knobDoor.position.set(0.10, 0.66, 0.86);
-  frontDoorPivot.add(knobDoor);
+  const knobDoorIn = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), clayMat(0xf5c856, 0.32, 0.4));
+  knobDoorIn.position.set(0.10, 0.66, 0.86);
+  frontDoorPivot.add(knobDoorIn);
+  const knobDoorOut = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), clayMat(0xf5c856, 0.32, 0.4));
+  knobDoorOut.position.set(-0.08, 0.66, 0.86);
+  frontDoorPivot.add(knobDoorOut);
   entryBackGroup.add(frontDoorPivot);
   addRoundedBox(entryBackGroup, 1.35, 0.96, 0.34, 0.06, woodLightMat, -3.95, 0.50, 3.36);
   for (const hx of [-4.32, -3.95, -3.58]) {
@@ -1369,7 +1408,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   houseRoot.add(donutBed);
 
   const dressBasket = new THREE.Group();
-  dressBasket.position.set(1.66, 0.04, -2.84);
+  dressBasket.position.set(1.58, 0.04, -3.02);
   const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.20, 0.26, 22), clayMat(0xdda86e, 0.78));
   bBody.position.y = 0.13;
   bBody.castShadow = true;
@@ -1383,7 +1422,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   houseRoot.add(dressBasket);
 
   const washStand = new THREE.Group();
-  washStand.position.set(-0.34, 0.04, -3.48);
+  washStand.position.set(-0.34, 0.04, -3.96);
   addRoundedBox(washStand, 0.54, 0.06, 0.42, 0.025, woodLightMat, 0, 0.28, 0);
   for (const [lx, lz] of [
     [-0.20, -0.14],
@@ -1426,7 +1465,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   houseRoot.add(bubbleGroup);
 
   const toddlerPotty = new THREE.Group();
-  toddlerPotty.position.set(-1.32, 0.04, -3.56);
+  toddlerPotty.position.set(-1.38, 0.04, -3.58);
   const pottyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.22, 24), ceramicMat);
   pottyBase.position.y = 0.11;
   pottyBase.castShadow = true;
@@ -1440,63 +1479,84 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   houseRoot.add(toddlerPotty);
 
   const entryProps = new THREE.Group();
-  entryProps.position.set(-2.78, 0.04, 3.92);
-  const entryMatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.60, 0.022, 28), rugMat);
+  entryProps.position.set(-2.78, 0.04, 3.98);
+  const entryMatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.56, 0.022, 28), rugMat);
   entryMatMesh.position.y = 0.012;
   entryMatMesh.receiveShadow = true;
   entryProps.add(entryMatMesh);
-  addRoundedBox(entryProps, 0.66, 0.06, 0.34, 0.025, woodLightMat, -0.76, 0.26, -0.10);
-  for (const lx of [-0.98, -0.54]) {
-    addRoundedBox(entryProps, 0.07, 0.24, 0.28, 0.02, woodMidMat, lx, 0.12, -0.10);
+  // Tucked cleanly on the open north wall east of entryBackGroup (world X:-3.01..-2.35, Z:3.23..3.57 — zero aisle clipping!)
+  addRoundedBox(entryProps, 0.66, 0.06, 0.34, 0.025, woodLightMat, 0.10, 0.26, -0.58);
+  for (const lx of [-0.12, 0.32]) {
+    addRoundedBox(entryProps, 0.07, 0.24, 0.28, 0.02, woodMidMat, lx, 0.12, -0.58);
   }
-  addRoundedBox(entryProps, 0.28, 0.30, 0.18, 0.06, backpackBodyMat, -0.84, 0.44, -0.10);
-  addRoundedBox(entryProps, 0.22, 0.12, 0.06, 0.03, backpackFlapMat, -0.84, 0.39, 0.01);
+  addRoundedBox(entryProps, 0.28, 0.30, 0.18, 0.06, backpackBodyMat, -0.02, 0.44, -0.58);
+  addRoundedBox(entryProps, 0.22, 0.12, 0.06, 0.03, backpackFlapMat, -0.02, 0.39, -0.47);
   const canteen = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.18, 14), canteenMat);
-  canteen.position.set(-0.62, 0.38, -0.08);
+  canteen.position.set(0.20, 0.38, -0.56);
   canteen.castShadow = true;
   entryProps.add(canteen);
   const waitingCapMesh = new THREE.Mesh(
     new THREE.SphereGeometry(0.11, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
     waitingCapMat
   );
-  waitingCapMesh.position.set(-0.50, 0.30, -0.08);
+  waitingCapMesh.position.set(0.32, 0.30, -0.56);
   entryProps.add(waitingCapMesh);
   for (const sx of [-0.14, 0.14]) {
-    addRoundedBox(entryProps, 0.12, 0.08, 0.20, 0.038, shoePropMat, sx, 0.06, 0.34);
+    addRoundedBox(entryProps, 0.12, 0.08, 0.20, 0.038, shoePropMat, sx, 0.06, 0.24);
   }
   entryProps.visible = false;
   houseRoot.add(entryProps);
 
   // =========================================================================
-  // 3. OUTDOOR SUNNY STREET + CHUNKY 3D YELLOW SCHOOL BUS (Outside Front Door!)
+  // 3. OUTDOOR SUNNY STREET + SIDEWALK + ON-TIME YELLOW SCHOOL BUS!
+  //    - Street sits cleanly south of the house plinth (Z: 5.14..6.34) so the bus drives
+  //      IN forward from off-screen LEFT -> stops at stop sign -> drives straight FORWARD RIGHT!
+  //    - Bus is ONLY visible when picking up Doudou after an on-time morning finish!
   // =========================================================================
   const streetGroup = new THREE.Group();
-  streetGroup.position.set(-6.65, -0.02, 3.92);
-  // Trimmed cleanly at north edge (world Z: 2.22..6.12) so zero overlap with Courtyard Garden (Z: -3.38..2.16)!
-  addRoundedBox(streetGroup, 3.6, 0.36, 3.90, 0.14, clayMat(0xa5d882, 0.82), 0, -0.20, 0.25);
-  addRoundedBox(streetGroup, 3.4, 0.06, 1.9, 0.03, clayMat(0xcac2b8, 0.85), 0, 0.01, 0.65);
+  streetGroup.position.set(-8.15, -0.02, 4.32);
+  // Green turf front yard (world X: -11.30..-5.00, world Z: 2.22..5.10 — zero overlap with Courtyard Garden Z: -3.45..2.16 or road base!)
+  addRoundedBox(streetGroup, 6.30, 0.36, 2.88, 0.14, clayMat(0xa5d882, 0.82), 0, -0.20, -0.66);
+  // Sunny paved sidewalk plaza right outside front door (world X: -11.20..-5.02, world Z: 3.92..5.10)
+  addRoundedBox(streetGroup, 6.18, 0.055, 1.18, 0.03, clayMat(0xf0e4d2, 0.84), 0.04, 0.012, 0.19);
+  // Continuous solid south street plinth along front yard + entire house (world X: -11.30..+5.18, world Z: 5.10..6.42)
+  addRoundedBox(streetGroup, 16.48, 0.36, 1.32, 0.14, clayMat(0xa5d882, 0.82), 5.09, -0.20, 1.44);
+  // Clean east-west asphalt road lane completely south of the house plinth (world X: -11.22..+5.10, world Z: 5.16..6.36)
+  addRoundedBox(streetGroup, 16.32, 0.06, 1.20, 0.03, clayMat(0xcac2b8, 0.85), 5.09, 0.01, 1.44);
+  // Soft cream dashed lane markings along the road
+  for (let dx = -2.6; dx <= 12.6; dx += 1.15) {
+    addRoundedBox(streetGroup, 0.46, 0.015, 0.07, 0.008, whiteFabricMat, dx, 0.046, 1.44, false, false);
+  }
+
+  // Yellow Bus Stop Sign standing on the lush grass edge right behind the sidewalk (world -6.88, 3.88 — unobstructed camera sightline & 0.38m clear of sidewalk lane!)
   const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 10), woodDarkMat);
-  signPole.position.set(1.18, 0.55, -0.65);
+  signPole.position.set(1.27, 0.55, -0.44);
   streetGroup.add(signPole);
   const signHead = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 20), clayMat(0xf8ca44, 0.45));
   signHead.rotation.x = Math.PI * 0.5;
-  signHead.position.set(1.18, 1.12, -0.65);
+  signHead.position.set(1.27, 1.12, -0.44);
   signHead.castShadow = true;
   streetGroup.add(signHead);
 
+  // Yellow School Bus facing RIGHT (+X), driving forward left-to-right; ONLY visible during on-time bus_cinema!
   const busGroup = new THREE.Group();
-  busGroup.position.set(-0.62, 0.08, -0.08);
+  busGroup.position.set(0.60, 0.08, 1.44);
   const busYellow = clayMat(0xf9c83c, 0.42);
   const busOrange = clayMat(0xf09234, 0.48);
   const busWinMat = clayMat(0xc8ecfb, 0.16);
+  const busDoorMat = clayMat(0xfff5dc, 0.5);
   const tireMat = clayMat(0x3e3532, 0.78);
-  addRoundedBox(busGroup, 2.25, 1.02, 1.06, 0.20, busYellow, 0, 0.68, 0);
-  addRoundedBox(busGroup, 2.28, 0.14, 1.08, 0.04, busOrange, 0, 0.46, 0, false, false);
-  addRoundedBox(busGroup, 0.62, 0.16, 0.28, 0.06, clayMat(0xf07c92, 0.5), 0, 1.24, 0);
-  for (const wx of [-0.66, -0.10, 0.46, 0.90]) {
-    addRoundedBox(busGroup, 0.42, 0.34, 1.08, 0.06, busWinMat, wx, 0.82, 0, false, false);
+  addRoundedBox(busGroup, 2.25, 0.92, 1.06, 0.20, busYellow, 0, 0.62, 0);
+  addRoundedBox(busGroup, 2.28, 0.13, 1.08, 0.04, busOrange, 0, 0.43, 0, false, false);
+  addRoundedBox(busGroup, 0.60, 0.14, 0.28, 0.06, clayMat(0xf07c92, 0.5), 0, 1.13, 0);
+  for (const wx of [-0.74, -0.22, 0.26, 0.88]) {
+    addRoundedBox(busGroup, 0.36, 0.30, 1.08, 0.06, busWinMat, wx, 0.76, 0, false, false);
   }
-  addRoundedBox(busGroup, 0.08, 0.38, 0.84, 0.03, busWinMat, 1.10, 0.82, 0, false, false);
+  // Cute sidewalk-facing (-Z) & camera-visible (+Z) boarding doors positioned near the right-front bay (local x=+0.56 -> world X=-6.99)
+  addRoundedBox(busGroup, 0.36, 0.56, 0.06, 0.03, busDoorMat, 0.56, 0.58, -0.52, false, false);
+  addRoundedBox(busGroup, 0.36, 0.56, 0.06, 0.03, busDoorMat, 0.56, 0.58, 0.52, false, false);
+  // Front windshield & glowing headlights on the RIGHT (+X) nose so bus drives forward left-to-right!
+  addRoundedBox(busGroup, 0.08, 0.34, 0.84, 0.03, busWinMat, 1.10, 0.76, 0, false, false);
   for (const lz of [-0.30, 0.30]) {
     const hl = new THREE.Mesh(
       new THREE.SphereGeometry(0.09, 14, 12),
@@ -1505,6 +1565,10 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     hl.position.set(1.12, 0.42, lz);
     busGroup.add(hl);
   }
+  const tireGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 20);
+  tireGeo.rotateX(Math.PI * 0.5);
+  const hubGeo = new THREE.CylinderGeometry(0.10, 0.10, 0.16, 14);
+  hubGeo.rotateX(Math.PI * 0.5);
   const busWheels: THREE.Mesh[] = [];
   for (const [wx, wz] of [
     [-0.64, 0.50],
@@ -1512,17 +1576,17 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     [-0.64, -0.50],
     [0.64, -0.50],
   ]) {
-    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 20), tireMat);
-    wh.rotation.x = Math.PI * 0.5;
+    const wh = new THREE.Mesh(tireGeo, tireMat);
     wh.position.set(wx, 0.20, wz);
     wh.castShadow = true;
     busGroup.add(wh);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.16, 14), whiteFabricMat);
+    const hub = new THREE.Mesh(hubGeo, whiteFabricMat);
     wh.add(hub);
     busWheels.push(wh);
   }
+  busGroup.visible = false;
   streetGroup.add(busGroup);
-  addPottedClayTree(streetGroup, -1.55, -0.78, 0.92);
+  addPottedClayTree(streetGroup, -2.55, -1.25, 0.92);
   houseRoot.add(streetGroup);
 
   // =========================================================================
@@ -1539,12 +1603,12 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   gardenLawn.receiveShadow = true;
   gardenGroup.add(gardenLawn);
 
-  // Warm cream clay stepping-stone path curving from Front Door -> Garden Arch Gate -> Lawn edge
+  // Warm cream clay stepping-stone path curving cleanly clear of folded front door -> Garden Arch Gate -> Lawn edge
   const stoneMat = clayMat(0xf5e8d4, 0.78);
   const steppingStones: Array<[number, number, number]> = [
-    [-5.26, 3.68, 0.24],
-    [-5.56, 3.16, 0.22],
-    [-5.78, 2.62, 0.23],
+    [-5.52, 3.92, 0.24],
+    [-5.82, 3.38, 0.23],
+    [-5.96, 2.74, 0.23],
     [-5.98, 2.04, 0.26],
     [-6.26, 1.56, 0.21],
   ];
@@ -1974,6 +2038,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       };
     }
 
+    const leavingSchoolDeparture = activeRoomId === 'outdoor_bus' && roomId !== 'outdoor_bus';
     if (roomId !== activeRoomId) {
       activeRoomId = roomId;
       goalTarget.set(...roomSpec.target);
@@ -1983,6 +2048,19 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       orbitOffsetAz = 0;
       orbitOffsetPol = 0;
       orbitZoomMul = 1.0;
+
+      // After departing to kindergarten (by bus or on foot), silently reset Doudou inside the home
+      // so she never awkwardly pops back out beside the empty bus stop and runs backwards through the door!
+      if (leavingSchoolDeparture) {
+        curBunnyPos.set(destX, destSpec.bunnyPos[1], destZ);
+        curBunnyWorldYaw = destYaw;
+        travelGoalX = destX;
+        travelGoalZ = destZ;
+        travelWaypoints = [];
+        travelTotalDist = 0;
+        travelDistDone = 0;
+        isTraveling = false;
+      }
     }
 
     // When returning to the morning task board to pick the next task, zoom out to full-house overview
@@ -2316,15 +2394,17 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       }
     }
 
-    // Smoothly swing wooden front door outward when Doudou hops out to catch the school bus OR into the courtyard garden!
+    // Smoothly fold wooden front door outward flush against the outer kitchen wall (-2.92 rad)
+    // whenever Doudou is passing through the doorway (to bus, walking to school, or to courtyard garden)!
     const wantFrontDoorOpen =
-      propKind === 'bus_cinema' ||
-      (isTraveling && curBunnyPos.x < -3.6 && curBunnyPos.x > -6.1 && curBunnyPos.z > 2.2);
-    frontDoorAngle = lerp(frontDoorAngle, wantFrontDoorOpen ? -1.35 : 0, 1 - Math.exp(-dt * 8.5));
+      (propKind === 'bus_cinema' && busProgress < 0.52) ||
+      (propKind === 'walk_to_school' && busProgress < 0.32) ||
+      (isTraveling && curBunnyPos.x < -3.6 && curBunnyPos.x > -6.4 && curBunnyPos.z > 2.2);
+    frontDoorAngle = lerp(frontDoorAngle, wantFrontDoorOpen ? -2.92 : 0, 1 - Math.exp(-dt * 9.5));
     frontDoorPivot.rotation.y = frontDoorAngle;
 
-    // Hide the yellow school bus during afternoon courtyard garden play so view of the garden gate stays wide open!
-    busGroup.visible = activeRoomId !== 'garden_reward';
+    // School bus ONLY drives in to pick up Doudou after completing shoes ON TIME (never idles outside!)
+    busGroup.visible = propKind === 'bus_cinema';
 
     // 5. Contextual 3D Clay Props Visibility & Animations
     donutBed.visible = propKind === 'wakeup_bed' || isSleepInMasterBed;
@@ -2341,42 +2421,68 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     bfFoodGroup.scale.setScalar(propKind === 'breakfast_table' && eatStage === 1 ? 0.65 : 1.0);
     accentFoodMat.color.setHex(foodKind === 'apple' ? 0xf05f72 : foodKind === 'leaf' ? 0x6dc760 : 0xf78634);
 
-    // Outdoor 3D Yellow School Bus animation
+    // Outdoor 3D Yellow School Bus animation:
+    // Drives smoothly IN from off-screen LEFT -> stops neatly at stop sign -> drives FORWARD RIGHT off-screen!
     if (propKind === 'bus_cinema') {
       const u = clamp(busProgress, 0, 1);
-      let bx = -0.62;
+      let bx = 0.60; // world X = -8.15 + 0.60 = -7.55 (right at stop sign!)
       let wheelSpin = 0;
-      if (u < 0.25) {
-        const k = 1 - Math.pow(1 - u / 0.25, 3);
-        bx = lerp(-2.6, -0.62, k);
-        wheelSpin = 6.0;
-      } else if (u > 0.74) {
-        const k = Math.pow((u - 0.74) / 0.26, 2);
-        bx = lerp(-0.62, -3.4, k);
+      if (u < 0.34) {
+        const k = 1 - Math.pow(1 - u / 0.34, 3);
+        bx = lerp(-6.6, 0.60, k); // world X: -14.75 -> -7.55
         wheelSpin = 7.0;
+      } else if (u > 0.72) {
+        const k = Math.pow((u - 0.72) / 0.28, 2);
+        bx = lerp(0.60, 14.5, k); // world X: -7.55 -> +6.35 (drives cleanly east along full paved road!)
+        wheelSpin = 8.0;
       }
-      busGroup.position.set(bx, 0.08 + Math.sin(animClock * 9.0) * 0.016, -0.08);
+      busGroup.position.set(bx, 0.08 + Math.sin(animClock * 9.0) * 0.014, 1.44);
       if (wheelSpin > 0) {
         for (const w of busWheels) w.rotation.z -= dt * wheelSpin;
       }
-    } else {
-      busGroup.position.set(-0.62, 0.08, -0.08);
     }
 
     // 6. Position Doudou Bunny 3D Billboard (driven cleanly by advanceNavigation + optional override!)
     let bunnyHiddenInsideBus = false;
+    let overrideRawPoseYaw = false;
     if (bunnyWorldOverride) {
       curBunnyPos.set(...bunnyWorldOverride);
       if (typeof bunnyWorldYawOverride === 'number' && Number.isFinite(bunnyWorldYawOverride)) {
         curBunnyWorldYaw = bunnyWorldYawOverride;
       }
     } else if (propKind === 'bus_cinema' && !isTraveling) {
+      overrideRawPoseYaw = true;
       const u = clamp(busProgress, 0, 1);
-      if (u >= 0.34 && u < 0.62) {
-        const walkK = clamp((u - 0.34) / 0.28, 0, 1);
-        curBunnyPos.set(lerp(-5.52, -6.55, walkK), 0.04, lerp(4.38, 4.05, walkK));
-        curBunnyWorldYaw = -1.88;
-      } else if (u >= 0.62) {
+      if (u < 0.36) {
+        // Waiting happily on the sunlit sidewalk facing the arriving yellow school bus!
+        curBunnyPos.set(-5.62, 0.04, 4.36);
+        curBunnyWorldYaw = -1.35;
+      } else if (u < 0.56) {
+        // Hop briskly west along the sunlit sidewalk (100% visible over bus roof!) to bus boarding door X=-6.99
+        const walkK = clamp((u - 0.36) / 0.20, 0, 1);
+        curBunnyPos.set(lerp(-5.62, -6.99, walkK), 0.04, 4.36);
+        curBunnyWorldYaw = -1.57;
+      } else if (u < 0.68) {
+        // Turn south toward the bus side door and step neatly aboard!
+        const stepK = clamp((u - 0.56) / 0.12, 0, 1);
+        curBunnyPos.set(-6.99, 0.04 + stepK * 0.14, lerp(4.36, 5.18, stepK));
+        curBunnyWorldYaw = 0.0;
+      } else {
+        bunnyHiddenInsideBus = true;
+      }
+    } else if (propKind === 'walk_to_school' && !isTraveling) {
+      overrideRawPoseYaw = true;
+      const u = clamp(busProgress, 0, 1);
+      if (u < 0.20) {
+        // Arrived on sidewalk, looks past empty bus stop sign & gives a brave cheerful wave!
+        curBunnyPos.set(-5.62, 0.04, 4.36);
+        curBunnyWorldYaw = lerp(-1.35, -0.35, Math.sin((u / 0.20) * Math.PI));
+      } else if (u < 0.94) {
+        // Bravely walks on foot west along the sunny sidewalk in front of the empty bus stop sign!
+        const walkK = clamp((u - 0.20) / 0.74, 0, 1);
+        curBunnyPos.set(lerp(-5.62, -11.25, walkK), 0.04, 4.36);
+        curBunnyWorldYaw = -1.57;
+      } else {
         bunnyHiddenInsideBus = true;
       }
     }
@@ -2430,7 +2536,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       // Draw ORIGINAL volumetric fine Doudou Bunny onto the 640×640 live billboard texture!
       bunnyCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
       const savedYaw = pose.root.yaw;
-      pose.root.yaw = savedYaw + curBunnyWorldYaw - camAzToBunny;
+      pose.root.yaw = (overrideRawPoseYaw ? 0 : savedYaw) + curBunnyWorldYaw - camAzToBunny;
       withProjectionElev(camElevToBunny, () => {
         drawBunny(bunnyCtx, pose, {
           x: BUNNY_TEX_X,

@@ -25,6 +25,7 @@ import {
   CLAY_FLOOR_REGIONS,
   CLAY_NAV_NODES,
   CLAY_ROOM_SPECS,
+  CLAY_SOLID_OBSTACLES,
   GARDEN_BUNNY_START,
   GARDEN_GUEST_START,
   GARDEN_PLAY_BOUNDS,
@@ -199,7 +200,8 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       }
     }
 
-    // On-time departure triggers full yellow school bus boarding cinema; late departure stays home gently
+    // On-time departure triggers yellow school bus arrival & boarding cinema;
+    // Late departure has NO bus — Doudou bravely walks to school on foot!
     const onTimeDepart = resolveBunnyStagePlan({
       sceneId: 'door_shoes',
       stageIndex: 1,
@@ -208,6 +210,16 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     });
     expect(onTimeDepart.morningActionId).toBe('shoes_2');
     expect(onTimeDepart.propKind).toBe('bus_cinema');
+
+    const lateDepart = resolveBunnyStagePlan({
+      sceneId: 'door_shoes',
+      stageIndex: 1,
+      isCelebrating: true,
+      isLateDeparture: true,
+    });
+    expect(lateDepart.propKind).toBe('walk_to_school');
+    expect(lateDepart.targetVest).toBe(true);
+    expect(lateDepart.targetHat).toBe(true);
 
     // Toilet sitting uses calm potty loading pose; completion switches to soapy handwash
     const toiletSit = resolveBunnyStagePlan({ sceneId: 'toilet_sit', stageIndex: 0, isCelebrating: false });
@@ -316,6 +328,9 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       'entry_shoes'
     );
     expect(resolveClayRoomForStage({ propKind: 'bus_cinema', isNightDim: false, isRewardPlay: false })).toBe(
+      'outdoor_bus'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'walk_to_school', isNightDim: false, isRewardPlay: false })).toBe(
       'outdoor_bus'
     );
     expect(
@@ -431,6 +446,86 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       }
     }
 
+    // Mechanical collision & clearance guard across ALL room spots, nav edges, and outdoor departure paths!
+    // Prevents any future prop, wall, door, sign, or bus placement from re-introducing clipping.
+    const distPointToBox = (
+      px: number,
+      pz: number,
+      box: { x0: number; x1: number; z0: number; z1: number }
+    ) => {
+      const dx = Math.max(box.x0 - px, 0, px - box.x1);
+      const dz = Math.max(box.z0 - pz, 0, pz - box.z1);
+      return Math.hypot(dx, dz);
+    };
+
+    expect(CLAY_SOLID_OBSTACLES.length).toBeGreaterThanOrEqual(18);
+    for (const spec of roomSpecs) {
+      const [bx, , bz] = spec.bunnyPos;
+      for (const obs of CLAY_SOLID_OBSTACLES) {
+        const clearance = distPointToBox(bx, bz, obs);
+        expect(
+          clearance,
+          `房间站位 ${spec.id} (${bx}, ${bz}) 与障碍物 ${obs.id} 净空仅 ${clearance.toFixed(2)}m（须 >= 0.25m），容易穿模！请调整站位或挪开障碍物`
+        ).toBeGreaterThanOrEqual(0.25);
+      }
+    }
+
+    const navMap = new Map(CLAY_NAV_NODES.map((n) => [n.id, n]));
+    for (const a of CLAY_NAV_NODES) {
+      for (const nbId of a.neighbors) {
+        const b = navMap.get(nbId);
+        expect(b, `导航节点 ${a.id} 引用了不存在的邻居 ${nbId}`).toBeDefined();
+        if (!b || a.id > b.id) continue;
+        for (const obs of CLAY_SOLID_OBSTACLES) {
+          let minD = Infinity;
+          for (let s = 0; s <= 20; s += 1) {
+            const u = s / 20;
+            const px = a.x + (b.x - a.x) * u;
+            const pz = a.z + (b.z - a.z) * u;
+            minD = Math.min(minD, distPointToBox(px, pz, obs));
+          }
+          expect(
+            minD,
+            `移动路径 ${a.id} -> ${b.id} 与障碍物 ${obs.id} 最近净空仅 ${minD.toFixed(2)}m（须 >= 0.22m），走动时会穿模！`
+          ).toBeGreaterThanOrEqual(0.22);
+        }
+      }
+    }
+
+    // Outdoor sidewalk lanes (bus boarding walk & late walk-to-school) must strictly clear door, sign & parked bus!
+    const outdoorSegments: Array<[string, [number, number], [number, number]]> = [
+      ['准点走向校车侧门', [-5.62, 4.36], [-6.99, 4.36]],
+      ['迟到步行去幼儿园', [-5.62, 4.36], [-11.25, 4.36]],
+    ];
+    for (const [label, p0, p1] of outdoorSegments) {
+      for (const obsId of ['open_front_door', 'bus_stop_sign', 'school_bus_parked']) {
+        const obs = CLAY_SOLID_OBSTACLES.find((o) => o.id === obsId)!;
+        let minD = Infinity;
+        for (let s = 0; s <= 24; s += 1) {
+          const u = s / 24;
+          const px = p0[0] + (p1[0] - p0[0]) * u;
+          const pz = p0[1] + (p1[1] - p0[1]) * u;
+          minD = Math.min(minD, distPointToBox(px, pz, obs));
+        }
+        expect(
+          minD,
+          `室外路线「${label}」与 ${obsId} 最近净空仅 ${minD.toFixed(2)}m（须 >= 0.30m），会穿模！`
+        ).toBeGreaterThanOrEqual(0.30);
+      }
+    }
+
+    // School bus must ONLY be visible when arriving to pick up Doudou on time (never idling outside!)
+    // and its wheel geometry must be pre-aligned on X so rolling on Z never twists wheels sideways!
+    const homeClayCode = fs.readFileSync(path.join(ROOT_DIR, 'src/art/bunny/homeClay3d.ts'), 'utf8');
+    expect(
+      homeClayCode,
+      '校车只能在准点出发阶段开来接乖乖兔（busGroup.visible = propKind === \'bus_cinema\'），平时禁止停在门口！'
+    ).toContain("busGroup.visible = propKind === 'bus_cinema'");
+    expect(
+      homeClayCode,
+      '校车车轮几何体必须先做 tireGeo.rotateX(Math.PI * 0.5)，避免绕 Z 轴滚动时因欧拉角顺序发生斜向扭转'
+    ).toContain('tireGeo.rotateX(Math.PI * 0.5)');
+
     // Between morning tasks on board_waiting, camera zooms out to full house while Doudou stays right
     // where she just finished (only goes to living room rug for daytime rest / afternoon play).
     expect(shouldStayInCurrentRoomOnBoard('board_waiting')).toBe(true);
@@ -478,6 +573,9 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     );
     expect(appCode, '白天休息日必须也显示大号座钟，不能只在夜间显示').not.toContain(
       '{isNightHours && (\n                <div className="bedside-clock-block"'
+    );
+    expect(appCode, '迟到未等到校车结果页必须体现乖乖兔自己走路去幼儿园，不再残留在家看书旧文案').not.toContain(
+      '在家安静看书'
     );
     expect(appCode, '主屏必须把点击选项拍拍指令传给实时乖乖兔舞台').toContain('patCommand={patCommand}');
     expect(appCode, '主屏必须支持下午准点 2 分钟毛线球奖励互动').toContain(

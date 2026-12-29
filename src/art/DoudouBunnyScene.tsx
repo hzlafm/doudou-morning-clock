@@ -1248,7 +1248,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             });
           }
           if (patTimer >= patDur) {
-            if (desiredPlan.propKind === 'bus_cinema') {
+            if (desiredPlan.propKind === 'bus_cinema' || desiredPlan.propKind === 'walk_to_school') {
               patPhase = 'idle';
               settledPlan = desiredPlan;
               settledKey = desiredKey;
@@ -1319,6 +1319,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           const act = MORNING_ACTIONS[activePlan.morningActionId];
           actionClock = Math.min(actionClock + dt, act.duration * 0.24);
           busProgress = clamp(actionClock / act.duration, 0, 1);
+        } else if (activePlan.propKind === 'walk_to_school') {
+          actionClock = 0;
+          busProgress = 0;
         }
       } else if (alertPulseRemaining > 0) {
         alertPulseClock += dt;
@@ -1335,6 +1338,20 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         pose = wDef.pose(tNorm);
         pose.root.yaw += activePlan.baseYaw;
         if (wakeClipRemaining <= 0) smoother.trigger(0.22);
+      } else if (activePlan.propKind === 'walk_to_school') {
+        // Missed the school bus: pause briefly waving beside empty bus stop, then walk briskly off to kindergarten!
+        const walkTotalDur = 3.8;
+        actionClock += dt;
+        busProgress = clamp(actionClock / walkTotalDur, 0, 1);
+        if (busProgress < 0.20) {
+          pose = BASE_CLIPS.pawLeft.pose(clamp(busProgress / 0.20, 0, 1));
+          pose.eyes.happy = 0.8;
+        } else {
+          const walkClip = BASE_CLIPS.walk;
+          pose = walkClip.pose((actionClock / walkClip.duration) % 1);
+          hopLiftY = Math.max(0, Math.sin(((actionClock / walkClip.duration) % 1) * TAU)) * 0.026;
+          pose.eyes.happy = 0.7;
+        }
       } else if (activePlan.mode === 'morning_action' && activePlan.morningActionId) {
         const act = MORNING_ACTIONS[activePlan.morningActionId];
         actionClock += dt;
