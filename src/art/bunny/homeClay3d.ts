@@ -3351,6 +3351,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       worldBunnyMul * (pose.shadow?.scale ?? 1) * (diningChairLift > 0.08 ? 0.78 : 1.0)
     );
 
+    const showSprite = bunnyVisible && !hideInSceneBunny && !bunnyHiddenInsideBus;
+
     // Update true 3D Warm Celebration PointLight + 3D Floor Halo Ring around Guaiguai Bunny!
     if (reactionGlowAge < reactionGlowDur) {
       reactionGlowAge += dt;
@@ -3404,7 +3406,6 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     const horizDist = Math.hypot(viewDir.x, viewDir.z);
     const camElevToBunny = clamp(Math.atan2(viewDir.y, Math.max(0.05, horizDist)), 14 * DEG, 54 * DEG);
 
-    const showSprite = bunnyVisible && !hideInSceneBunny && !bunnyHiddenInsideBus;
     bunnyAnchorGroup.visible = showSprite;
     bunnyFloorShadow.visible = showSprite;
 
