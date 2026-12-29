@@ -17,6 +17,8 @@ export interface ResolvedBunnyStagePlan {
   baseYaw: number;
   /** Allow gentle foot-stomp reminder pulse (strictly false on toilet & dormant!) */
   allowAlertThump: boolean;
+  /** True while Doudou Bunny is away at kindergarten (left by bus or on foot) so home stays quietly empty */
+  hideBunnyInHome?: boolean;
 }
 
 export function resolveBreakfastFoodKind(breakfastId: BreakfastVariantId = 'porridge_buns'): BunnyFoodKind {
@@ -102,6 +104,7 @@ export function resolveBunnyStagePlan(params: {
           targetHat: false,
           baseYaw: 0.14,
           allowAlertThump: false,
+          hideBunnyInHome: true,
         };
       case 'home_rest_late':
         return {

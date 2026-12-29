@@ -1102,9 +1102,12 @@ export const App: React.FC = () => {
   } else if (showBoardPanel || showDinnerBoardPanel) {
     specialSceneMode = 'board_waiting';
   } else if (screenPhase === 'daytime_dormant') {
-    if (isDinnerRehearsalActive) {
-      specialSceneMode = 'home_rest_late';
-    } else if (activeSession.wasAbortedByParent) {
+    if (
+      isDinnerRehearsalActive ||
+      activeSession.wasAbortedByParent ||
+      dinnerCompletedToday ||
+      (!activeSession.isRehearsal && activeSession.storyPlayCount >= 2)
+    ) {
       specialSceneMode = 'home_rest_late';
     } else {
       specialSceneMode = 'daytime_school_dormant';
@@ -2279,7 +2282,7 @@ export const App: React.FC = () => {
                         <div className="reward-play-copy">
                           <strong>
                             {rewardPlayPhase === 'entering'
-                              ? `正推门跑去花园找${activeGardenGuest.label}…`
+                              ? `放学啦！正和${activeGardenGuest.label}一起回家去花园…`
                               : `花园毛线球 ${rewardPlayFormatted} · ${activeGardenGuest.label}`}
                           </strong>
                           <span>拖一拖或晃一晃花园草坪上的毛线球，轻拍小伙伴也会开心转圈哦</span>
@@ -2309,7 +2312,7 @@ export const App: React.FC = () => {
                           style={{ flex: 1 }}
                           onClick={handleStartRewardPlay}
                         >
-                          带乖乖兔和{activeGardenGuest.label}去花园玩 2 分钟（彩排）
+                          放学和{activeGardenGuest.label}一起回花园玩 2 分钟（彩排）
                         </button>
                         <button
                           type="button"
@@ -2400,7 +2403,7 @@ export const App: React.FC = () => {
                   <div className="reward-play-copy">
                     <strong>
                       {rewardPlayPhase === 'entering'
-                        ? `正推门跑去花园找${activeGardenGuest.label}…`
+                        ? `放学啦！正和${activeGardenGuest.label}一起走进小花园…`
                         : `花园毛线球 ${rewardPlayFormatted} · ${activeGardenGuest.label}`}
                     </strong>
                     <span>拖一拖或晃一晃花园草坪上的毛线球，到点自动告别回屋休息</span>

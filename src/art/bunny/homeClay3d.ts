@@ -51,6 +51,29 @@ export const GARDEN_BUNNY_START: readonly [number, number] = [-7.42, -0.05];
 export const GARDEN_GUEST_START: readonly [number, number] = [-9.05, -0.45];
 export const GARDEN_YARN_START: readonly [number, number] = [-8.25, 0.35];
 
+/**
+ * After-school homecoming paths: Doudou Bunny and her kindergarten guest friend trot home
+ * side-by-side along the sunlit sidewalk, turn north up the stepping stones, pass together
+ * through the wooden garden arch gate, and arrive on the open meadow (zero obstacle clipping!).
+ */
+export const SCHOOL_HOMECOMING_TO_GARDEN_PATH: ReadonlyArray<readonly [number, number]> = [
+  [-10.55, 4.36],
+  [-6.05, 4.36],
+  [-5.92, 3.05],
+  [-5.98, 2.02],
+  [GARDEN_BUNNY_START[0], GARDEN_BUNNY_START[1]],
+] as const;
+
+export const SCHOOL_HOMECOMING_GUEST_PATH: ReadonlyArray<readonly [number, number]> = [
+  [-11.20, 4.52],
+  [-6.42, 4.52],
+  [-6.05, 3.22],
+  [-5.98, 2.02],
+  [GARDEN_GUEST_START[0], GARDEN_GUEST_START[1]],
+] as const;
+
+export const SCHOOL_HOMECOMING_TO_HOUSE_START: readonly [number, number] = [-10.55, 4.36];
+
 export interface ClayRoomCameraSpec {
   id: ClayHomeRoomId;
   target: [number, number, number];
@@ -728,6 +751,8 @@ export interface ClayHomeFrameParams {
   bunnyWorldOverride?: [number, number, number];
   /** Optional world-space facing yaw override (e.g. during 3D garden chase) */
   bunnyWorldYawOverride?: number;
+  /** Optional camera lookAt override (used during smooth after-school homecoming walk) */
+  cameraTargetOverride?: readonly [number, number, number];
   /** Subtle clip-synced vertical hop lift in world meters while bounding between rooms */
   hopLiftY?: number;
   /** Pose computed by clips.ts + poseSmoother for the ORIGINAL fine Doudou Bunny */
@@ -2143,6 +2168,30 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   for (const wx of [-0.74, -0.22, 0.26, 0.88]) {
     addRoundedBox(busGroup, 0.36, 0.30, 1.08, 0.06, busWinMat, wx, 0.76, 0, false, false);
   }
+  // Live waving-in-window portrait plane mounted on the prominent camera-facing (+Z) passenger window (wx=0.26)
+  const BUS_WIN_TEX_SIZE = 256;
+  const busWindowCanvas = document.createElement('canvas');
+  busWindowCanvas.width = BUS_WIN_TEX_SIZE;
+  busWindowCanvas.height = BUS_WIN_TEX_SIZE;
+  const busWindowCtx = busWindowCanvas.getContext('2d')!;
+  const busWindowTex = new THREE.CanvasTexture(busWindowCanvas);
+  busWindowTex.colorSpace = THREE.SRGBColorSpace;
+  busWindowTex.generateMipmaps = false;
+  busWindowTex.minFilter = THREE.LinearFilter;
+  busWindowTex.magFilter = THREE.LinearFilter;
+  const busWindowBunnyMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.40, 0.32),
+    new THREE.MeshBasicMaterial({
+      map: busWindowTex,
+      transparent: true,
+      side: THREE.FrontSide,
+    })
+  );
+  busWindowBunnyMesh.position.set(0.26, 0.76, 0.548);
+  busWindowBunnyMesh.visible = false;
+  busGroup.add(busWindowBunnyMesh);
+  // Subtle rounded yellow window sill lip beneath the waving window so Doudou sits neatly inside the cabin
+  addRoundedBox(busGroup, 0.42, 0.032, 0.035, 0.012, busYellow, 0.26, 0.596, 0.545, false, false);
   // Cute sidewalk-facing (-Z) & camera-visible (+Z) boarding doors positioned near the right-front bay (local x=+0.56 -> world X=-6.99)
   addRoundedBox(busGroup, 0.36, 0.56, 0.06, 0.03, busDoorMat, 0.56, 0.58, -0.52, false, false);
   addRoundedBox(busGroup, 0.36, 0.56, 0.06, 0.03, busDoorMat, 0.56, 0.58, 0.52, false, false);
@@ -2706,8 +2755,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
         travelTotalDist = totalLen;
         travelDistDone = 0;
         travelStyle = totalLen >= 1.35 ? 'run' : 'walk';
-        // Crisp, joyful hopping cadence: ~0.55s intra-room, ~1.0–1.5s adjacent room, ~2.0–2.25s full house!
-        const targetDuration = clamp(totalLen / 4.2, 0.50, 2.25);
+        // Crisp, joyful hopping cadence: ~0.55s intra-room, ~1.0–1.5s adjacent room, ~2.1–3.0s street homecoming!
+        const targetDuration = clamp(totalLen / 4.0, 0.50, 3.0);
         travelSpeed = totalLen / targetDuration;
         isTraveling = true;
       } else {
@@ -2855,6 +2904,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       bunnyVisible,
       bunnyWorldOverride,
       bunnyWorldYawOverride,
+      cameraTargetOverride,
       hopLiftY = 0,
       pose,
       coatId,
@@ -2909,7 +2959,9 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
 
     let effGoalDist = goalDist;
     let effGoalPol = goalPol;
-    if (isLongTransit) {
+    if (cameraTargetOverride) {
+      dynamicTarget.set(cameraTargetOverride[0], cameraTargetOverride[1], cameraTargetOverride[2]);
+    } else if (isLongTransit) {
       const u = clamp((travelProgress - 0.62) / 0.38, 0, 1);
       const arrivalBlend = u * u * (3 - 2 * u);
       dynamicTarget.set(
@@ -3062,24 +3114,93 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     }
 
     // Outdoor 3D Yellow School Bus animation:
-    // Drives smoothly IN from off-screen LEFT -> stops neatly at stop sign -> drives FORWARD RIGHT off-screen!
+    // Drives smoothly IN from off-screen LEFT -> stops at stop sign -> Doudou climbs aboard & waves goodbye
+    // from the sunny passenger window -> bus accelerates smoothly FORWARD RIGHT off-screen!
+    let showBunnyInBusWindow = false;
     if (propKind === 'bus_cinema') {
       const u = clamp(busProgress, 0, 1);
       let bx = 0.60; // world X = -8.15 + 0.60 = -7.55 (right at stop sign!)
       let wheelSpin = 0;
-      if (u < 0.34) {
-        const k = 1 - Math.pow(1 - u / 0.34, 3);
+      if (u < 0.30) {
+        const k = 1 - Math.pow(1 - u / 0.30, 3);
         bx = lerp(-6.6, 0.60, k); // world X: -14.75 -> -7.55
-        wheelSpin = 7.0;
-      } else if (u > 0.72) {
-        const k = Math.pow((u - 0.72) / 0.28, 2);
-        bx = lerp(0.60, 14.5, k); // world X: -7.55 -> +6.35 (drives cleanly east along full paved road!)
-        wheelSpin = 8.0;
+        wheelSpin = 7.2;
+      } else if (u > 0.76) {
+        const k = Math.pow((u - 0.76) / 0.24, 1.85);
+        bx = lerp(0.60, 12.2, k); // world X: -7.55 -> +4.05 (stays cleanly on paved road plinth!)
+        wheelSpin = 8.6;
       }
+      const busFadeScale = u > 0.94 ? clamp(1 - (u - 0.94) / 0.06, 0.01, 1) : 1;
+      busGroup.visible = u < 0.995;
+      busGroup.scale.setScalar(busFadeScale);
       busGroup.position.set(bx, 0.08 + Math.sin(animClock * 9.0) * 0.014, 1.44);
       if (wheelSpin > 0) {
         for (const w of busWheels) w.rotation.z -= dt * wheelSpin;
       }
+      showBunnyInBusWindow = !isTraveling && u >= 0.55 && u < 0.995;
+    } else {
+      busGroup.scale.setScalar(1);
+    }
+
+    busWindowBunnyMesh.visible = showBunnyInBusWindow;
+    if (showBunnyInBusWindow) {
+      const S = BUS_WIN_TEX_SIZE;
+      busWindowCtx.clearRect(0, 0, S, S);
+      busWindowCtx.save();
+      const pad = 10;
+      const r = 26;
+      busWindowCtx.beginPath();
+      busWindowCtx.roundRect(pad, pad, S - pad * 2, S - pad * 2, r);
+      busWindowCtx.clip();
+
+      // Warm sunlit school bus cabin backdrop + cozy rear seat silhouette
+      const cabinGrad = busWindowCtx.createLinearGradient(0, pad, 0, S - pad);
+      cabinGrad.addColorStop(0, '#fff7df');
+      cabinGrad.addColorStop(1, '#f5d9ac');
+      busWindowCtx.fillStyle = cabinGrad;
+      busWindowCtx.fillRect(0, 0, S, S);
+
+      busWindowCtx.fillStyle = '#e5a96b';
+      busWindowCtx.beginPath();
+      busWindowCtx.roundRect(36, 152, 184, 110, 28);
+      busWindowCtx.fill();
+
+      // Draw live original Doudou Bunny wearing today's coat/vest/hat, waving goodbye through the bus window!
+      const savedWinYaw = pose.root.yaw;
+      pose.root.yaw = 0.08;
+      withProjectionElev(14 * DEG, () => {
+        drawBunny(busWindowCtx, pose, {
+          x: S * 0.5,
+          y: S * 1.07,
+          scale: 2.38,
+          coatId,
+          outfitId,
+          wearsVest: true,
+          wearsHat: true,
+          outline: false,
+          shadow: false,
+          fx: true,
+        });
+      });
+      pose.root.yaw = savedWinYaw;
+
+      // Subtle glass reflection sheen & crisp yellow window frame border
+      busWindowCtx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      busWindowCtx.beginPath();
+      busWindowCtx.moveTo(24, pad);
+      busWindowCtx.lineTo(86, pad);
+      busWindowCtx.lineTo(28, S - pad);
+      busWindowCtx.lineTo(-10, S - pad);
+      busWindowCtx.closePath();
+      busWindowCtx.fill();
+      busWindowCtx.restore();
+
+      busWindowCtx.strokeStyle = '#e69b2e';
+      busWindowCtx.lineWidth = 10;
+      busWindowCtx.beginPath();
+      busWindowCtx.roundRect(pad, pad, S - pad * 2, S - pad * 2, r);
+      busWindowCtx.stroke();
+      busWindowTex.needsUpdate = true;
     }
 
     // 6. Position Doudou Bunny 3D Billboard (driven cleanly by advanceNavigation + optional override!)
@@ -3093,34 +3214,35 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     } else if (propKind === 'bus_cinema' && !isTraveling) {
       overrideRawPoseYaw = true;
       const u = clamp(busProgress, 0, 1);
-      if (u < 0.36) {
+      if (u < 0.30) {
         // Waiting happily on the sunlit sidewalk facing the arriving yellow school bus!
         curBunnyPos.set(-5.62, 0.04, 4.36);
         curBunnyWorldYaw = -1.35;
-      } else if (u < 0.56) {
+      } else if (u < 0.45) {
         // Hop briskly west along the sunlit sidewalk (100% visible over bus roof!) to bus boarding door X=-6.99
-        const walkK = clamp((u - 0.36) / 0.20, 0, 1);
+        const walkK = clamp((u - 0.30) / 0.15, 0, 1);
         curBunnyPos.set(lerp(-5.62, -6.99, walkK), 0.04, 4.36);
         curBunnyWorldYaw = -1.57;
-      } else if (u < 0.68) {
+      } else if (u < 0.55) {
         // Turn south toward the bus side door and step neatly aboard!
-        const stepK = clamp((u - 0.56) / 0.12, 0, 1);
-        curBunnyPos.set(-6.99, 0.04 + stepK * 0.14, lerp(4.36, 5.18, stepK));
+        const stepK = clamp((u - 0.45) / 0.10, 0, 1);
+        curBunnyPos.set(-6.99, 0.04 + stepK * 0.16, lerp(4.36, 5.18, stepK));
         curBunnyWorldYaw = 0.0;
       } else {
+        // Inside the yellow school bus waving goodbye from the passenger window!
         bunnyHiddenInsideBus = true;
       }
     } else if (propKind === 'walk_to_school' && !isTraveling) {
       overrideRawPoseYaw = true;
       const u = clamp(busProgress, 0, 1);
-      if (u < 0.20) {
+      if (u < 0.22) {
         // Arrived on sidewalk, looks past empty bus stop sign & gives a brave cheerful wave!
         curBunnyPos.set(-5.62, 0.04, 4.36);
-        curBunnyWorldYaw = lerp(-1.35, -0.35, Math.sin((u / 0.20) * Math.PI));
+        curBunnyWorldYaw = lerp(-1.35, -0.35, Math.sin((u / 0.22) * Math.PI));
       } else if (u < 0.94) {
         // Bravely walks on foot west along the sunny sidewalk in front of the empty bus stop sign!
-        const walkK = clamp((u - 0.20) / 0.74, 0, 1);
-        curBunnyPos.set(lerp(-5.62, -11.25, walkK), 0.04, 4.36);
+        const walkK = clamp((u - 0.22) / 0.72, 0, 1);
+        curBunnyPos.set(lerp(-5.62, -11.45, walkK), 0.04, 4.36);
         curBunnyWorldYaw = -1.57;
       } else {
         bunnyHiddenInsideBus = true;
@@ -3340,6 +3462,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('wheel', onWheel);
       bunnyTex.dispose();
+      busWindowTex.dispose();
       guestTex.dispose();
       gardenGrassTex.dispose();
       woodFloorTex.dispose();
