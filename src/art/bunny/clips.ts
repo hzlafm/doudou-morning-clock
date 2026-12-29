@@ -1272,11 +1272,11 @@ export const MORNING_ACTIONS: Record<MorningActionId, MorningActionDef> = {
     id: 'shoes_2',
     task: 'shoes',
     title: '穿鞋出发 · 校车来接挥手出发咯',
-    duration: 6.6,
+    duration: 5.6,
     baseYaw: 0,
     isBusCinema: true,
     pose(t) {
-      if (t < 0.28) {
+      if (t < 0.26) {
         const p = BASE_CLIPS.sit.pose(t * 2);
         const bnc = Math.max(0, Math.sin(t * TAU * 8));
         p.root.y = 3.2 * bnc;
@@ -1287,8 +1287,8 @@ export const MORNING_ACTIONS: Record<MorningActionId, MorningActionDef> = {
         p.eyes.happy = 0.9;
         return p;
       }
-      if (t < 0.45) {
-        const u = (t - 0.28) / 0.17;
+      if (t < 0.40) {
+        const u = (t - 0.26) / 0.14;
         const hopArc = Math.sin(frac(u * 3) * Math.PI);
         const p = BASE_CLIPS.run.pose(frac(u * 3));
         p.root.yaw = -1.48;
@@ -1298,8 +1298,8 @@ export const MORNING_ACTIONS: Record<MorningActionId, MorningActionDef> = {
         p.eyes.happy = 1;
         return p;
       }
-      if (t < 0.55) {
-        const u = (t - 0.45) / 0.10;
+      if (t < 0.48) {
+        const u = (t - 0.40) / 0.08;
         const p = BASE_CLIPS.run.pose(frac(u * 1.5));
         p.root.yaw = 0;
         p.root.y = lerp(0, 14, u);

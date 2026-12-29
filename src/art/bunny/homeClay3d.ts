@@ -2165,10 +2165,16 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   addRoundedBox(busGroup, 2.25, 0.92, 1.06, 0.20, busYellow, 0, 0.62, 0);
   addRoundedBox(busGroup, 2.28, 0.13, 1.08, 0.04, busOrange, 0, 0.43, 0, false, false);
   addRoundedBox(busGroup, 0.60, 0.14, 0.28, 0.06, clayMat(0xf07c92, 0.5), 0, 1.13, 0);
-  for (const wx of [-0.74, -0.22, 0.26, 0.88]) {
-    addRoundedBox(busGroup, 0.36, 0.30, 1.08, 0.06, busWinMat, wx, 0.76, 0, false, false);
+  // Strictly non-overlapping passenger windows (x: -0.76, -0.26, +0.20, +0.92) & boarding door (+0.58)
+  for (const [wx, ww] of [
+    [-0.76, 0.36],
+    [-0.26, 0.40],
+    [0.20, 0.32],
+    [0.92, 0.28],
+  ] as const) {
+    addRoundedBox(busGroup, ww, 0.30, 1.08, 0.06, busWinMat, wx, 0.76, 0, false, false);
   }
-  // Live waving-in-window portrait plane mounted on the prominent camera-facing (+Z) passenger window (wx=0.26)
+  // Live waving-in-window portrait plane mounted on the center camera-facing (+Z) passenger window (wx=-0.26 — strictly clear of boarding door!)
   const BUS_WIN_TEX_SIZE = 256;
   const busWindowCanvas = document.createElement('canvas');
   busWindowCanvas.width = BUS_WIN_TEX_SIZE;
@@ -2180,21 +2186,21 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   busWindowTex.minFilter = THREE.LinearFilter;
   busWindowTex.magFilter = THREE.LinearFilter;
   const busWindowBunnyMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.40, 0.32),
+    new THREE.PlaneGeometry(0.38, 0.30),
     new THREE.MeshBasicMaterial({
       map: busWindowTex,
       transparent: true,
       side: THREE.FrontSide,
     })
   );
-  busWindowBunnyMesh.position.set(0.26, 0.76, 0.548);
+  busWindowBunnyMesh.position.set(-0.26, 0.76, 0.548);
   busWindowBunnyMesh.visible = false;
   busGroup.add(busWindowBunnyMesh);
-  // Subtle rounded yellow window sill lip beneath the waving window so Doudou sits neatly inside the cabin
-  addRoundedBox(busGroup, 0.42, 0.032, 0.035, 0.012, busYellow, 0.26, 0.596, 0.545, false, false);
-  // Cute sidewalk-facing (-Z) & camera-visible (+Z) boarding doors positioned near the right-front bay (local x=+0.56 -> world X=-6.99)
-  addRoundedBox(busGroup, 0.36, 0.56, 0.06, 0.03, busDoorMat, 0.56, 0.58, -0.52, false, false);
-  addRoundedBox(busGroup, 0.36, 0.56, 0.06, 0.03, busDoorMat, 0.56, 0.58, 0.52, false, false);
+  // Subtle rounded yellow window sill lip beneath the waving window (x: -0.46..-0.06 — zero overlap with door at +0.42..+0.74!)
+  addRoundedBox(busGroup, 0.40, 0.032, 0.035, 0.012, busYellow, -0.26, 0.596, 0.545, false, false);
+  // Cute sidewalk-facing (-Z) & camera-visible (+Z) boarding doors positioned cleanly at local x=+0.58 -> world X=-6.97
+  addRoundedBox(busGroup, 0.32, 0.56, 0.06, 0.03, busDoorMat, 0.58, 0.58, -0.52, false, false);
+  addRoundedBox(busGroup, 0.32, 0.56, 0.06, 0.03, busDoorMat, 0.58, 0.58, 0.52, false, false);
   // Front windshield & glowing headlights on the RIGHT (+X) nose so bus drives forward left-to-right!
   addRoundedBox(busGroup, 0.08, 0.34, 0.84, 0.03, busWinMat, 1.10, 0.76, 0, false, false);
   for (const lz of [-0.30, 0.30]) {
@@ -3121,12 +3127,12 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       const u = clamp(busProgress, 0, 1);
       let bx = 0.60; // world X = -8.15 + 0.60 = -7.55 (right at stop sign!)
       let wheelSpin = 0;
-      if (u < 0.30) {
-        const k = 1 - Math.pow(1 - u / 0.30, 3);
+      if (u < 0.26) {
+        const k = 1 - Math.pow(1 - u / 0.26, 3);
         bx = lerp(-6.6, 0.60, k); // world X: -14.75 -> -7.55
         wheelSpin = 7.2;
-      } else if (u > 0.76) {
-        const k = Math.pow((u - 0.76) / 0.24, 1.85);
+      } else if (u > 0.72) {
+        const k = Math.pow((u - 0.72) / 0.28, 1.85);
         bx = lerp(0.60, 12.2, k); // world X: -7.55 -> +4.05 (stays cleanly on paved road plinth!)
         wheelSpin = 8.6;
       }
@@ -3137,7 +3143,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       if (wheelSpin > 0) {
         for (const w of busWheels) w.rotation.z -= dt * wheelSpin;
       }
-      showBunnyInBusWindow = !isTraveling && u >= 0.55 && u < 0.995;
+      showBunnyInBusWindow = !isTraveling && u >= 0.48 && u < 0.995;
     } else {
       busGroup.scale.setScalar(1);
     }
@@ -3214,22 +3220,22 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     } else if (propKind === 'bus_cinema' && !isTraveling) {
       overrideRawPoseYaw = true;
       const u = clamp(busProgress, 0, 1);
-      if (u < 0.30) {
+      if (u < 0.26) {
         // Waiting happily on the sunlit sidewalk facing the arriving yellow school bus!
         curBunnyPos.set(-5.62, 0.04, 4.36);
         curBunnyWorldYaw = -1.35;
-      } else if (u < 0.45) {
-        // Hop briskly west along the sunlit sidewalk (100% visible over bus roof!) to bus boarding door X=-6.99
-        const walkK = clamp((u - 0.30) / 0.15, 0, 1);
-        curBunnyPos.set(lerp(-5.62, -6.99, walkK), 0.04, 4.36);
+      } else if (u < 0.40) {
+        // Hop briskly west along the sunlit sidewalk (100% visible over bus roof!) to bus boarding door X=-6.97
+        const walkK = clamp((u - 0.26) / 0.14, 0, 1);
+        curBunnyPos.set(lerp(-5.62, -6.97, walkK), 0.04, 4.36);
         curBunnyWorldYaw = -1.57;
-      } else if (u < 0.55) {
+      } else if (u < 0.48) {
         // Turn south toward the bus side door and step neatly aboard!
-        const stepK = clamp((u - 0.45) / 0.10, 0, 1);
-        curBunnyPos.set(-6.99, 0.04 + stepK * 0.16, lerp(4.36, 5.18, stepK));
+        const stepK = clamp((u - 0.40) / 0.08, 0, 1);
+        curBunnyPos.set(-6.97, 0.04 + stepK * 0.16, lerp(4.36, 5.18, stepK));
         curBunnyWorldYaw = 0.0;
       } else {
-        // Inside the yellow school bus waving goodbye from the passenger window!
+        // Inside the yellow school bus waving goodbye from the center passenger window!
         bunnyHiddenInsideBus = true;
       }
     } else if (propKind === 'walk_to_school' && !isTraveling) {

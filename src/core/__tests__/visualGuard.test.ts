@@ -569,6 +569,10 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       '乖乖兔登上校车后必须在车窗中露脸挥手再见并随校车开走'
     ).toContain('busWindowBunnyMesh');
     expect(homeClayCode).toContain('showBunnyInBusWindow');
+    expect(
+      homeClayCode,
+      '校车挥手车窗必须放在车身中部（x=-0.26），严禁与右侧车门（x=+0.58）重叠穿模'
+    ).toContain('busWindowBunnyMesh.position.set(-0.26,');
 
     // Bunny must dine seated on her own baby dining chair at the family table (never on the floor),
     // and dinner must support 3 rotating home-cooked soft-clay sets with rising steam.
