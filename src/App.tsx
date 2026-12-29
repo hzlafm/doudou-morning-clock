@@ -192,6 +192,8 @@ export const App: React.FC = () => {
         (c.kind === 'system_cue' &&
           (c.cueKey === 'deadline_10m' ||
             c.cueKey === 'deadline_5m' ||
+            c.cueKey === 'overtime_first' ||
+            c.cueKey === 'overtime_second' ||
             c.cueKey === 'overtime_gentle'))
     );
     if (shouldPulse) {
@@ -286,7 +288,13 @@ export const App: React.FC = () => {
 
   const applyTransition = (tr: Transition, rehearsal: boolean, interruptPrevious = false) => {
     if (tr.cues.length > 0) {
-      soundPlayer.enqueueCues(tr.cues, profile, eventsMap, { interruptPrevious });
+      soundPlayer.enqueueCues(tr.cues, profile, eventsMap, {
+        interruptPrevious,
+        context: {
+          outfitId: tr.state.assignedOutfitId,
+          breakfastId: tr.state.assignedBreakfastId,
+        },
+      });
     }
     if (rehearsal) {
       setRehearsalSession(tr.state);
@@ -336,7 +344,12 @@ export const App: React.FC = () => {
               if (!cur || cur.status === 'finished') return cur;
               const tr = tickSession(cur, flow, eventsMap, nextNow);
               if (tr.cues.length > 0) {
-                soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+                soundPlayer.enqueueCues(tr.cues, profile, eventsMap, {
+                  context: {
+                    outfitId: tr.state.assignedOutfitId,
+                    breakfastId: tr.state.assignedBreakfastId,
+                  },
+                });
                 maybePulseAlertForCues(tr.cues, cur.activeEvent?.eventId);
               }
               return tr.state;
@@ -352,7 +365,12 @@ export const App: React.FC = () => {
           }
           const tr = tickSession(cur, flow, eventsMap, realNow);
           if (tr.cues.length > 0) {
-            soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+            soundPlayer.enqueueCues(tr.cues, profile, eventsMap, {
+              context: {
+                outfitId: tr.state.assignedOutfitId,
+                breakfastId: tr.state.assignedBreakfastId,
+              },
+            });
             maybePulseAlertForCues(tr.cues, cur.activeEvent?.eventId);
           }
           return tr.state;
@@ -368,6 +386,7 @@ export const App: React.FC = () => {
     const timer = window.setInterval(() => {
       setRewardPlaySecLeft((prev) => {
         if (prev <= 1) {
+          soundPlayer.playRewardInteraction('end', profile.voicePackId);
           flashHome('2 分钟毛线球时间到啦，豆豆兔乖乖趴下休息护眼咯');
           return 0;
         }
@@ -375,7 +394,7 @@ export const App: React.FC = () => {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [rewardPlaySecLeft > 0]);
+  }, [rewardPlaySecLeft > 0, profile.voicePackId]);
 
   useEffect(() => {
     const canRewardPlay =
@@ -513,10 +532,17 @@ export const App: React.FC = () => {
 
   const handleReturnToBoard = (e?: React.MouseEvent<HTMLElement>) => {
     if (e) triggerButtonPat(e, 'alternate');
-    soundPlayer.stopAll();
+    soundPlayer.unlockAudioOnUserGesture();
+    soundPlayer.stopEventMusic();
     const next = returnToBoard(activeSession, effectiveNowMs);
     if (isRehearsalActive) setRehearsalSession(next);
     else setSession(next);
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'action_switch_board', prependNickname: false }],
+      profile,
+      eventsMap,
+      { interruptPrevious: true }
+    );
   };
 
   const handleCompleteEvent = (
@@ -532,7 +558,8 @@ export const App: React.FC = () => {
   };
 
   const handleUndo = () => {
-    soundPlayer.stopAll();
+    soundPlayer.unlockAudioOnUserGesture();
+    soundPlayer.stopEventMusic();
     const wasLastDeparted = activeSession.departedAtMs !== null && !isRehearsalActive;
     const prevCompletion = activeSession.earnedCompletionStar;
     const prevOnTime = activeSession.earnedOnTimeStar;
@@ -552,6 +579,12 @@ export const App: React.FC = () => {
         }));
       }
     }
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'action_undo', prependNickname: false }],
+      profile,
+      eventsMap,
+      { interruptPrevious: true }
+    );
   };
 
   const startLongPress = () => {
@@ -588,7 +621,13 @@ export const App: React.FC = () => {
     const tr = startMorningSession(simSession, flow, eventsMap, simStartMs);
     setRehearsalVirtualNowMs(simStartMs);
     setRehearsalSession(tr.state);
-    soundPlayer.enqueueCues(tr.cues, profile, eventsMap, { interruptPrevious: true });
+    soundPlayer.enqueueCues(tr.cues, profile, eventsMap, {
+      interruptPrevious: true,
+      context: {
+        outfitId: tr.state.assignedOutfitId,
+        breakfastId: tr.state.assignedBreakfastId,
+      },
+    });
   };
 
   const handleCycleRehearsalVariants = () => {
@@ -615,10 +654,12 @@ export const App: React.FC = () => {
       setRewardPlayUsedDateKey(activeSession.dateKey);
     }
     setRewardPlaySecLeft(120);
+    soundPlayer.playRewardInteraction('start', profile.voicePackId);
   };
 
   const handleStopRewardPlay = () => {
     setRewardPlaySecLeft(0);
+    soundPlayer.playRewardInteraction('end', profile.voicePackId);
   };
 
   const handleFastForwardRehearsal = (minutes: number) => {
@@ -635,7 +676,12 @@ export const App: React.FC = () => {
     setRehearsalVirtualNowMs(targetMs);
     setRehearsalSession(tr.state);
     if (tr.cues.length > 0) {
-      soundPlayer.enqueueCues(tr.cues, profile, eventsMap);
+      soundPlayer.enqueueCues(tr.cues, profile, eventsMap, {
+        context: {
+          outfitId: tr.state.assignedOutfitId,
+          breakfastId: tr.state.assignedBreakfastId,
+        },
+      });
       maybePulseAlertForCues(tr.cues, rehearsalSession.activeEvent?.eventId);
     }
   };
@@ -648,9 +694,13 @@ export const App: React.FC = () => {
       soundPlayer.stopCurrent();
       return;
     }
+    const willBeSecondPlay = !isRehearsalActive && activeSession.storyPlayCount + 1 >= 2;
     await soundPlayer.playStoryTrack(currentStory.audioKey, profile.voicePackId, () => {
       if (!isRehearsalActive) {
         setSession((prev) => recordStoryPlayed(prev));
+        if (willBeSecondPlay) {
+          soundPlayer.playStoryEndFarewell(profile.voicePackId);
+        }
       }
     });
   };
@@ -763,6 +813,7 @@ export const App: React.FC = () => {
         alertPulseId={alertPulseId}
         patCommand={patCommand}
         rewardPlayActive={rewardPlayActive}
+        onRewardInteraction={(kind) => soundPlayer.playRewardInteraction(kind, profile.voicePackId)}
       />
 
       {/* Optional Home Standard Reference Photo Polaroid on Left Stage */}
@@ -1654,9 +1705,18 @@ export const App: React.FC = () => {
                       type="button"
                       className="btn-secondary"
                       onClick={() => {
+                        const wasPaused = Boolean(activeSession.activeEvent?.isPausedByParent);
                         const next = parentTogglePause(activeSession, effectiveNowMs);
                         if (isRehearsalActive) setRehearsalSession(next);
                         else setSession(next);
+                        if (wasPaused) {
+                          soundPlayer.enqueueCues(
+                            [{ kind: 'system_cue', cueKey: 'action_resume', prependNickname: false }],
+                            profile,
+                            eventsMap,
+                            { interruptPrevious: true }
+                          );
+                        }
                         setShowEmergencyBar(false);
                       }}
                     >

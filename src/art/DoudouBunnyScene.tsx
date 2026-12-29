@@ -275,6 +275,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         rewardSpecialClock = 0;
         smoother.trigger(0.18);
         bursts.push({ x: px, y: py, age: 0, dur: 0.42, isDouble: true });
+        propsRef.current.onRewardInteraction?.('pet');
       } else if (px < metrics.visibleW && py < metrics.visibleH) {
         // Tap on floor -> toss yarn ball gently toward tapped spot!
         const dx = px - yarn.x;
@@ -308,15 +309,18 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         if (yarn.lastDirX !== 0 && dir !== yarn.lastDirX) {
           yarn.wiggleEnergy = Math.min(6, yarn.wiggleEnergy + 1.35);
           if (yarn.wiggleEnergy >= 4.2 && rewardSpecialClip === 'none') {
-            rewardSpecialClip = Math.hypot(yarn.vx, yarn.vy) > 540 ? 'spinFall' : 'roll';
+            const isDizzy = Math.hypot(yarn.vx, yarn.vy) > 540;
+            rewardSpecialClip = isDizzy ? 'spinFall' : 'roll';
             rewardSpecialClock = 0;
             yarn.wiggleEnergy = 0;
             smoother.trigger(0.16);
+            propsRef.current.onRewardInteraction?.(isDizzy ? 'dizzy' : 'roll');
           } else if (yarn.wiggleEnergy >= 2.3 && rewardSpecialClip === 'none' && Math.hypot(yarn.vx, yarn.vy) < 380) {
             rewardSpecialClip = 'purr360';
             rewardSpecialClock = 0;
             yarn.wiggleEnergy = 0;
             smoother.trigger(0.18);
+            propsRef.current.onRewardInteraction?.('pet');
           }
         }
         yarn.lastDirX = dir;
@@ -336,6 +340,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         rewardSpecialClip = 'roll';
         rewardSpecialClock = 0;
         smoother.trigger(0.15);
+        propsRef.current.onRewardInteraction?.('roll');
       }
       try {
         bgCanvas.releasePointerCapture(e.pointerId);
@@ -590,6 +595,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
               yarn.vx = pushX * 260 + (Math.random() - 0.5) * 90;
               yarn.vy = pushY * 220 + (Math.random() - 0.5) * 80;
               smoother.trigger(0.14);
+              propsRef.current.onRewardInteraction?.('bat');
               pose = BASE_CLIPS[rewardSpecialClip].pose(0.1);
               pose.root.yaw += bunnyYaw;
             } else {
@@ -607,6 +613,11 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         }
         renderX = bunnyX;
         renderY = bunnyY;
+        const rawRewardSpeech = soundPlayer.getSpeechLevel();
+        speechSmooth = lerp(speechSmooth, rawRewardSpeech, 1 - Math.exp(-dt * 24));
+        if (speechSmooth > 0.03) {
+          pose.mouth.open = Math.max(pose.mouth.open, clamp(speechSmooth * 0.62, 0, 0.72));
+        }
         pose = smoother.apply(pose, dt);
 
         // Draw yarn ball + bunny depth-sorted by Y

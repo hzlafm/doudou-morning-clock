@@ -264,28 +264,29 @@ describe('早晨状态机', () => {
     expect(state.pausedProgressMap.breakfast.accumulatedElapsedMs).toBe(300_000);
     expect(state.pausedProgressMap.breakfast.addedManualMs).toBe(120_000);
 
-    // Finish toilet -> auto-resumes breakfast with +2m preserved AND only resume_chime (no repeated start speech!)
-    state = completeEvent(state, 'toilet', 'from_circle', DEFAULT_MORNING_FLOW, map, at(date, '08:23')).state;
-    const resumed = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:26'));
+    // Finish toilet -> auto-resumes breakfast with +2m preserved AND plays action_resume (no repeated start speech!)
+    // Use 08:19 (before 10m/5m deadline cues) so action_resume is not merged with a deadline broadcast
+    state = completeEvent(state, 'toilet', 'from_circle', DEFAULT_MORNING_FLOW, map, at(date, '08:19')).state;
+    const resumed = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:19:10'));
     expect(resumed.state.activeEvent?.eventId).toBe('breakfast');
     expect(resumed.state.activeEvent?.priorElapsedMs).toBe(300_000);
     expect(resumed.state.activeEvent?.effectiveDurationMs).toBe(locked);
     expect(resumed.state.activeEvent?.addedManualMs).toBe(120_000);
     expect(resumed.cues).toContainEqual({
       kind: 'system_cue',
-      cueKey: 'resume_chime',
+      cueKey: 'action_resume',
       prependNickname: false,
     });
     expect(resumed.cues.some((c) => c.kind === 'event_prompt' && c.slot === 'start')).toBe(false);
 
     // Return to board ("换别的做") also preserves elapsed & +2m
-    const backState = returnToBoard(resumed.state, at(date, '08:27'));
+    const backState = returnToBoard(resumed.state, at(date, '08:20:10'));
     expect(backState.status).toBe('board');
     expect(backState.pausedProgressMap.breakfast.accumulatedElapsedMs).toBe(360_000);
     expect(backState.pausedProgressMap.breakfast.addedManualMs).toBe(120_000);
   });
 
-  it('看板快消可以 5 秒内撤回，20 秒提醒不自动开下一项且报时照常；未开局或已结束不误报时', () => {
+  it('看板快消可以 5 秒内撤回，25/55/95秒三阶陪伴不自动开下一项且报时照常；未开局不误报时', () => {
     const date = '2026-04-13';
     let state = createInitialDailySession(date);
     // Idle session must NOT fire 10m deadline chime
@@ -298,11 +299,13 @@ describe('早晨状态机', () => {
     expect(undoLastCompletion(state, at(date, '08:03') + 4999).completedRequiredIds).not.toContain('dress');
     state = undoLastCompletion(state, at(date, '08:03') + 4999);
     state = { ...state, status: 'board', boardEnteredAtMs: at(date, '08:19') };
-    const first = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:19:20'));
-    expect(first.cues.some((c) => c.kind === 'system_cue' && c.cueKey === 'board_idle_ask')).toBe(true);
+    const first = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:19:25'));
+    expect(first.cues.some((c) => c.kind === 'system_cue' && c.cueKey === 'board_mutter')).toBe(true);
     expect(first.state.status).toBe('board');
+    const second = tickSession(first.state, DEFAULT_MORNING_FLOW, map, at(date, '08:19:55'));
+    expect(second.cues.some((c) => c.kind === 'system_cue' && c.cueKey === 'board_idle_ask')).toBe(true);
     const deadline = tickSession(
-      { ...first.state, boardIdlePromptCount: 2 },
+      { ...second.state, boardIdlePromptCount: 3 },
       DEFAULT_MORNING_FLOW,
       map,
       at(date, '08:20')
@@ -330,8 +333,14 @@ describe('早晨状态机', () => {
     expect(finish(at(date, '08:30'), true).state.earnedOnTimeStar).toBe(false);
 
     // Rehearsal on-time: unlocks story preview & lands in daytime_dormant even at 23:00, awards ZERO real stars
+    // Rule 3: Final departure speaks ONLY the single departure line (no stacked shoes_done)
     const rehearsalRes = finish(at(date, '08:15'), false, true);
-    expect(rehearsalRes.cues.some((c) => c.kind === 'system_cue' && c.cueKey === 'depart_ontime')).toBe(true);
+    expect(rehearsalRes.cues).toHaveLength(1);
+    expect(rehearsalRes.cues[0]).toEqual({
+      kind: 'system_cue',
+      cueKey: 'depart_ontime',
+      prependNickname: false,
+    });
     expect(rehearsalRes.state.earnedCompletionStar).toBe(false);
     expect(rehearsalRes.state.earnedOnTimeStar).toBe(false);
     expect(rehearsalRes.state.rehearsalOnTime).toBe(true);
@@ -570,7 +579,7 @@ describe('账本调整、愿望非空与家庭备份校验', () => {
     ).toBe('yunxia');
 
     // Legacy backups without voicePackId or with unknown voicePackId safely fall back to default
-    expect(VOICE_PACKS).toHaveLength(4);
+    expect(VOICE_PACKS).toHaveLength(6);
     expect(normalizeProfile({ childNickname: '朵朵' }).voicePackId).toBe(DEFAULT_VOICE_PACK_ID);
     expect(
       normalizeProfile({ childNickname: '朵朵', voicePackId: 'unknown' as never }).voicePackId

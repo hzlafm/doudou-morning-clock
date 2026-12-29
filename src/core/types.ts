@@ -120,6 +120,8 @@ export interface PausedEventProgress {
   accumulatedElapsedMs: number;
   firedStageMid: boolean;
   firedLastMin: boolean;
+  firedEarlyMutter?: boolean;
+  firedLateMutter?: boolean;
   overtimePromptCount: number;
 }
 
@@ -134,6 +136,8 @@ export interface ActiveRunningEvent {
   pausedAtMs: number | null;
   firedStageMid: boolean;
   firedLastMin: boolean;
+  firedEarlyMutter?: boolean;
+  firedLateMutter?: boolean;
   overtimePromptCount: number;
   lastOvertimePromptAtMs: number | null;
 }
@@ -202,7 +206,13 @@ export interface WishItem {
   lastRedeemedAt: string | null;
 }
 
-export type VoicePackId = 'xiaoxiao' | 'xiaoyi' | 'yunxia' | 'yunxi';
+export type VoicePackId =
+  | 'longpaopao'
+  | 'zhiying'
+  | 'xiaoxiao'
+  | 'xiaoyi'
+  | 'yunxia'
+  | 'yunxi';
 
 export interface VoicePackOption {
   id: VoicePackId;
@@ -240,20 +250,51 @@ export type ScreenPhase =
   | 'afternoon_story_ready'
   | 'evening_or_rest_dormant';
 
+export type SystemVoiceCueKey =
+  | 'board_mutter'
+  | 'board_idle_ask'
+  | 'board_wait'
+  | 'action_switch_board'
+  | 'action_switch_toilet'
+  | 'action_resume'
+  | 'action_undo'
+  | 'wakeup_idle'
+  | 'dress_mutter'
+  | 'wash_mutter'
+  | 'toilet_mutter'
+  | 'breakfast_mutter_early'
+  | 'breakfast_mutter_late'
+  | 'shoes_mutter_early'
+  | 'shoes_mutter_hat'
+  | 'deadline_10m'
+  | 'deadline_5m'
+  | 'tight_schedule_cheer'
+  | 'overtime_first'
+  | 'overtime_second'
+  | 'overtime_gentle'
+  | 'toilet_8m_check'
+  | 'depart_ontime'
+  | 'depart_late'
+  | 'resume_chime'
+  | 'yarn_start'
+  | 'yarn_bat'
+  | 'yarn_pet'
+  | 'yarn_roll'
+  | 'yarn_dizzy'
+  | 'yarn_end'
+  | 'story_end';
+
 export type VoiceCue =
-  | { kind: 'event_prompt'; eventId: string; slot: PromptSlot; prependNickname: boolean }
+  | {
+      kind: 'event_prompt';
+      eventId: string;
+      slot: PromptSlot;
+      prependNickname: boolean;
+      mode?: 'from_circle' | 'quick_swipe';
+    }
   | {
       kind: 'system_cue';
-      cueKey:
-        | 'board_idle_ask'
-        | 'deadline_10m'
-        | 'deadline_5m'
-        | 'tight_schedule_cheer'
-        | 'overtime_gentle'
-        | 'toilet_8m_check'
-        | 'depart_ontime'
-        | 'depart_late'
-        | 'resume_chime';
+      cueKey: SystemVoiceCueKey;
       prependNickname: boolean;
     };
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_EVENTS, DEFAULT_PROFILE } from '../defaults';
 import { soundPlayer } from '../../audio/soundPlayer';
+import { voicePoolPicker } from '../../audio/voiceCatalog';
 
 class MockAudio {
   static instances: MockAudio[] = [];
@@ -56,6 +57,7 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
   beforeEach(() => {
     MockAudio.instances = [];
     (globalThis as unknown as { Audio: typeof MockAudio }).Audio = MockAudio;
+    voicePoolPicker.reset();
     soundPlayer.stopAll();
   });
 
@@ -84,7 +86,9 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    const voiceAudio = MockAudio.instances.find((a) => a.src.includes('wakeup_start.mp3'));
+    const voiceAudio = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/wakeup_start_[1-4]\.mp3$/.test(a.src)
+    );
     const bgmAudio = MockAudio.instances.find((a) => a.src.includes('kindergarten_wakeup.mp3'));
     expect(voiceAudio).toBeDefined();
     expect(bgmAudio).toBeDefined();
@@ -112,7 +116,9 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     );
     await Promise.resolve();
     await Promise.resolve();
-    const reminderAudio = MockAudio.instances.find((a) => a.src.includes('sys_deadline_10m.mp3'));
+    const reminderAudio = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/sys_deadline_10m_[1-2]\.mp3$/.test(a.src)
+    );
     expect(reminderAudio).toBeDefined();
     expect(bgmAudio!.paused).toBe(true);
     expect(bgmAudio!.currentTime).toBe(18.5);
@@ -164,5 +170,93 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     await previewPromise;
     expect(previewAudio!.paused).toBe(true);
     expect(soundPlayer.getState().previewingMusicKey).toBeNull();
+  });
+
+  it('龙泡泡/知颖按当天衣服与早点选对应台词、连续抽签不连撞，且兼容旧版 4 套音色包', async () => {
+    // 1. Outfit-aware dress start + breakfast-aware start on zhiying
+    const zhiyingProfile = { ...DEFAULT_PROFILE, voicePackId: 'zhiying' as const };
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'dress', slot: 'start', prependNickname: false }],
+      zhiyingProfile,
+      eventsMap,
+      { interruptPrevious: true, context: { outfitId: 'mint_cardigan', breakfastId: 'milk_toast' } }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const dressAudio = MockAudio.instances.find((a) =>
+      /audio\/zhiying\/dress_start_mint_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(dressAudio).toBeDefined();
+    dressAudio!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'breakfast', slot: 'start', prependNickname: false }],
+      zhiyingProfile,
+      eventsMap,
+      { interruptPrevious: true, context: { outfitId: 'mint_cardigan', breakfastId: 'milk_toast' } }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const breakfastAudio = MockAudio.instances.find((a) =>
+      /audio\/zhiying\/breakfast_start_apple_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(breakfastAudio).toBeDefined();
+    breakfastAudio!.finish();
+
+    // 2. Anti-repeat picker never picks the exact same line twice in a row
+    let prev = voicePoolPicker.pick('sys_sound_test', 'longpaopao');
+    for (let i = 0; i < 8; i += 1) {
+      const next = voicePoolPicker.pick('sys_sound_test', 'longpaopao');
+      expect(next).not.toBe(prev);
+      prev = next;
+    }
+
+    // 3. Classic legacy pack cleanly falls back to legacy 48-clip filenames
+    const legacyProfile = { ...DEFAULT_PROFILE, voicePackId: 'xiaoxiao' as const };
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start', prependNickname: false }],
+      legacyProfile,
+      eventsMap,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const legacyAudio = MockAudio.instances.find((a) =>
+      a.src.endsWith('audio/xiaoxiao/wakeup_start.mp3')
+    );
+    expect(legacyAudio).toBeDefined();
+  });
+
+  it('毛线球互动在播 30 秒故事时自动静音绝不打断故事，平时互动遵守 12 秒冷却', async () => {
+    // Playing a story -> yarn interaction MUST be muted and must NOT interrupt story
+    const storyPromise = soundPlayer.playStoryTrack('story_01', 'longpaopao');
+    await Promise.resolve();
+    const storyAudio = MockAudio.instances.find((a) =>
+      a.src.endsWith('audio/longpaopao/story_01.mp3')
+    );
+    expect(storyAudio).toBeDefined();
+    expect(storyAudio!.paused).toBe(false);
+
+    soundPlayer.playRewardInteraction('bat', 'longpaopao');
+    await Promise.resolve();
+    expect(MockAudio.instances.some((a) => a.src.includes('yarn_bat_'))).toBe(false);
+    expect(storyAudio!.paused).toBe(false);
+
+    storyAudio!.finish();
+    await storyPromise;
+
+    // Outside story -> yarn bat plays once, then immediate second bat is suppressed by 12s cooldown
+    soundPlayer.playRewardInteraction('bat', 'longpaopao');
+    await Promise.resolve();
+    await Promise.resolve();
+    const firstBat = MockAudio.instances.find((a) => /yarn_bat_[1-6]\.mp3$/.test(a.src));
+    expect(firstBat).toBeDefined();
+    firstBat!.finish();
+    await Promise.resolve();
+
+    const countBeforeCooldown = MockAudio.instances.length;
+    soundPlayer.playRewardInteraction('pet', 'longpaopao');
+    await Promise.resolve();
+    expect(MockAudio.instances.length).toBe(countBeforeCooldown);
   });
 });

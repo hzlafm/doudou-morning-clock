@@ -158,4 +158,6 @@ export interface DoudouBunnySceneProps {
   rewardPlayActive?: boolean;
   /** Called when bunny settles down after 2-minute reward ends */
   onRewardPlayEnd?: () => void;
+  /** Called during 2-minute afternoon yarn reward when bunny bats yarn, gets petted, rolls, or gets dizzy */
+  onRewardInteraction?: (kind: 'bat' | 'pet' | 'roll' | 'dizzy') => void;
 }

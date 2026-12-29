@@ -8,6 +8,7 @@ import type {
   PausedEventProgress,
   ScheduleOverrideConfig,
   ScreenPhase,
+  SystemVoiceCueKey,
   VoiceCue,
 } from './types';
 import { BREAKFAST_VARIANTS, OUTFIT_VARIANTS } from './defaults';
@@ -20,26 +21,75 @@ export type Transition = {
   ledgerDelta?: { completionStar: boolean; onTimeStar: boolean };
 };
 
-const eventCue = (eventId: string, slot: 'start' | 'mid' | 'lastMin' | 'done'): VoiceCue => ({
+const eventCue = (
+  eventId: string,
+  slot: 'start' | 'mid' | 'lastMin' | 'done',
+  options?: { prependNickname?: boolean; mode?: 'from_circle' | 'quick_swipe' }
+): VoiceCue => ({
   kind: 'event_prompt',
   eventId,
   slot,
-  prependNickname: true,
+  prependNickname: options?.prependNickname ?? (eventId === 'wakeup' && slot === 'start'),
+  ...(options?.mode ? { mode: options.mode } : {}),
 });
 
-const systemCue = (
-  cueKey:
-    | 'board_idle_ask'
-    | 'deadline_10m'
-    | 'deadline_5m'
-    | 'tight_schedule_cheer'
-    | 'overtime_gentle'
-    | 'toilet_8m_check'
-    | 'depart_ontime'
-    | 'depart_late'
-    | 'resume_chime',
-  prependNickname = true
-): VoiceCue => ({ kind: 'system_cue', cueKey, prependNickname });
+const systemCue = (cueKey: SystemVoiceCueKey, prependNickname = false): VoiceCue => ({
+  kind: 'system_cue',
+  cueKey,
+  prependNickname,
+});
+
+function cuePriority(cue: VoiceCue): number {
+  if (cue.kind === 'system_cue') {
+    switch (cue.cueKey) {
+      case 'depart_ontime':
+      case 'depart_late':
+        return 100;
+      case 'deadline_5m':
+        return 92;
+      case 'deadline_10m':
+        return 90;
+      case 'overtime_first':
+      case 'overtime_second':
+      case 'overtime_gentle':
+      case 'toilet_8m_check':
+        return 80;
+      case 'tight_schedule_cheer':
+        return 70;
+      case 'board_idle_ask':
+      case 'board_wait':
+        return 60;
+      case 'board_mutter':
+      case 'wakeup_idle':
+      case 'dress_mutter':
+      case 'wash_mutter':
+      case 'toilet_mutter':
+      case 'breakfast_mutter_early':
+      case 'breakfast_mutter_late':
+      case 'shoes_mutter_early':
+      case 'shoes_mutter_hat':
+        return 40;
+      default:
+        return 50;
+    }
+  }
+  return cue.slot === 'done' ? 85 : cue.slot === 'lastMin' ? 75 : cue.slot === 'mid' ? 65 : 70;
+}
+
+/** Rule 3: Never speak multiple lines back-to-back on the exact same tick. */
+function keepHighestPriorityCue(cues: VoiceCue[]): VoiceCue[] {
+  if (cues.length <= 1) return cues;
+  let best = cues[0];
+  let bestPrio = cuePriority(best);
+  for (let i = 1; i < cues.length; i += 1) {
+    const p = cuePriority(cues[i]);
+    if (p > bestPrio) {
+      best = cues[i];
+      bestPrio = p;
+    }
+  }
+  return [best];
+}
 
 const required = (event: EventDefinition | undefined) => event?.role === 'required';
 
@@ -69,6 +119,8 @@ function snapshotPausedProgress(active: ActiveRunningEvent, nowMs: number): Paus
     accumulatedElapsedMs: Math.max(0, elapsed),
     firedStageMid: active.firedStageMid,
     firedLastMin: active.firedLastMin,
+    firedEarlyMutter: Boolean(active.firedEarlyMutter),
+    firedLateMutter: Boolean(active.firedLateMutter),
     overtimePromptCount: active.overtimePromptCount,
   };
 }
@@ -78,7 +130,8 @@ function startEvent(
   eventId: string,
   flow: FlowDefinition,
   eventsMap: Record<string, EventDefinition>,
-  nowMs: number
+  nowMs: number,
+  options?: { switchedFromTaskToToilet?: boolean }
 ): Transition {
   const def = eventsMap[eventId];
   if (!def) return { state, cues: [] };
@@ -98,6 +151,8 @@ function startEvent(
       pausedAtMs: null,
       firedStageMid: paused.firedStageMid,
       firedLastMin: paused.firedLastMin,
+      firedEarlyMutter: Boolean(paused.firedEarlyMutter),
+      firedLateMutter: Boolean(paused.firedLateMutter),
       overtimePromptCount: paused.overtimePromptCount,
       lastOvertimePromptAtMs: null,
     };
@@ -122,6 +177,8 @@ function startEvent(
       pausedAtMs: null,
       firedStageMid: false,
       firedLastMin: false,
+      firedEarlyMutter: false,
+      firedLateMutter: false,
       overtimePromptCount: 0,
       lastOvertimePromptAtMs: null,
     };
@@ -135,12 +192,19 @@ function startEvent(
     boardIdlePromptCount: 0,
     lastBoardIdlePromptAtMs: null,
   };
-  // When resuming an interrupted task (e.g. back from toilet), play only a soft chime instead of repeating full opening speech
-  const cues: VoiceCue[] = paused
-    ? [systemCue('resume_chime', false)]
-    : [eventCue(eventId, 'start')];
-  if (active.wasCompressed && !paused) {
-    cues.push(systemCue('tight_schedule_cheer'));
+  // Rule 3: One crisp voice cue per transition:
+  // - Resuming paused task -> action_resume (falls back to soft chime on legacy packs)
+  // - Switching mid-task directly to toilet -> action_switch_toilet (never double-speaks toilet_start)
+  // - New compressed task -> tight_schedule_cheer or opening line without stacking two long clips
+  let cues: VoiceCue[];
+  if (paused) {
+    cues = [systemCue('action_resume', false)];
+  } else if (options?.switchedFromTaskToToilet) {
+    cues = [systemCue('action_switch_toilet', false)];
+  } else if (active.wasCompressed) {
+    cues = [systemCue('tight_schedule_cheer', false)];
+  } else {
+    cues = [eventCue(eventId, 'start')];
   }
   return { state: next, cues };
 }
@@ -394,10 +458,12 @@ export function selectEventFromBoard(
     return { state, cues: [] };
   }
   let next: DailySessionState = { ...state };
+  let switchedFromTaskToToilet = false;
   if (state.status === 'running_event' && state.activeEvent && state.activeEvent.eventId !== eventId) {
     const active = state.activeEvent;
     const progress = snapshotPausedProgress(active, nowMs);
     const activeDef = eventsMap[active.eventId];
+    switchedFromTaskToToilet = eventId === 'toilet' && activeDef?.role === 'required';
     next = {
       ...next,
       pausedProgressMap: { ...next.pausedProgressMap, [active.eventId]: progress },
@@ -425,7 +491,7 @@ export function selectEventFromBoard(
   ) {
     return { state: next, cues: [] };
   }
-  return startEvent(next, eventId, flow, eventsMap, nowMs);
+  return startEvent(next, eventId, flow, eventsMap, nowMs, { switchedFromTaskToToilet });
 }
 
 export function completeEvent(
@@ -493,7 +559,6 @@ export function completeEvent(
     celebratingEndsAtMs: nowMs + durationMs,
     status: 'celebrating',
   };
-  const cues: VoiceCue[] = [eventCue(eventId, 'done')];
   if (isLast) {
     const isBeforeDeadline =
       nowMs <= getDeadlineEndMs(state.dateKey, flow.deadlineClock) &&
@@ -510,14 +575,14 @@ export function completeEvent(
       // In rehearsal, unlock preview story when departing on time without awarding real stars
       storyUnlocked: isBeforeDeadline,
     };
-    cues.push(systemCue(isBeforeDeadline ? 'depart_ontime' : 'depart_late'));
+    // Rule 3: Final departure speaks ONLY the single departure line (never stacks shoes_done + depart)
     return {
       state: real,
-      cues,
+      cues: [systemCue(isBeforeDeadline ? 'depart_ontime' : 'depart_late', false)],
       ledgerDelta: { completionStar: earnedCompletion, onTimeStar: earnedOnTime },
     };
   }
-  return { state: next, cues };
+  return { state: next, cues: [eventCue(eventId, 'done', { prependNickname: false, mode })] };
 }
 
 export function tickSession(
@@ -557,24 +622,30 @@ export function tickSession(
   const remaining = deadline - nowMs;
   if (!next.firedDeadline10Min && remaining <= 600_000 && remaining > 0) {
     next = { ...next, firedDeadline10Min: true };
-    cues.push(systemCue('deadline_10m'));
+    cues.push(systemCue('deadline_10m', true));
   }
   if (!next.firedDeadline5Min && remaining <= 300_000 && remaining > 0) {
     next = { ...next, firedDeadline5Min: true };
-    if (!flow.liteReminderMode) cues.push(systemCue('deadline_5m'));
+    if (!flow.liteReminderMode) cues.push(systemCue('deadline_5m', true));
   }
-  if (next.status === 'board' && next.boardEnteredAtMs !== null && next.boardIdlePromptCount < 2) {
-    const due =
-      next.boardIdlePromptCount === 0
-        ? next.boardEnteredAtMs + 20_000
-        : (next.lastBoardIdlePromptAtMs ?? next.boardEnteredAtMs) + 30_000;
-    if (nowMs >= due) {
+  // Board 3-stage gentle rhythm: 25s mutter -> 55s active ask -> 95s calm wait (then quiet)
+  if (next.status === 'board' && next.boardEnteredAtMs !== null && next.boardIdlePromptCount < 3) {
+    const elapsedOnBoard = nowMs - next.boardEnteredAtMs;
+    const thresholds = [25_000, 55_000, 95_000];
+    const targetMs = thresholds[next.boardIdlePromptCount];
+    if (elapsedOnBoard >= targetMs) {
+      const cueKey: SystemVoiceCueKey =
+        next.boardIdlePromptCount === 0
+          ? 'board_mutter'
+          : next.boardIdlePromptCount === 1
+          ? 'board_idle_ask'
+          : 'board_wait';
       next = {
         ...next,
         boardIdlePromptCount: next.boardIdlePromptCount + 1,
         lastBoardIdlePromptAtMs: nowMs,
       };
-      cues.push(systemCue('board_idle_ask'));
+      cues.push(systemCue(cueKey, false));
     }
   }
   const active = next.activeEvent;
@@ -584,36 +655,83 @@ export function tickSession(
     const total = active.effectiveDurationMs + active.addedManualMs;
     const remainingEvent = total - elapsed;
     if (def.audioMode === 'gentle_no_rush') {
-      if (elapsed >= 480_000 && !active.firedLastMin) {
-        next = { ...next, activeEvent: { ...active, firedLastMin: true } };
-        if (!flow.liteReminderMode) cues.push(systemCue('toilet_8m_check'));
+      let updated = { ...active };
+      if (def.id === 'toilet' && !updated.firedEarlyMutter && elapsed >= 90_000 && elapsed < 420_000) {
+        updated = { ...updated, firedEarlyMutter: true };
+        if (!flow.liteReminderMode) cues.push(systemCue('toilet_mutter', false));
       }
+      if (elapsed >= 480_000 && !updated.firedLastMin) {
+        updated = { ...updated, firedLastMin: true };
+        if (!flow.liteReminderMode) cues.push(systemCue('toilet_8m_check', false));
+      }
+      next = { ...next, activeEvent: updated };
     } else if (def.audioMode === 'companion') {
       let updated = { ...active };
+      // Per-task gentle mid-activity self-talk (Rule 2: max 1 quiet mutter per task, 2 for 11-min breakfast)
+      if (!flow.liteReminderMode && elapsed < total) {
+        if (def.id === 'wakeup' && !updated.firedEarlyMutter && elapsed >= Math.min(60_000, total / 2)) {
+          updated = { ...updated, firedEarlyMutter: true };
+          cues.push(systemCue('wakeup_idle', false));
+        } else if (def.id === 'dress' && !updated.firedEarlyMutter && elapsed >= 90_000 && elapsed < total / 2) {
+          updated = { ...updated, firedEarlyMutter: true };
+          cues.push(systemCue('dress_mutter', false));
+        } else if (def.id === 'wash' && !updated.firedEarlyMutter && elapsed >= 60_000 && elapsed < total / 2) {
+          updated = { ...updated, firedEarlyMutter: true };
+          cues.push(systemCue('wash_mutter', false));
+        } else if (def.id === 'breakfast') {
+          if (!updated.firedEarlyMutter && elapsed >= 180_000 && elapsed < total / 2) {
+            updated = { ...updated, firedEarlyMutter: true };
+            cues.push(systemCue('breakfast_mutter_early', false));
+          } else if (
+            !updated.firedLateMutter &&
+            updated.firedStageMid &&
+            elapsed >= 480_000 &&
+            remainingEvent > 90_000
+          ) {
+            updated = { ...updated, firedLateMutter: true };
+            cues.push(systemCue('breakfast_mutter_late', false));
+          }
+        } else if (def.id === 'shoes') {
+          if (!updated.firedEarlyMutter && elapsed >= 45_000 && elapsed < total / 2) {
+            updated = { ...updated, firedEarlyMutter: true };
+            cues.push(systemCue('shoes_mutter_early', false));
+          } else if (!updated.firedLateMutter && elapsed >= total / 2 && remainingEvent > 70_000) {
+            updated = { ...updated, firedLateMutter: true };
+            cues.push(systemCue('shoes_mutter_hat', false));
+          }
+        }
+      }
+
       if (!updated.firedStageMid && def.prompts.midKey && elapsed >= total / 2) {
         updated = { ...updated, firedStageMid: true };
-        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'mid'));
+        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'mid', { prependNickname: false }));
       }
-      if (!updated.firedLastMin && def.prompts.lastMinKey && total >= 180_000 && remainingEvent <= 60_000) {
+      // Rule 4: Short-task relief — skip last-1-min wash nudge on default <= 4 min wash, keep for >= 5 min or other tasks
+      const allowLastMin =
+        Boolean(def.prompts.lastMinKey) &&
+        total >= 180_000 &&
+        !(def.id === 'wash' && total <= 240_000);
+      if (!updated.firedLastMin && allowLastMin && remainingEvent <= 60_000) {
         updated = { ...updated, firedLastMin: true };
-        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'lastMin'));
+        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'lastMin', { prependNickname: false }));
       }
       if (
         elapsed >= total &&
         updated.overtimePromptCount < 2 &&
         (updated.lastOvertimePromptAtMs === null || nowMs - updated.lastOvertimePromptAtMs >= 120_000)
       ) {
+        const isFirstOvertime = updated.overtimePromptCount === 0;
         updated = {
           ...updated,
           overtimePromptCount: updated.overtimePromptCount + 1,
           lastOvertimePromptAtMs: nowMs,
         };
-        cues.push(systemCue('overtime_gentle'));
+        cues.push(systemCue(isFirstOvertime ? 'overtime_first' : 'overtime_second', false));
       }
       next = { ...next, activeEvent: updated };
     }
   }
-  return { state: next, cues };
+  return { state: next, cues: keepHighestPriorityCue(cues) };
 }
 
 export function undoLastCompletion(state: DailySessionState, nowMs: number): DailySessionState {

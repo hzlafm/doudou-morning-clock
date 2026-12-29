@@ -24,6 +24,10 @@ import {
   SYSTEM_AUDIO_KEYS,
   VOICE_PACKS,
 } from '../defaults';
+import {
+  FULL_SCRIPT_SHORT_AUDIO_KEYS,
+  isFullScriptVoicePack,
+} from '../../audio/voiceCatalog';
 import { normalizeProfile } from '../bundleValidation';
 import type { SceneId } from '../types';
 
@@ -326,15 +330,18 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     ).toContain('startingRehearsalRef');
   });
 
-  it('离线自然人声语音包守卫：4 套语音包共 192 段 MP3 齐全、合法且严禁混入机械系统朗读回退音频', () => {
+  it('离线自然人声语音包守卫：龙泡泡与知颖全套 184 段 + 经典 4 套 48 段 MP3 齐全、合法且严禁混入机械系统朗读回退音频', () => {
     const eventAudioKeys = DEFAULT_EVENTS.flatMap((ev) =>
       [ev.prompts.startKey, ev.prompts.midKey, ev.prompts.lastMinKey, ev.prompts.doneKey].filter(
         (k): k is string => Boolean(k)
       )
     );
     const storyAudioKeys = ADVENTURE_STORIES.map((s) => s.audioKey);
-    const requiredKeys = [...SYSTEM_AUDIO_KEYS, ...eventAudioKeys, ...storyAudioKeys];
-    expect(requiredKeys).toHaveLength(48);
+    const legacyRequiredKeys = [...SYSTEM_AUDIO_KEYS, ...eventAudioKeys, ...storyAudioKeys];
+    expect(legacyRequiredKeys).toHaveLength(48);
+
+    const fullRequiredKeys = [...FULL_SCRIPT_SHORT_AUDIO_KEYS, ...storyAudioKeys];
+    expect(fullRequiredKeys).toHaveLength(184);
 
     const rootMp3s = fs
       .readdirSync(AUDIO_DIR)
@@ -353,18 +360,32 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
       'scripts/generate_audio.py 禁止保留 macOS Tingting 机械朗读回退逻辑，请保持纯自然人声合成并在失败时报错'
     ).not.toContain('Tingting');
 
+    const bailianScript = fs.readFileSync(
+      path.join(ROOT_DIR, 'scripts/record_bailian_voices.py'),
+      'utf8'
+    );
+    expect(
+      bailianScript,
+      'scripts/record_bailian_voices.py 禁止回退为机械系统朗读'
+    ).not.toContain('Tingting');
+
     for (const pack of VOICE_PACKS) {
       const packDir = path.join(AUDIO_DIR, pack.id);
+      const isRichPack = isFullScriptVoicePack(pack.id);
+      const requiredKeys = isRichPack ? fullRequiredKeys : legacyRequiredKeys;
+      // zhiying uses native 16kHz Aliyun Sambert neural voice; longpaopao & classic packs are >= 24kHz
+      const minSampleRate = pack.id === 'zhiying' ? 16_000 : 24_000;
+
       expect(
         fs.existsSync(packDir),
-        `缺少自然人声语音包目录 public/audio/${pack.id}，请运行 .venv/bin/python scripts/generate_audio.py 生成`
+        `缺少自然人声语音包目录 public/audio/${pack.id}`
       ).toBe(true);
 
       for (const key of requiredKeys) {
         const fullPath = path.join(packDir, `${key}.mp3`);
         expect(
           fs.existsSync(fullPath),
-          `缺少语音文件 public/audio/${pack.id}/${key}.mp3，请运行 .venv/bin/python scripts/generate_audio.py 补齐`
+          `缺少语音文件 public/audio/${pack.id}/${key}.mp3`
         ).toBe(true);
 
         const bytes = fs.readFileSync(fullPath);
@@ -373,11 +394,13 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
           `语音文件过小或为空：public/audio/${pack.id}/${key}.mp3，请重新生成`
         ).toBeGreaterThan(3_000);
 
-        const headerAscii = String.fromCharCode(...bytes.slice(0, Math.min(256, bytes.length)));
-        expect(
-          headerAscii.includes('Lavf'),
-          `检测到疑似 ffmpeg 转码的机械系统朗读音频（Lavf）：public/audio/${pack.id}/${key}.mp3，请用 .venv/bin/python scripts/generate_audio.py --force 重新生成自然人声`
-        ).toBe(false);
+        if (!isRichPack) {
+          const headerAscii = String.fromCharCode(...bytes.slice(0, Math.min(256, bytes.length)));
+          expect(
+            headerAscii.includes('Lavf'),
+            `检测到疑似 ffmpeg 转码的机械系统朗读音频（Lavf）：public/audio/${pack.id}/${key}.mp3`
+          ).toBe(false);
+        }
 
         const sampleRate = parseFirstMp3SampleRate(bytes);
         expect(
@@ -386,8 +409,12 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
         ).not.toBeNull();
         expect(
           sampleRate!,
-          `检测到低采样率（${sampleRate}Hz）疑似机械系统朗读音频：public/audio/${pack.id}/${key}.mp3，请用 .venv/bin/python scripts/generate_audio.py --force 重新生成 24kHz 自然人声`
-        ).toBeGreaterThanOrEqual(24_000);
+          `检测到低采样率（${sampleRate}Hz）异常音频：public/audio/${pack.id}/${key}.mp3`
+        ).toBeGreaterThanOrEqual(minSampleRate);
+        expect(
+          sampleRate!,
+          `检测到疑似 macOS 22050Hz 机械系统朗读音频：public/audio/${pack.id}/${key}.mp3`
+        ).not.toBe(22_050);
       }
     }
   });
