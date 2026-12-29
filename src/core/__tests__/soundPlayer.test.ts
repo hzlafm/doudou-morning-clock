@@ -67,7 +67,7 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     vi.restoreAllMocks();
   });
 
-  it('开场先播豆豆兔语音，语音播完后自动起播内置起床歌，中途提醒时先暂停音乐播完再续播', async () => {
+  it('开场先播乖乖兔语音，语音播完后自动起播内置起床歌，中途提醒时先暂停音乐播完再续播', async () => {
     // 1. Trigger wakeup start voice cue first
     soundPlayer.enqueueCues(
       [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start', prependNickname: false }],

@@ -395,7 +395,7 @@ export const App: React.FC = () => {
         if (prev <= 1) {
           soundPlayer.playRewardInteraction('end', profile.voicePackId);
           setRewardPlayPhase('idle');
-          flashHome('2 分钟花园毛线球时间到啦，豆豆兔和小伙伴道别回屋休息咯');
+          flashHome('2 分钟花园毛线球时间到啦，乖乖兔和小伙伴道别回屋休息咯');
           return 0;
         }
         return prev - 1;
@@ -514,7 +514,7 @@ export const App: React.FC = () => {
           <div className="hero-icon-badge">
             <SoftEventIcon iconId="sun_wake" size={38} />
           </div>
-          <h1 className="boot-splash-title">正在准备豆豆兔的小房间</h1>
+          <h1 className="boot-splash-title">正在准备乖乖柚小家</h1>
           <p className="boot-splash-sub">正在读取本机离线作息与语音配置…</p>
           <div className="boot-splash-bar" aria-hidden="true">
             <div className="boot-splash-bar-fill" />
@@ -930,7 +930,7 @@ export const App: React.FC = () => {
                 )}
               </>
             ) : (
-              <span className="hud-companion-label">豆豆兔陪{displayNickname}</span>
+              <span className="hud-companion-label">乖乖兔陪{displayNickname}</span>
             )}
           </div>
 
@@ -1038,7 +1038,7 @@ export const App: React.FC = () => {
               </div>
               <h1 className="island-hero-title">早上好，{displayNickname}</h1>
               <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
-                豆豆兔还在小被窝里揉眼睛呢，走过来拍拍大按钮叫醒它，一起赶 {flow.deadlineClock} 的幼儿园校车吧。
+                乖乖兔还在小被窝里揉眼睛呢，走过来拍拍大按钮叫醒它，一起赶 {flow.deadlineClock} 的幼儿园校车吧。
               </p>
             </div>
 
@@ -1049,7 +1049,7 @@ export const App: React.FC = () => {
                 onClick={(e) => handleStartMorning(e)}
               >
                 <SoftEventIcon iconId="sun_wake" size={25} />
-                <span>叫醒豆豆兔开局</span>
+                <span>叫醒乖乖兔开局</span>
               </button>
               <div style={{ fontSize: 12, color: 'var(--text-soft)', textAlign: 'center', fontWeight: 500 }}>
                 若未听到声音，请检查平板侧边静音键并调大音量
@@ -1085,7 +1085,7 @@ export const App: React.FC = () => {
                   )}
                 </div>
                 <div className="board-subheading">
-                  点卡片陪豆豆兔一起做，顺手做完的点右边「已做好」
+                  点卡片陪乖乖兔一起做，顺手做完的点右边「已做好」
                 </div>
                 {requiredFlowItems.length > 0 && (
                   <div className="board-progress-bar" aria-hidden="true">
@@ -1478,22 +1478,22 @@ export const App: React.FC = () => {
                   <>
                     <h1 className="island-hero-title">彩排完成 · 晚了一点点</h1>
                     <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
-                      正式早起若超过 {flow.deadlineClock} 或有跳过步骤，会获得 1 颗完成鼓励星，豆豆兔在家安静看书休息。
+                      正式早起若超过 {flow.deadlineClock} 或有跳过步骤，会获得 1 颗完成鼓励星，乖乖兔在家安静看书休息。
                     </p>
                   </>
                 )
               ) : activeSession.storyUnlocked ? (
                 <>
-                  <h1 className="island-hero-title">豆豆兔也去上幼儿园啦</h1>
+                  <h1 className="island-hero-title">乖乖兔也去上幼儿园啦</h1>
                   <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                     {activeSession.storyPlayCount >= 2
                       ? '今天的森林幼儿园探险故事听完啦，明天早上准时出发还有新故事哦！'
-                      : `今天早上准时出发拿到了 2 颗星星！下午放学后（${flow.storyWindowStartClock}～${flow.storyWindowEndClock}）回来听豆豆兔讲今天的探险见闻吧。`}
+                      : `今天早上准时出发拿到了 2 颗星星！下午放学后（${flow.storyWindowStartClock}～${flow.storyWindowEndClock}）回来听乖乖兔讲今天的探险见闻吧。`}
                   </p>
                 </>
               ) : (
                 <>
-                  <h1 className="island-hero-title">豆豆兔今天在家安静看书</h1>
+                  <h1 className="island-hero-title">乖乖兔今天在家安静看书</h1>
                   <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                     今天早上已经完成早起任务拿到 1 颗鼓励星，明天我们早一点一起赶校车去探险！
                   </p>
@@ -1550,7 +1550,7 @@ export const App: React.FC = () => {
                           style={{ flex: 1 }}
                           onClick={handleStartRewardPlay}
                         >
-                          带豆豆兔和{activeGardenGuest.label}去花园玩 2 分钟（彩排）
+                          带乖乖兔和{activeGardenGuest.label}去花园玩 2 分钟（彩排）
                         </button>
                         <button
                           type="button"
@@ -1620,7 +1620,7 @@ export const App: React.FC = () => {
                   >
                     {realGuestAssignment.isNewFriendToday
                       ? `新朋友${activeGardenGuest.label}来做客！去花园玩 2 分钟毛线球`
-                      : `带豆豆兔和${activeGardenGuest.label}去花园玩 2 分钟毛线球`}
+                      : `带乖乖兔和${activeGardenGuest.label}去花园玩 2 分钟毛线球`}
                   </button>
                 )
               )}
@@ -1637,7 +1637,7 @@ export const App: React.FC = () => {
                 <div className="bedside-clock-date">{formatChineseDateLabel(effectiveNowDate)}</div>
               </div>
               <h1 className="island-hero-title">
-                {isNightHours ? '嘘，豆豆兔安心睡着啦' : '今天休息不上学'}
+                {isNightHours ? '嘘，乖乖兔安心睡着啦' : '今天休息不上学'}
               </h1>
               <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                 明天（{tomorrowKey}）：
@@ -2000,7 +2000,7 @@ export const App: React.FC = () => {
             dailySession: session,
           }}
           now={new Date(wallNowMs)}
-          onSaveProfile={(p) => setProfile({ ...p, bunnyName: '豆豆兔' })}
+          onSaveProfile={(p) => setProfile({ ...p, bunnyName: '乖乖兔' })}
           onSaveEventsAndFlow={(nextEvents, nextFlow) => {
             const nextMap = Object.fromEntries(nextEvents.map((e) => [e.id, e]));
             setEvents(nextEvents);

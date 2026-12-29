@@ -67,7 +67,7 @@ export const CLAY_THEMES: Record<ClayThemeId, ClayThemePalette> = {
   cream_minimal: {
     id: 'cream_minimal',
     label: '日式奶油微缩屋',
-    tagline: '柔和白桦浅木与奶油布艺，通透安静、樱花粉豆豆兔最醒目',
+    tagline: '柔和白桦浅木与奶油布艺，通透安静、樱花粉乖乖兔最醒目',
     bgDay: '#F6F0E6',
     bgNight: '#191E30',
     plinthTrim: 0xe4d5c0,

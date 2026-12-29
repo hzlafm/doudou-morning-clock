@@ -49,7 +49,7 @@ import {
   FULL_SCRIPT_SHORT_AUDIO_KEYS,
   isFullScriptVoicePack,
 } from '../../audio/voiceCatalog';
-import { normalizeProfile } from '../bundleValidation';
+import { normalizeEvents, normalizeProfile } from '../bundleValidation';
 import type { SceneId } from '../types';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -120,7 +120,7 @@ function assertFinitePose(pose: Pose, label: string): void {
 const RAW_EMOJI_REGEX =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
 
-describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
+describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
   it('全部 16 组基础动作与 15 节 6 大早起专属动作完整定义且骨架求解零 NaN', () => {
     expect(ALL_BASE_CLIP_IDS).toHaveLength(16);
     expect(ALL_MORNING_ACTION_IDS).toHaveLength(15);
@@ -296,7 +296,7 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     ).toBe(false);
   });
 
-  it('立体软陶小家（主卧+主卫）房间镜头映射完整、自由俯仰投影自动复原且保留原版豆豆兔融合', () => {
+  it('立体软陶小家（主卧+主卫）房间镜头映射完整、自由俯仰投影自动复原且保留原版乖乖兔融合', () => {
     expect(resolveClayRoomForStage({ propKind: 'wakeup_bed', isNightDim: false, isRewardPlay: false })).toBe(
       'master_bed_wake'
     );
@@ -332,7 +332,7 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     expect(GARDEN_PLAY_BOUNDS.maxX - GARDEN_PLAY_BOUNDS.minX).toBeGreaterThanOrEqual(3.5);
     expect(GARDEN_PLAY_BOUNDS.maxZ - GARDEN_PLAY_BOUNDS.minZ).toBeGreaterThanOrEqual(3.2);
     for (const [label, pt] of [
-      ['豆豆兔', GARDEN_BUNNY_START],
+      ['乖乖兔', GARDEN_BUNNY_START],
       ['做客小伙伴', GARDEN_GUEST_START],
       ['毛线球', GARDEN_YARN_START],
     ] as const) {
@@ -479,7 +479,7 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     expect(appCode, '白天休息日必须也显示大号座钟，不能只在夜间显示').not.toContain(
       '{isNightHours && (\n                <div className="bedside-clock-block"'
     );
-    expect(appCode, '主屏必须把点击选项拍拍指令传给实时豆豆兔舞台').toContain('patCommand={patCommand}');
+    expect(appCode, '主屏必须把点击选项拍拍指令传给实时乖乖兔舞台').toContain('patCommand={patCommand}');
     expect(appCode, '主屏必须支持下午准点 2 分钟毛线球奖励互动').toContain(
       'rewardPlayActive={rewardPlayActive}'
     );
@@ -635,5 +635,90 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     expect(adminCode, '删除自定义事件时必须同步清理本地 IndexedDB 音乐附件').toContain(
       "target?.music?.kind === 'custom'"
     );
+  });
+
+  it('品牌名称与全套小兔子图标守卫：统一为「乖乖柚小家 / 乖乖兔」，标签页与主屏幕图标齐全且兼容旧档案迁移', () => {
+    const requiredIcons = [
+      'public/favicon.svg',
+      'public/favicon.ico',
+      'public/icons/favicon-32.png',
+      'public/icons/apple-touch-icon.png',
+      'public/icons/icon-192.png',
+      'public/icons/icon-512.png',
+      'public/icons/icon-maskable-512.png',
+    ];
+    for (const rel of requiredIcons) {
+      const fullPath = path.join(ROOT_DIR, rel);
+      expect(fs.existsSync(fullPath), `缺少图标文件 ${rel}，请补齐以免浏览器标签页回退为默认地球图标`).toBe(
+        true
+      );
+      expect(fs.statSync(fullPath).size, `图标文件为空：${rel}`).toBeGreaterThan(200);
+    }
+
+    const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+    expect(indexHtml, 'index.html 必须声明浏览器标签页 SVG 图标 ./favicon.svg').toContain(
+      'href="./favicon.svg"'
+    );
+    expect(indexHtml, 'index.html 必须声明 32x32 PNG 图标 ./icons/favicon-32.png').toContain(
+      'href="./icons/favicon-32.png"'
+    );
+    expect(indexHtml, 'index.html 必须声明苹果主屏幕图标 ./icons/apple-touch-icon.png').toContain(
+      'href="./icons/apple-touch-icon.png"'
+    );
+    expect(indexHtml, 'index.html 页面标题必须为「乖乖柚小家」').toContain('<title>乖乖柚小家</title>');
+    expect(indexHtml, 'index.html 苹果主屏标题必须为「乖乖柚小家」').toContain(
+      'content="乖乖柚小家"'
+    );
+
+    const demoHtml = fs.readFileSync(path.join(ROOT_DIR, 'public/bunny-demo.html'), 'utf8');
+    expect(demoHtml, '动作演示页 public/bunny-demo.html 也必须声明浏览器标签页小兔子图标').toContain(
+      'href="./favicon.svg"'
+    );
+
+    const viteCfg = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
+    expect(viteCfg, 'PWA manifest 应用名必须为「乖乖柚小家」').toContain("name: '乖乖柚小家'");
+    expect(viteCfg, 'PWA manifest 简称必须为「乖乖柚小家」').toContain("short_name: '乖乖柚小家'");
+    expect(viteCfg, 'PWA manifest 必须包含 maskable 自适应图标').toContain('icons/icon-maskable-512.png');
+
+    const brandCheckedFiles = [
+      'index.html',
+      'vite.config.ts',
+      'public/bunny-demo.html',
+      'src/App.tsx',
+      'src/components/OnboardingModal.tsx',
+      'src/components/ParentAdminModal.tsx',
+      'src/core/defaults.ts',
+      'src/art/bunny/clayTextures.ts',
+      'scripts/generate_audio.py',
+    ];
+    for (const rel of brandCheckedFiles) {
+      const content = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
+      expect(
+        content,
+        `${rel} 中仍残留旧角色名「豆豆兔」，请统一替换为「乖乖兔」`
+      ).not.toContain('豆豆兔');
+      expect(
+        content,
+        `${rel} 中仍残留旧产品名「早安座钟」，请统一替换为「乖乖柚小家」`
+      ).not.toContain('早安座钟');
+    }
+
+    // Legacy IndexedDB profile & built-in event migration guard
+    expect(normalizeProfile({ bunnyName: '豆豆兔' }).bunnyName).toBe('乖乖兔');
+    const migrated = normalizeEvents([
+      {
+        ...DEFAULT_EVENTS[0],
+        stageCaptions: ['豆豆兔在软软的云朵圆窝里伸个大懒腰打哈欠…'],
+        prompts: {
+          ...DEFAULT_EVENTS[0].prompts,
+          startText: '叫醒豆豆兔起床吧。',
+          doneText: '豆豆兔也掀开小被子坐起来咯！',
+        },
+      },
+    ]);
+    expect(migrated[0].stageCaptions[0]).not.toContain('豆豆兔');
+    expect(migrated[0].stageCaptions[0]).toContain('乖乖兔');
+    expect(migrated[0].prompts.startText).toContain('乖乖兔');
+    expect(migrated[0].prompts.doneText).toContain('乖乖兔');
   });
 });

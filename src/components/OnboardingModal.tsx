@@ -121,7 +121,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     const tempProfile: ChildProfile = {
       ...profile,
       childNickname: nickname.trim() || '宝贝',
-      bunnyName: '豆豆兔',
+      bunnyName: '乖乖兔',
       bunnyCoatId,
       nicknameAudioId,
       voicePackId,
@@ -140,7 +140,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     onComplete(
       {
         childNickname: nickname.trim() || '宝贝',
-        bunnyName: '豆豆兔',
+        bunnyName: '乖乖兔',
         bunnyCoatId,
         hasCompletedOnboarding: true,
         hasConfirmedSoundTest: true,
@@ -168,7 +168,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <div className="modal-box modal-frame" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
         <div className="modal-top-fixed" style={{ paddingBottom: 14 }}>
           <h2 id="onboarding-title" className="modal-title">
-            1 分钟设好早安座钟
+            1 分钟设好乖乖柚小家
           </h2>
           <p className="modal-subtitle">
             所有录音、照片与作息均保存在本机，断网也能完整使用。内置 6 套离线自然人声语音包（含龙泡泡、知颖两套 184 条可爱卡通音色），随时可换。
@@ -179,7 +179,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="step-section">
             <div className="step-label-row">
               <span className="step-num-badge">1</span>
-              <span>女儿的小名与豆豆兔毛色</span>
+              <span>女儿的小名与乖乖兔毛色</span>
             </div>
             <div className="modal-grid-2" style={{ alignItems: 'end' }}>
               <div className="form-row" style={{ marginBottom: 0 }}>
@@ -196,10 +196,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
               <div className="form-row" style={{ marginBottom: 0 }}>
                 <span className="form-label">
-                  豆豆兔毛色：{BUNNY_COAT_OPTIONS.find((c) => c.id === bunnyCoatId)?.label ?? '樱花粉'}
+                  乖乖兔毛色：{BUNNY_COAT_OPTIONS.find((c) => c.id === bunnyCoatId)?.label ?? '樱花粉'}
                 </span>
                 <div className="coat-swatch-row">
-                  <div className="coat-swatch-pill" role="radiogroup" aria-label="选择豆豆兔毛色">
+                  <div className="coat-swatch-pill" role="radiogroup" aria-label="选择乖乖兔毛色">
                     {BUNNY_COAT_OPTIONS.map((coat) => {
                       const isActive = bunnyCoatId === coat.id;
                       return (
@@ -275,7 +275,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="step-section">
             <div className="step-label-row">
               <span className="step-num-badge">3</span>
-              <span>选一套孩子喜欢的豆豆兔语音（点一下立刻试听）</span>
+              <span>选一套孩子喜欢的乖乖兔语音（点一下立刻试听）</span>
             </div>
             <div className="voice-pack-grid">
               {VOICE_PACKS.map((vp) => {
@@ -373,7 +373,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 disabled={isTestingSound}
                 onClick={() => void handleSoundTest()}
               >
-                {isTestingSound ? '正在播放试听…' : soundTested ? '再次试听豆豆兔声音' : '点此试听豆豆兔声音'}
+                {isTestingSound ? '正在播放试听…' : soundTested ? '再次试听乖乖兔声音' : '点此试听乖乖兔声音'}
               </button>
               <span
                 style={{
@@ -409,7 +409,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             style={{ height: 44, padding: '0 22px', fontSize: 15 }}
             onClick={handleFinish}
           >
-            完成设置，进入早安座钟
+            完成设置，进入乖乖柚小家
           </button>
         </div>
       </div>
