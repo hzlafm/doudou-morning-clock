@@ -32,6 +32,8 @@ import {
   GARDEN_YARN_START,
   planClayHomePath,
   resolveClayRoomForStage,
+  SCHOOL_HOMECOMING_GUEST_PATH,
+  SCHOOL_HOMECOMING_TO_GARDEN_PATH,
   shouldStayInCurrentRoomOnBoard,
 } from '../../art/bunny/homeClay3d';
 import type { Pose, SpecialSceneMode } from '../../art/bunny/types';
@@ -507,13 +509,28 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       }
     }
 
-    // Outdoor sidewalk lanes (bus boarding walk & late walk-to-school) must strictly clear door, sign & parked bus!
-    const outdoorSegments: Array<[string, [number, number], [number, number]]> = [
+    // Outdoor sidewalk lanes (bus boarding walk, late walk-to-school & after-school homecoming together!)
+    // must strictly clear door, sign, parked bus & garden bench!
+    const outdoorSegments: Array<[string, readonly [number, number], readonly [number, number]]> = [
       ['准点走向校车侧门', [-5.62, 4.36], [-6.99, 4.36]],
-      ['迟到步行去幼儿园', [-5.62, 4.36], [-11.25, 4.36]],
+      ['迟到步行去幼儿园', [-5.62, 4.36], [-11.45, 4.36]],
     ];
+    for (let i = 0; i < SCHOOL_HOMECOMING_TO_GARDEN_PATH.length - 1; i += 1) {
+      outdoorSegments.push([
+        `放学回家进花园(乖乖兔第${i + 1}段)`,
+        SCHOOL_HOMECOMING_TO_GARDEN_PATH[i],
+        SCHOOL_HOMECOMING_TO_GARDEN_PATH[i + 1],
+      ]);
+    }
+    for (let i = 0; i < SCHOOL_HOMECOMING_GUEST_PATH.length - 1; i += 1) {
+      outdoorSegments.push([
+        `放学回家进花园(小伙伴第${i + 1}段)`,
+        SCHOOL_HOMECOMING_GUEST_PATH[i],
+        SCHOOL_HOMECOMING_GUEST_PATH[i + 1],
+      ]);
+    }
     for (const [label, p0, p1] of outdoorSegments) {
-      for (const obsId of ['open_front_door', 'bus_stop_sign', 'school_bus_parked']) {
+      for (const obsId of ['open_front_door', 'bus_stop_sign', 'school_bus_parked', 'garden_bench']) {
         const obs = CLAY_SOLID_OBSTACLES.find((o) => o.id === obsId)!;
         let minD = Infinity;
         for (let s = 0; s <= 24; s += 1) {
@@ -529,8 +546,15 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       }
     }
 
+    // Away-at-school dormant screen must hide Doudou inside the home; coming home for afternoon/evening restores her!
+    expect(resolveBunnyStagePlan({ specialMode: 'daytime_school_dormant' }).hideBunnyInHome).toBe(true);
+    expect(resolveBunnyStagePlan({ specialMode: 'afternoon_story' }).hideBunnyInHome).not.toBe(true);
+    expect(resolveBunnyStagePlan({ specialMode: 'home_rest_late' }).hideBunnyInHome).not.toBe(true);
+    expect(resolveBunnyStagePlan({ specialMode: 'board_waiting' }).hideBunnyInHome).not.toBe(true);
+
     // School bus must ONLY be visible when arriving to pick up Doudou on time (never idling outside!)
-    // and its wheel geometry must be pre-aligned on X so rolling on Z never twists wheels sideways!
+    // and its wheel geometry must be pre-aligned on X so rolling on Z never twists wheels sideways,
+    // and Doudou must appear waving goodbye in the bus window after boarding!
     const homeClayCode = fs.readFileSync(path.join(ROOT_DIR, 'src/art/bunny/homeClay3d.ts'), 'utf8');
     expect(
       homeClayCode,
@@ -540,6 +564,11 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       homeClayCode,
       '校车车轮几何体必须先做 tireGeo.rotateX(Math.PI * 0.5)，避免绕 Z 轴滚动时因欧拉角顺序发生斜向扭转'
     ).toContain('tireGeo.rotateX(Math.PI * 0.5)');
+    expect(
+      homeClayCode,
+      '乖乖兔登上校车后必须在车窗中露脸挥手再见并随校车开走'
+    ).toContain('busWindowBunnyMesh');
+    expect(homeClayCode).toContain('showBunnyInBusWindow');
 
     // Bunny must dine seated on her own baby dining chair at the family table (never on the floor),
     // and dinner must support 3 rotating home-cooked soft-clay sets with rising steam.

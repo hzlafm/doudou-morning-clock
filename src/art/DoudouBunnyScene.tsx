@@ -11,6 +11,9 @@ import {
   GARDEN_PLAY_BOUNDS,
   GARDEN_YARN_START,
   resolveClayRoomForStage,
+  SCHOOL_HOMECOMING_GUEST_PATH,
+  SCHOOL_HOMECOMING_TO_GARDEN_PATH,
+  SCHOOL_HOMECOMING_TO_HOUSE_START,
   shouldStayInCurrentRoomOnBoard,
 } from './bunny/homeClay3d';
 import {
@@ -224,6 +227,45 @@ function drawTapBurst(ctx: CanvasRenderingContext2D, burst: BurstEffect): void {
  *   the right frosted operation island when hopping out to pat clicked cards/buttons, and hosts the
  *   2-minute afternoon yarn-ball reward playground over the 3D living room rug.
  */
+const REVERSED_GUEST_HOMECOMING_PATH: ReadonlyArray<readonly [number, number]> = [
+  ...SCHOOL_HOMECOMING_GUEST_PATH,
+].reverse();
+
+function samplePolyline(
+  pts: ReadonlyArray<readonly [number, number]>,
+  uRaw: number
+): { x: number; z: number; yaw: number } {
+  const u = clamp(uRaw, 0, 1);
+  if (pts.length === 0) return { x: 0, z: 0, yaw: 0 };
+  if (pts.length === 1) return { x: pts[0][0], z: pts[0][1], yaw: 0 };
+  const segLens: number[] = [];
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    segLens.push(len);
+    total += len;
+  }
+  if (total < 1e-4) return { x: pts[0][0], z: pts[0][1], yaw: 0 };
+  let target = u * total;
+  for (let i = 0; i < segLens.length; i += 1) {
+    const len = segLens[i];
+    if (target <= len || i === segLens.length - 1) {
+      const t = len > 1e-4 ? clamp(target / len, 0, 1) : 1;
+      const dx = pts[i + 1][0] - pts[i][0];
+      const dz = pts[i + 1][1] - pts[i][1];
+      return {
+        x: lerp(pts[i][0], pts[i + 1][0], t),
+        z: lerp(pts[i][1], pts[i + 1][1], t),
+        yaw: Math.atan2(dx, dz),
+      };
+    }
+    target -= len;
+  }
+  const last = pts[pts.length - 1];
+  const prev = pts[pts.length - 2];
+  return { x: last[0], z: last[1], yaw: Math.atan2(last[0] - prev[0], last[1] - prev[1]) };
+}
+
 export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -334,8 +376,13 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
 
     // Afternoon 2-minute 3D Courtyard Garden playground state (zero wall/sofa clipping!)
     let prevRewardActive = Boolean(propsRef.current.rewardPlayActive);
-    let gardenPhase: 'inactive' | 'exiting_house' | 'playing' | 'farewell' | 'returning_home' | 'lieDown' =
-      prevRewardActive ? 'exiting_house' : 'inactive';
+    let gardenPhase:
+      | 'inactive'
+      | 'homecoming_together'
+      | 'playing'
+      | 'farewell'
+      | 'returning_home'
+      | 'lieDown' = prevRewardActive ? 'homecoming_together' : 'inactive';
     let gardenPhaseClock = 0;
     let gardenBatCooldown = 0;
     let lastBatter: 'bunny' | 'guest' = 'guest';
@@ -635,14 +682,21 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           wakeClipRemaining = 0;
           resetGardenActors();
           if (clayEngine) {
-            gardenPhase = 'exiting_house';
+            gardenPhase = 'homecoming_together';
             gardenPhaseClock = 0;
+            gBunny.x = SCHOOL_HOMECOMING_TO_GARDEN_PATH[0][0];
+            gBunny.z = SCHOOL_HOMECOMING_TO_GARDEN_PATH[0][1];
+            gBunny.yaw = Math.PI * 0.5;
+            gGuest.x = SCHOOL_HOMECOMING_GUEST_PATH[0][0];
+            gGuest.z = SCHOOL_HOMECOMING_GUEST_PATH[0][1];
+            gGuest.yaw = Math.PI * 0.5;
           } else {
             gardenPhase = 'playing';
             yarn.active = true;
             cur.onGardenArrived?.();
           }
           smoother.trigger(0.2);
+          guestSmoother.trigger(0.2);
         } else {
           yarn.active = false;
           yarn.dragging = false;
@@ -655,14 +709,23 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             gGuest.pendingClip = 'none';
             smoother.trigger(0.18);
             guestSmoother.trigger(0.18);
-          } else if (gardenPhase === 'exiting_house') {
-            gardenPhase = clayEngine ? 'returning_home' : 'inactive';
-            gardenPhaseClock = 0;
+          } else if (gardenPhase === 'homecoming_together') {
+            if (clayEngine) {
+              clayEngine.syncBunnyWorldPos(gBunny.x, gBunny.z, gBunny.yaw);
+              gardenPhase = 'returning_home';
+              gardenPhaseClock = 0;
+            } else {
+              gardenPhase = 'inactive';
+              gardenPhaseClock = 0;
+            }
           }
         }
       }
 
-      const isGardenOrbitLocked = gardenPhase === 'playing' || gardenPhase === 'farewell';
+      const isGardenOrbitLocked =
+        gardenPhase === 'homecoming_together' ||
+        gardenPhase === 'playing' ||
+        gardenPhase === 'farewell';
       clayEngine?.setOrbitEnabled(!isGardenOrbitLocked);
 
       const baseDesiredRoomId = resolveClayRoomForStage({
@@ -672,7 +735,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         specialMode: cur.specialMode,
       });
       const desiredRoomId: ClayHomeRoomId =
-        gardenPhase === 'exiting_house' || gardenPhase === 'playing' || gardenPhase === 'farewell'
+        gardenPhase === 'homecoming_together' ||
+        gardenPhase === 'playing' ||
+        gardenPhase === 'farewell'
           ? 'garden_reward'
           : gardenPhase === 'returning_home' || gardenPhase === 'lieDown'
           ? 'living_reward'
@@ -689,7 +754,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
       // 2. Detect new pat command from user clicking any option / button
       if (gardenPhase === 'inactive' && cur.patCommand && cur.patCommand.id !== lastPatId) {
         lastPatId = cur.patCommand.id;
-        if (clayEngine && isRoomChange) {
+        if (settledPlan.hideBunnyInHome || (clayEngine && isRoomChange)) {
           bursts.push({
             x: clamp(cur.patCommand.clientX, 24, metrics.w - 24),
             y: clamp(cur.patCommand.clientY, 32, metrics.h - 20),
@@ -743,6 +808,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
 
       // 4. Sync settled plan when not mid-pat
       if (patPhase === 'idle' && (desiredKey !== settledKey || isRoomChange)) {
+        const wasAwayAtSchool = Boolean(settledPlan.hideBunnyInHome);
         const wasSleeping = settledPlan.baseClipId === 'sleep';
         const nowAwakeMorning =
           desiredPlan.mode === 'morning_action' && desiredPlan.morningActionId === 'wakeup_0';
@@ -755,6 +821,20 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         alreadyHattedInRun = false;
         wearingVest = settledPlan.morningActionId === 'dress_1' ? false : settledPlan.targetVest;
         wearingHat = settledPlan.morningActionId === 'shoes_1' ? false : settledPlan.targetHat;
+        // Returning home from kindergarten when afternoon story window arrives: walk in from the sidewalk!
+        if (
+          clayEngine &&
+          gardenPhase === 'inactive' &&
+          wasAwayAtSchool &&
+          !desiredPlan.hideBunnyInHome &&
+          cur.specialMode === 'afternoon_story'
+        ) {
+          clayEngine.syncBunnyWorldPos(
+            SCHOOL_HOMECOMING_TO_HOUSE_START[0],
+            SCHOOL_HOMECOMING_TO_HOUSE_START[1],
+            Math.PI * 0.5
+          );
+        }
         if (wasSleeping && !nowAwakeMorning && desiredPlan.baseClipId !== 'sleep') {
           wakeClipRemaining = BASE_CLIPS.wake.duration;
         }
@@ -768,6 +848,100 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
 
       ovCtx.clearRect(0, 0, metrics.w, metrics.h);
       if (fallbackBgCtx) fallbackBgCtx.clearRect(0, 0, metrics.w, metrics.h);
+
+      // ============================================================
+      // AFTER-SCHOOL HOMECOMING TOGETHER INTO THE COURTYARD GARDEN!
+      // Both Doudou Bunny & her kindergarten guest friend trot home
+      // side-by-side from the sunny street, through the wooden arch gate,
+      // and right onto the garden meadow to play with the yarn ball!
+      // ============================================================
+      if (gardenPhase === 'homecoming_together' && clayEngine) {
+        const HOMECOMING_DUR = 3.2;
+        gardenPhaseClock += dt;
+        const u = clamp(gardenPhaseClock / HOMECOMING_DUR, 0, 1);
+        const bPt = samplePolyline(SCHOOL_HOMECOMING_TO_GARDEN_PATH, u);
+        const gPt = samplePolyline(SCHOOL_HOMECOMING_GUEST_PATH, clamp((u - 0.03) / 0.97, 0, 1));
+        gBunny.x = bPt.x;
+        gBunny.z = bPt.z;
+        gBunny.yaw = wrap(gBunny.yaw + wrap(bPt.yaw - gBunny.yaw) * (1 - Math.exp(-dt * 14)));
+        gGuest.x = gPt.x;
+        gGuest.z = gPt.z;
+        gGuest.yaw = wrap(gGuest.yaw + wrap(gPt.yaw - gGuest.yaw) * (1 - Math.exp(-dt * 14)));
+
+        const runDef = BASE_CLIPS.run;
+        gBunny.runCycle = (gBunny.runCycle + dt / runDef.duration) % 1;
+        gGuest.runCycle = (gGuest.runCycle + dt / (runDef.duration * 1.05)) % 1;
+        const bPoseRaw = runDef.pose(gBunny.runCycle);
+        bPoseRaw.eyes.happy = 0.95;
+        bPoseRaw.fx.hearts = 0.55 * Math.sin(u * Math.PI);
+        bPoseRaw.fx.phase = (gardenPhaseClock * 0.7) % 1;
+        const gPoseRaw = runDef.pose(gGuest.runCycle);
+        gPoseRaw.eyes.happy = 0.95;
+        const bPose = smoother.apply(bPoseRaw, dt);
+        const gPose = guestSmoother.apply(gPoseRaw, dt);
+        const bHop = (0.5 + 0.5 * Math.cos((2 * gBunny.runCycle - 0.74) * Math.PI)) * 0.052;
+        const gHop = (0.5 + 0.5 * Math.cos((2 * gGuest.runCycle - 0.74) * Math.PI)) * 0.048;
+
+        const camBlend = ss(0.45, 1.0, u);
+        const camMidX = lerp((bPt.x + gPt.x) * 0.5, -8.28, camBlend);
+        const camMidY = lerp(0.48, 0.34, camBlend);
+        const camMidZ = lerp((bPt.z + gPt.z) * 0.5, -0.46, camBlend);
+
+        const frameInfo = clayEngine.renderFrame({
+          dt,
+          roomId: 'garden_reward',
+          propKind: 'none',
+          eatStage: 0,
+          foodKind,
+          dinnerVariantId,
+          isNightDim: false,
+          isSleepInMasterBed: false,
+          hideInSceneBunny: false,
+          bunnyVisible: true,
+          bunnyWorldOverride: [gBunny.x, 0.04, gBunny.z],
+          bunnyWorldYawOverride: gBunny.yaw,
+          cameraTargetOverride: [camMidX, camMidY, camMidZ],
+          hopLiftY: bHop,
+          pose: bPose,
+          coatId,
+          outfitId,
+          wearsVest: true,
+          wearsHat: u < 0.90,
+          heldFood: null,
+          guest: {
+            visible: true,
+            guestId,
+            worldPos: [gGuest.x, 0.04, gGuest.z],
+            worldYaw: gGuest.yaw,
+            hopLiftY: gHop,
+            pose: gPose,
+          },
+          yarnBall: null,
+        });
+        liveScreenX = frameInfo.bunnyScreenX;
+        liveScreenY = frameInfo.bunnyScreenY;
+        liveScreenScale = frameInfo.bunnyScreenScale;
+        liveGuestScreenX = frameInfo.guestScreenX;
+        liveGuestScreenY = frameInfo.guestScreenY;
+
+        if (u >= 1) {
+          gBunny.x = GARDEN_BUNNY_START[0];
+          gBunny.z = GARDEN_BUNNY_START[1];
+          gBunny.yaw = -0.95;
+          gGuest.x = GARDEN_GUEST_START[0];
+          gGuest.z = GARDEN_GUEST_START[1];
+          gGuest.yaw = 1.05;
+          clayEngine.syncBunnyWorldPos(gBunny.x, gBunny.z, gBunny.yaw);
+          gardenPhase = 'playing';
+          gardenPhaseClock = 0;
+          yarn.active = true;
+          smoother.trigger(0.18);
+          guestSmoother.trigger(0.18);
+          cur.onGardenArrived?.();
+        }
+        for (const b of bursts) drawTapBurst(ovCtx, b);
+        return;
+      }
 
       // ============================================================
       // 3D COURTYARD GARDEN PLAYGROUND (PLAYING & FAREWELL PHASES)
@@ -1188,17 +1362,8 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         wasClayTraveling = clayNav.isTraveling;
       }
 
-      // Detect arrival in courtyard garden OR arrival back on living room rug!
-      if (gardenPhase === 'exiting_house' && (!clayNav || !clayNav.isTraveling)) {
-        gardenPhase = 'playing';
-        gardenPhaseClock = 0;
-        yarn.active = true;
-        gBunny.x = GARDEN_BUNNY_START[0];
-        gBunny.z = GARDEN_BUNNY_START[1];
-        gBunny.yaw = -0.95;
-        smoother.trigger(0.2);
-        cur.onGardenArrived?.();
-      } else if (gardenPhase === 'returning_home' && (!clayNav || !clayNav.isTraveling)) {
+      // Detect arrival back on living room rug after garden playtime ends!
+      if (gardenPhase === 'returning_home' && (!clayNav || !clayNav.isTraveling)) {
         gardenPhase = 'lieDown';
         gardenPhaseClock = 0;
         smoother.trigger(0.24);
@@ -1341,11 +1506,11 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         if (wakeClipRemaining <= 0) smoother.trigger(0.22);
       } else if (activePlan.propKind === 'walk_to_school') {
         // Missed the school bus: pause briefly waving beside empty bus stop, then walk briskly off to kindergarten!
-        const walkTotalDur = 3.8;
+        const walkTotalDur = 4.2;
         actionClock += dt;
         busProgress = clamp(actionClock / walkTotalDur, 0, 1);
-        if (busProgress < 0.20) {
-          pose = BASE_CLIPS.pawLeft.pose(clamp(busProgress / 0.20, 0, 1));
+        if (busProgress < 0.22) {
+          pose = BASE_CLIPS.pawLeft.pose(clamp(busProgress / 0.22, 0, 1));
           pose.eyes.happy = 0.8;
         } else {
           const walkClip = BASE_CLIPS.walk;
@@ -1398,30 +1563,42 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
 
       pose = smoother.apply(pose, dt);
 
-      // Show welcoming guest friend in the garden while Doudou is running out the front door or heading home
+      // After garden farewell, the guest friend trots cheerfully back out through the garden arch gate toward home
+      // while Doudou Bunny heads inside the front door to rest on her living room rug!
       let transitGuest: {
         visible: boolean;
         guestId: typeof guestId;
         worldPos: readonly [number, number, number];
         worldYaw: number;
+        hopLiftY?: number;
         pose: Pose;
       } | null = null;
-      if (gardenPhase === 'exiting_house' || gardenPhase === 'returning_home') {
-        gGuest.idleClock += dt;
-        const gClip = gardenPhase === 'exiting_house' ? BASE_CLIPS.pawLeft : BASE_CLIPS.sit;
-        const gPose = guestSmoother.apply(
-          gClip.pose((gGuest.idleClock / gClip.duration) % 1),
-          dt
-        );
-        gPose.eyes.happy = 0.85;
-        transitGuest = {
-          visible: true,
-          guestId,
-          worldPos: [gGuest.x, 0.04, gGuest.z],
-          worldYaw: gardenPhase === 'exiting_house' ? 0.92 : gGuest.yaw,
-          pose: gPose,
-        };
+      if (gardenPhase === 'returning_home') {
+        gardenPhaseClock += dt;
+        const gu = clamp(gardenPhaseClock / 2.6, 0, 1);
+        if (gu < 0.98) {
+          const gPt = samplePolyline(REVERSED_GUEST_HOMECOMING_PATH, gu);
+          gGuest.x = gPt.x;
+          gGuest.z = gPt.z;
+          gGuest.yaw = wrap(gGuest.yaw + wrap(gPt.yaw - gGuest.yaw) * (1 - Math.exp(-dt * 12)));
+          const runDef = BASE_CLIPS.run;
+          gGuest.runCycle = (gGuest.runCycle + dt / runDef.duration) % 1;
+          const gPose = guestSmoother.apply(runDef.pose(gGuest.runCycle), dt);
+          gPose.eyes.happy = 0.85;
+          const gHop = (0.5 + 0.5 * Math.cos((2 * gGuest.runCycle - 0.74) * Math.PI)) * 0.044;
+          transitGuest = {
+            visible: true,
+            guestId,
+            worldPos: [gGuest.x, 0.04, gGuest.z],
+            worldYaw: gGuest.yaw,
+            hopLiftY: gHop,
+            pose: gPose,
+          };
+        }
       }
+
+      // Hide bunny inside the house while she is away at kindergarten (after school bus or walking to school!)
+      const isBunnyVisibleNow = gardenPhase !== 'inactive' ? true : !activePlan.hideBunnyInHome;
 
       // ============================================================
       // RENDER TRUE 3D SOFT-CLAY HOME + COURTYARD GARDEN + DOUDOU BUNNY!
@@ -1437,7 +1614,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           isNightDim,
           isSleepInMasterBed: desiredSleepInMasterBed,
           hideInSceneBunny: drawBunnyOnOverlay,
-          bunnyVisible: true,
+          bunnyVisible: isBunnyVisibleNow,
           hopLiftY,
           pose,
           coatId,
@@ -1565,19 +1742,21 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         for (const b of bursts) drawTapBurst(ovCtx, b);
       } else {
         drawPropsScaled(backProps);
-        drawBunny(bgCtx, pose, {
-          x: metrics.homeX,
-          y: metrics.homeY,
-          scale: metrics.baseScale,
-          coatId,
-          outfitId,
-          wearsVest: renderVest,
-          wearsHat: renderHat,
-          heldFood,
-          outline: false,
-          shadow: true,
-          fx: true,
-        });
+        if (isBunnyVisibleNow) {
+          drawBunny(bgCtx, pose, {
+            x: metrics.homeX,
+            y: metrics.homeY,
+            scale: metrics.baseScale,
+            coatId,
+            outfitId,
+            wearsVest: renderVest,
+            wearsHat: renderHat,
+            heldFood,
+            outline: false,
+            shadow: true,
+            fx: true,
+          });
+        }
         drawPropsScaled(frontProps);
         for (const b of bursts) drawTapBurst(bgCtx, b);
       }
