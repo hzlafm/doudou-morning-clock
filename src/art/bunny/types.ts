@@ -132,13 +132,16 @@ export interface CoordinatedOutfitPalette {
   canteenCap: string;
 }
 
+export type StarlightTier = 'light' | 'wake' | 'complete';
+
 export interface PatCommand {
   id: number;
   /** Client viewport X/Y of the clicked button center */
   clientX: number;
   clientY: number;
-  /** Single alternating paw for task cards; double-paw cheer for primary confirm buttons */
+  /** Semantic feedback tier: light (switch/nudge), wake (start morning/dinner), complete (task check-off!) */
   kind: 'left' | 'right' | 'both';
+  tier?: StarlightTier;
 }
 
 export interface DoudouBunnySceneProps {

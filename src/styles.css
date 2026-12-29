@@ -230,6 +230,27 @@ body,
   border-color: rgba(255, 255, 255, 0.28);
 }
 
+.theater-shell.is-night .hud-capsule {
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Modals keep warm paper surfaces at night, so restore crisp dark ink & warm borders */
+.theater-shell.is-night .modal-box {
+  --text-primary: #372820;
+  --text-secondary: #6e5b4f;
+  --text-soft: #927e71;
+  --surface-panel: rgba(255, 252, 247, 0.94);
+  --surface-card: #ffffff;
+  --surface-subtle: #faf4ec;
+  --surface-muted: #f2e9dd;
+  --border-subtle: rgba(168, 137, 106, 0.2);
+  --border-default: rgba(160, 128, 96, 0.3);
+  --border-strong: rgba(140, 108, 78, 0.44);
+  --glass-border: rgba(255, 255, 255, 0.84);
+  color: var(--text-primary);
+  color-scheme: light;
+}
+
 /* Full-Bleed Soft-Clay 3D Real-Home Dollhouse + Live Doudou Bunny Theater Stage */
 .bunny-stage-bg {
   position: absolute;

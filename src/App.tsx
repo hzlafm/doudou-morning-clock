@@ -93,6 +93,7 @@ import {
   type Transition,
 } from './core/sessionEngine';
 import { DoudouBunnyScene } from './art/DoudouBunnyScene';
+import { resolveDaytimeDormantSceneMode } from './art/bunny/allDayMapping';
 import type { PatCommand, SpecialSceneMode } from './art/bunny/types';
 import {
   AlertCircleIcon,
@@ -174,6 +175,7 @@ export const App: React.FC = () => {
   const [rewardPlayPhase, setRewardPlayPhase] = useState<'idle' | 'entering' | 'playing'>('idle');
   const [rewardPlaySecLeft, setRewardPlaySecLeft] = useState(0);
   const [rehearsalGuestId, setRehearsalGuestId] = useState<GardenGuestId>(DEFAULT_GARDEN_GUEST_ID);
+  const [rehearsalReturnedHome, setRehearsalReturnedHome] = useState(false);
 
   const longPressTimerRef = useRef<number | null>(null);
   const homeToastTimerRef = useRef<number | null>(null);
@@ -855,6 +857,7 @@ export const App: React.FC = () => {
     const simSession = createInitialDailySession(todayKey, true);
     const tr = startMorningSession(simSession, flow, eventsMap, simStartMs);
     setRehearsalDinnerSession(null);
+    setRehearsalReturnedHome(false);
     setRehearsalVirtualNowMs(simStartMs);
     setRehearsalSession(tr.state);
     soundPlayer.enqueueCues(tr.cues, profile, allEventsMap, {
@@ -874,6 +877,7 @@ export const App: React.FC = () => {
     const simDinner = createInitialDinnerSession(todayKey, true);
     const tr = startDinnerSession(simDinner, dinnerFlow, simStartMs, events);
     setRehearsalSession(null);
+    setRehearsalReturnedHome(false);
     setRehearsalVirtualNowMs(simStartMs);
     setRehearsalDinnerSession(tr.state);
     soundPlayer.enqueueCues(tr.cues, profile, allEventsMap, {
@@ -907,6 +911,7 @@ export const App: React.FC = () => {
     setRewardPlaySecLeft(0);
     setRehearsalSession(null);
     setRehearsalDinnerSession(null);
+    setRehearsalReturnedHome(false);
     setRehearsalVirtualNowMs(null);
   };
 
@@ -937,7 +942,9 @@ export const App: React.FC = () => {
 
   const handleStartRewardPlay = () => {
     soundPlayer.unlockAudioOnUserGesture();
-    if (!activeSession.isRehearsal) {
+    if (activeSession.isRehearsal) {
+      setRehearsalReturnedHome(true);
+    } else {
       setSession((prev) => markRewardPlayCompleted(prev, activeGardenGuest.id));
     }
     setRewardPlaySecLeft(120);
@@ -997,6 +1004,9 @@ export const App: React.FC = () => {
     if (isPlayingCurrentStory) {
       soundPlayer.stopCurrent();
       return;
+    }
+    if (activeSession.isRehearsal) {
+      setRehearsalReturnedHome(true);
     }
     const willBeSecondPlay = !isRehearsalActive && activeSession.storyPlayCount + 1 >= 2;
     await soundPlayer.playStoryTrack(currentStory.audioKey, profile.voicePackId, () => {
@@ -1102,16 +1112,16 @@ export const App: React.FC = () => {
   } else if (showBoardPanel || showDinnerBoardPanel) {
     specialSceneMode = 'board_waiting';
   } else if (screenPhase === 'daytime_dormant') {
-    if (
-      isDinnerRehearsalActive ||
-      activeSession.wasAbortedByParent ||
-      dinnerCompletedToday ||
-      (!activeSession.isRehearsal && activeSession.storyPlayCount >= 2)
-    ) {
-      specialSceneMode = 'home_rest_late';
-    } else {
-      specialSceneMode = 'daytime_school_dormant';
-    }
+    const hasReturnedHomeFromSchool = activeSession.isRehearsal
+      ? rehearsalReturnedHome
+      : Boolean(activeSession.rewardPlayCompleted) || activeSession.storyPlayCount >= 1;
+    specialSceneMode = resolveDaytimeDormantSceneMode({
+      isDinnerRehearsalActive,
+      wasAbortedByParent: Boolean(activeSession.wasAbortedByParent),
+      dinnerCompletedToday,
+      isPlayingCurrentStory,
+      hasReturnedHomeFromSchool,
+    });
   } else if (screenPhase === 'afternoon_story_ready') {
     specialSceneMode = 'afternoon_story';
   } else if (screenPhase === 'evening_or_rest_dormant') {

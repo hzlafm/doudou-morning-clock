@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   resolveBreakfastFoodKind,
   resolveBunnyStagePlan,
+  resolveDaytimeDormantSceneMode,
 } from '../../art/bunny/allDayMapping';
 import {
   ALL_BASE_CLIP_IDS,
@@ -546,11 +547,40 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       }
     }
 
-    // Away-at-school dormant screen must hide Doudou inside the home; coming home for afternoon/evening restores her!
+    // Away-at-school dormant screen must hide Doudou inside the home; coming home for afternoon story,
+    // finishing garden playtime, or listening to rehearsal story MUST keep her visible resting at home!
     expect(resolveBunnyStagePlan({ specialMode: 'daytime_school_dormant' }).hideBunnyInHome).toBe(true);
     expect(resolveBunnyStagePlan({ specialMode: 'afternoon_story' }).hideBunnyInHome).not.toBe(true);
     expect(resolveBunnyStagePlan({ specialMode: 'home_rest_late' }).hideBunnyInHome).not.toBe(true);
     expect(resolveBunnyStagePlan({ specialMode: 'board_waiting' }).hideBunnyInHome).not.toBe(true);
+
+    expect(
+      resolveDaytimeDormantSceneMode({
+        isDinnerRehearsalActive: false,
+        wasAbortedByParent: false,
+        dinnerCompletedToday: false,
+        isPlayingCurrentStory: false,
+        hasReturnedHomeFromSchool: false,
+      })
+    ).toBe('daytime_school_dormant');
+    expect(
+      resolveDaytimeDormantSceneMode({
+        isDinnerRehearsalActive: false,
+        wasAbortedByParent: false,
+        dinnerCompletedToday: false,
+        isPlayingCurrentStory: false,
+        hasReturnedHomeFromSchool: true,
+      })
+    ).toBe('home_rest_late');
+    expect(
+      resolveDaytimeDormantSceneMode({
+        isDinnerRehearsalActive: false,
+        wasAbortedByParent: false,
+        dinnerCompletedToday: false,
+        isPlayingCurrentStory: true,
+        hasReturnedHomeFromSchool: false,
+      })
+    ).toBe('home_rest_late');
 
     // School bus must ONLY be visible when arriving to pick up Doudou on time (never idling outside!)
     // and its wheel geometry must be pre-aligned on X so rolling on Z never twists wheels sideways,
@@ -647,6 +677,10 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(cssCode, '弹窗外框必须使用 modal-frame 裁剪圆角防止滚动条切角').toContain(
       '.modal-box.modal-frame'
     );
+    expect(
+      cssCode,
+      '夜间模式（.theater-shell.is-night）下的浅色弹窗必须恢复深色文字与暖色边框变量，禁止出现白底浅字看不清'
+    ).toMatch(/\.theater-shell\.is-night\s+\.modal-box\s*\{[^}]*--text-primary:\s*#372820/s);
 
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
     expect(appCode, '彩排提前结束结果页必须有明确的彩排专属文案，不能误写成结束真实早起').toContain(
@@ -670,6 +704,12 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     );
     expect(appCode, '早点与晚饭吃饭页必须提供「提醒专心吃」手动提醒按钮').toContain('提醒专心吃');
     expect(appCode, '主屏必须包含晚饭三步开局入口').toContain('开饭啦 · 陪乖乖兔吃晚饭');
+    expect(appCode, '白天休眠态必须走 resolveDaytimeDormantSceneMode，防止花园玩完回屋或试听故事后小兔消失').toContain(
+      'resolveDaytimeDormantSceneMode('
+    );
+    expect(appCode, '彩排花园玩完或试听故事后必须标记已回家，禁止再被切回离家上学隐藏态').toContain(
+      'rehearsalReturnedHome'
+    );
     expect(appCode, '晚饭彩排顶栏必须支持一键切换每日三款晚饭菜色').toContain('换晚饭菜色');
     expect(appCode, '主屏不再残留实拍对照图浮窗').not.toContain('floating-ref-polaroid');
     const afterLoadedReturn = appCode.split('if (!loaded) {')[1] ?? '';

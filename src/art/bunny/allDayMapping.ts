@@ -27,6 +27,30 @@ export function resolveBreakfastFoodKind(breakfastId: BreakfastVariantId = 'porr
   return 'carrot';
 }
 
+/**
+ * Decides whether the daytime dormant home stays peacefully empty (away at kindergarten)
+ * or shows Guaiguai Bunny resting at home (e.g. after returning home to play in the garden,
+ * listen to today's story, finish dinner, or aborting the morning session).
+ */
+export function resolveDaytimeDormantSceneMode(params: {
+  isDinnerRehearsalActive: boolean;
+  wasAbortedByParent: boolean;
+  dinnerCompletedToday: boolean;
+  isPlayingCurrentStory: boolean;
+  hasReturnedHomeFromSchool: boolean;
+}): SpecialSceneMode {
+  if (
+    params.isDinnerRehearsalActive ||
+    params.wasAbortedByParent ||
+    params.dinnerCompletedToday ||
+    params.isPlayingCurrentStory ||
+    params.hasReturnedHomeFromSchool
+  ) {
+    return 'home_rest_late';
+  }
+  return 'daytime_school_dormant';
+}
+
 export function resolveBunnyStagePlan(params: {
   sceneId?: SceneId;
   stageIndex?: number;

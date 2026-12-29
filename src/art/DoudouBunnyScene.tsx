@@ -821,13 +821,14 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         alreadyHattedInRun = false;
         wearingVest = settledPlan.morningActionId === 'dress_1' ? false : settledPlan.targetVest;
         wearingHat = settledPlan.morningActionId === 'shoes_1' ? false : settledPlan.targetHat;
-        // Returning home from kindergarten when afternoon story window arrives: walk in from the sidewalk!
+        // Returning home from kindergarten when afternoon story window arrives (or rehearsal story preview starts):
+        // walk cleanly in from the front sidewalk!
         if (
           clayEngine &&
           gardenPhase === 'inactive' &&
           wasAwayAtSchool &&
           !desiredPlan.hideBunnyInHome &&
-          cur.specialMode === 'afternoon_story'
+          (cur.specialMode === 'afternoon_story' || cur.specialMode === 'home_rest_late')
         ) {
           clayEngine.syncBunnyWorldPos(
             SCHOOL_HOMECOMING_TO_HOUSE_START[0],

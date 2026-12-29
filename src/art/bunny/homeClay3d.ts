@@ -21,7 +21,7 @@ import {
   withProjectionElev,
   wrap,
 } from './rigEngine';
-import type { BunnyFoodKind, HeldFoodSpec, Pose } from './types';
+import type { BunnyFoodKind, HeldFoodSpec, Pose, StarlightTier } from './types';
 import type { PropSceneKind } from './stageProps';
 
 export type ClayHomeRoomId =
@@ -494,6 +494,33 @@ function createSoftShadowDiscTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createReactionHaloTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  // Soft inner sunlit aura
+  const inner = ctx.createRadialGradient(128, 128, 10, 128, 128, 118);
+  inner.addColorStop(0, 'rgba(255, 246, 208, 0.56)');
+  inner.addColorStop(0.45, 'rgba(255, 220, 126, 0.28)');
+  inner.addColorStop(0.76, 'rgba(255, 208, 108, 0.52)');
+  inner.addColorStop(0.86, 'rgba(255, 232, 166, 0.24)');
+  inner.addColorStop(1, 'rgba(255, 220, 126, 0)');
+  ctx.fillStyle = inner;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Delicate luminous rim stroke
+  ctx.strokeStyle = 'rgba(255, 250, 224, 0.78)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(128, 128, 96, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export interface ClayNavNode {
   id: string;
   x: number;
@@ -781,6 +808,8 @@ export interface ClayHomeEngine {
   projectScreenToGardenGround: (clientX: number, clientY: number) => { x: number; z: number } | null;
   /** Sync navigation origin to an exact world XZ spot (used cleanly when exiting garden lawn play back home!) */
   syncBunnyWorldPos: (x: number, z: number, yaw?: number) => void;
+  /** Trigger real 3D warm celebration light + 3D floor halo ring right around Guaiguai Bunny in her room */
+  triggerReactionGlow: (tier: StarlightTier) => void;
   /** Advance doorway-respecting bunny hopping locomotion BEFORE computing the bunny's pose */
   advanceNavigation: (params: {
     dt: number;
@@ -879,6 +908,11 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   nightLampLight.position.set(3.81, 1.18, -3.72);
   scene.add(nightLampLight);
 
+  // Warm Starlight Reaction PointLight (gently illuminates nearby 3D clay furniture & floor when starlight arrives!)
+  const reactionPointLight = new THREE.PointLight(0xffd782, 0, 5.2, 1.55);
+  reactionPointLight.position.set(1.55, 0.96, 3.05);
+  scene.add(reactionPointLight);
+
   // =========================================================================
   // 1. REAL HOME 3D SOFT-CLAY ARCHITECTURE (9.7m × 10.1m, Master Bed + Bath!)
   // =========================================================================
@@ -903,6 +937,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const moonArtTex = createFramedArtTexture('moon');
   const clockTex = createWallClockTexture();
   const shadowDiscTex = createSoftShadowDiscTexture();
+  const reactionHaloTex = createReactionHaloTexture();
 
   const plinthTrimMat = clayMat(pal.plinthTrim, 0.72);
   const plinthBaseMat = clayMat(pal.plinthBase, 0.78);
@@ -2472,6 +2507,33 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   bunnyFloorShadow.position.set(1.55, 0.068, 3.05);
   houseRoot.add(bunnyFloorShadow);
 
+  // True 3D expanding golden floor halo ring right around Guaiguai Bunny when starlight arrives!
+  const reactionHaloMat = new THREE.MeshBasicMaterial({
+    map: reactionHaloTex,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const reactionHaloMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.48), reactionHaloMat);
+  reactionHaloMesh.rotation.x = -Math.PI * 0.5;
+  reactionHaloMesh.position.set(1.55, 0.072, 3.05);
+  reactionHaloMesh.visible = false;
+  houseRoot.add(reactionHaloMesh);
+
+  let reactionGlowAge = 10;
+  let reactionGlowDur = 0.8;
+  let reactionGlowTier: StarlightTier = 'light';
+
+  const triggerReactionGlow = (tier: StarlightTier) => {
+    reactionGlowTier = tier;
+    reactionGlowAge = 0;
+    reactionGlowDur = tier === 'complete' ? 0.92 : tier === 'wake' ? 0.78 : 0.58;
+  };
+
   // =========================================================================
   // 4b. SECOND LIVE 3D DEPTH-TESTED BILLBOARD FOR VISITING GARDEN GUEST FRIEND!
   // =========================================================================
@@ -3289,6 +3351,39 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       worldBunnyMul * (pose.shadow?.scale ?? 1) * (diningChairLift > 0.08 ? 0.78 : 1.0)
     );
 
+    // Update true 3D Warm Celebration PointLight + 3D Floor Halo Ring around Guaiguai Bunny!
+    if (reactionGlowAge < reactionGlowDur) {
+      reactionGlowAge += dt;
+      const ru = clamp(reactionGlowAge / reactionGlowDur, 0, 1);
+      const attack = clamp(ru / 0.18, 0, 1);
+      const decay = 1 - Math.pow(clamp((ru - 0.18) / 0.82, 0, 1), 1.65);
+      const env = attack * decay;
+      const peakLight =
+        reactionGlowTier === 'complete' ? 3.4 : reactionGlowTier === 'wake' ? 2.5 : 1.5;
+      reactionPointLight.intensity = env * peakLight;
+      reactionPointLight.color.setHex(
+        reactionGlowTier === 'complete' ? 0xffd378 : reactionGlowTier === 'wake' ? 0xffcb72 : 0xffe4a8
+      );
+      reactionPointLight.position.set(
+        curBunnyPos.x,
+        curBunnyPos.y + 0.92 + diningChairLift,
+        curBunnyPos.z + 0.22
+      );
+
+      const haloExpand = 1 - Math.pow(1 - ru, 2.3);
+      const maxScale =
+        reactionGlowTier === 'complete' ? 1.68 : reactionGlowTier === 'wake' ? 1.42 : 1.12;
+      reactionHaloMesh.visible = showSprite && env > 0.015;
+      reactionHaloMesh.position.set(curBunnyPos.x, 0.072 + diningChairLift * 0.92, curBunnyPos.z);
+      reactionHaloMesh.scale.setScalar(lerp(0.46, maxScale, haloExpand) * worldBunnyMul);
+      reactionHaloMesh.rotation.z = ru * 0.65;
+      reactionHaloMat.opacity =
+        env * (reactionGlowTier === 'complete' ? 0.88 : reactionGlowTier === 'wake' ? 0.72 : 0.54);
+    } else {
+      reactionPointLight.intensity = 0;
+      reactionHaloMesh.visible = false;
+    }
+
     // Floating soap bubbles rise around Doudou Bunny during wash / toilet_wash
     if (bubbleGroup.visible) {
       bubbleGroup.position.set(curBunnyPos.x + 0.24, curBunnyPos.y + 0.42, curBunnyPos.z + 0.14);
@@ -3418,8 +3513,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     // 8. Render crisp 3D Soft-Clay Home + Courtyard Garden + Original Fine Doudou Bunny & Guest Friend!
     renderer.render(scene, camera);
 
-    // 9. Project Doudou Bunny's exact screen pixel coordinate & apparent scale for pat-button leaps & garden taps!
-    projVec.copy(curBunnyPos).project(camera);
+    // 9. Project Guaiguai Bunny's exact 3D anchor coordinate & apparent scale for starlight homing & garden taps!
+    projVec.copy(bunnyAnchorGroup.position).project(camera);
     const bunnyScreenX = (projVec.x * 0.5 + 0.5) * fullW;
     const bunnyScreenY = (-projVec.y * 0.5 + 0.5) * fullH;
 
@@ -3459,6 +3554,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     },
     projectScreenToGardenGround,
     syncBunnyWorldPos,
+    triggerReactionGlow,
     advanceNavigation,
     renderFrame,
     destroy() {
@@ -3483,6 +3579,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       moonArtTex.dispose();
       clockTex.dispose();
       shadowDiscTex.dispose();
+      reactionHaloTex.dispose();
       renderer.dispose();
     },
   };
