@@ -4,6 +4,7 @@ import type {
   DailySessionState,
   EventDefinition,
   FlowDefinition,
+  GardenGuestId,
   ScheduleOverrideConfig,
   StarLedger,
   WishItem,
@@ -12,11 +13,13 @@ import {
   ADVENTURE_STORIES,
   BREAKFAST_VARIANTS,
   DEFAULT_EVENTS,
+  DEFAULT_GARDEN_GUEST_ID,
   DEFAULT_MORNING_FLOW,
   DEFAULT_PROFILE,
   DEFAULT_SCHEDULE_OVERRIDE,
   DEFAULT_STAR_LEDGER,
   DEFAULT_WISHES,
+  GARDEN_GUEST_BY_ID,
   getEventMusicTitle,
   OUTFIT_VARIANTS,
   resolveEventStageCaption,
@@ -44,7 +47,9 @@ import {
 import {
   completeEvent,
   createInitialDailySession,
+  cycleRehearsalGuest,
   cycleRehearsalVariants,
+  markRewardPlayCompleted,
   parentAbortSession,
   parentAddTwoMinutes,
   parentRestoreCompletedEvent,
@@ -53,6 +58,7 @@ import {
   reconcileSessionWithFlow,
   reconcileSessionWithSchedule,
   recordStoryPlayed,
+  resolveDailyGardenGuest,
   resolveScreenPhase,
   returnToBoard,
   selectEventFromBoard,
@@ -133,8 +139,9 @@ export const App: React.FC = () => {
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [patCommand, setPatCommand] = useState<PatCommand | null>(null);
   const [alertPulseId, setAlertPulseId] = useState(0);
+  const [rewardPlayPhase, setRewardPlayPhase] = useState<'idle' | 'entering' | 'playing'>('idle');
   const [rewardPlaySecLeft, setRewardPlaySecLeft] = useState(0);
-  const [rewardPlayUsedDateKey, setRewardPlayUsedDateKey] = useState<string | null>(null);
+  const [rehearsalGuestId, setRehearsalGuestId] = useState<GardenGuestId>(DEFAULT_GARDEN_GUEST_ID);
 
   const longPressTimerRef = useRef<number | null>(null);
   const homeToastTimerRef = useRef<number | null>(null);
@@ -380,30 +387,32 @@ export const App: React.FC = () => {
     return () => clearInterval(id);
   }, [loaded, isRehearsalActive, isRehearsalFinished, flow, eventsMap, profile]);
 
-  // Afternoon 2-minute on-time reward playground countdown (strictly time-capped & auto-settling)
+  // Afternoon 2-minute on-time courtyard garden countdown (ticks ONLY after Doudou steps onto garden grass!)
   useEffect(() => {
-    if (rewardPlaySecLeft <= 0) return;
+    if (rewardPlayPhase !== 'playing' || rewardPlaySecLeft <= 0) return;
     const timer = window.setInterval(() => {
       setRewardPlaySecLeft((prev) => {
         if (prev <= 1) {
           soundPlayer.playRewardInteraction('end', profile.voicePackId);
-          flashHome('2 分钟毛线球时间到啦，豆豆兔乖乖趴下休息护眼咯');
+          setRewardPlayPhase('idle');
+          flashHome('2 分钟花园毛线球时间到啦，豆豆兔和小伙伴道别回屋休息咯');
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [rewardPlaySecLeft > 0, profile.voicePackId]);
+  }, [rewardPlayPhase, rewardPlaySecLeft > 0, profile.voicePackId]);
 
   useEffect(() => {
     const canRewardPlay =
       screenPhase === 'afternoon_story_ready' ||
       (screenPhase === 'daytime_dormant' && activeSession.isRehearsal && activeSession.storyUnlocked);
-    if ((!canRewardPlay || showAdminModal) && rewardPlaySecLeft > 0) {
+    if ((!canRewardPlay || showAdminModal) && rewardPlayPhase !== 'idle') {
+      setRewardPlayPhase('idle');
       setRewardPlaySecLeft(0);
     }
-  }, [screenPhase, activeSession.isRehearsal, activeSession.storyUnlocked, showAdminModal, rewardPlaySecLeft]);
+  }, [screenPhase, activeSession.isRehearsal, activeSession.storyUnlocked, showAdminModal, rewardPlayPhase]);
 
   const clockStr = `${String(effectiveNowDate.getHours()).padStart(2, '0')}:${String(
     effectiveNowDate.getMinutes()
@@ -643,21 +652,53 @@ export const App: React.FC = () => {
 
   const handleExitRehearsal = () => {
     soundPlayer.stopAll();
+    setRewardPlayPhase('idle');
     setRewardPlaySecLeft(0);
     setRehearsalSession(null);
     setRehearsalVirtualNowMs(null);
   };
 
+  const realGuestAssignment = resolveDailyGardenGuest(
+    activeSession.dateKey,
+    ledger.onTimeDaysCount,
+    Boolean(activeSession.earnedOnTimeStar)
+  );
+
+  const activeGardenGuest = activeSession.isRehearsal
+    ? GARDEN_GUEST_BY_ID[rehearsalGuestId] ?? GARDEN_GUEST_BY_ID[DEFAULT_GARDEN_GUEST_ID]
+    : activeSession.assignedGuestId
+    ? GARDEN_GUEST_BY_ID[activeSession.assignedGuestId] ?? realGuestAssignment.guest
+    : realGuestAssignment.guest;
+
+  const handleCycleRehearsalGuest = () => {
+    if (!isRehearsalActive) return;
+    const nextId = cycleRehearsalGuest(rehearsalGuestId);
+    setRehearsalGuestId(nextId);
+    const nextGuest = GARDEN_GUEST_BY_ID[nextId];
+    if (nextGuest) {
+      flashHome(`花园做客小伙伴已切换：${nextGuest.label}`);
+      if (rewardPlayPhase === 'playing') {
+        soundPlayer.playGuestPetSound(nextId);
+      }
+    }
+  };
+
   const handleStartRewardPlay = () => {
     soundPlayer.unlockAudioOnUserGesture();
     if (!activeSession.isRehearsal) {
-      setRewardPlayUsedDateKey(activeSession.dateKey);
+      setSession((prev) => markRewardPlayCompleted(prev, activeGardenGuest.id));
     }
     setRewardPlaySecLeft(120);
+    setRewardPlayPhase('entering');
     soundPlayer.playRewardInteraction('start', profile.voicePackId);
   };
 
+  const handleGardenArrived = () => {
+    setRewardPlayPhase((cur) => (cur === 'entering' ? 'playing' : cur));
+  };
+
   const handleStopRewardPlay = () => {
+    setRewardPlayPhase('idle');
     setRewardPlaySecLeft(0);
     soundPlayer.playRewardInteraction('end', profile.voicePackId);
   };
@@ -789,7 +830,7 @@ export const App: React.FC = () => {
       activeSession.boardEnteredAtMs !== null &&
       effectiveNowMs - activeSession.boardEnteredAtMs >= 10_000
   );
-  const rewardPlayActive = rewardPlaySecLeft > 0;
+  const rewardPlayActive = rewardPlayPhase !== 'idle';
   const rewardPlayFormatted = `${Math.floor(rewardPlaySecLeft / 60)}:${String(
     rewardPlaySecLeft % 60
   ).padStart(2, '0')}`;
@@ -813,7 +854,10 @@ export const App: React.FC = () => {
         alertPulseId={alertPulseId}
         patCommand={patCommand}
         rewardPlayActive={rewardPlayActive}
+        guestId={activeGardenGuest.id}
+        onGardenArrived={handleGardenArrived}
         onRewardInteraction={(kind) => soundPlayer.playRewardInteraction(kind, profile.voicePackId)}
+        onGuestInteraction={(gid) => soundPlayer.playGuestPetSound(gid)}
       />
 
       {/* Optional Home Standard Reference Photo Polaroid on Left Stage */}
@@ -921,6 +965,16 @@ export const App: React.FC = () => {
                     换装/早点
                   </button>
                 </>
+              )}
+              {activeSession.status === 'finished' && activeSession.storyUnlocked && (
+                <button
+                  type="button"
+                  className="rehearsal-chip-btn"
+                  onClick={handleCycleRehearsalGuest}
+                  title="切换花园里的 7 位森林幼儿园做客小伙伴"
+                >
+                  换访客：{activeGardenGuest.label}
+                </button>
               )}
               <button
                 type="button"
@@ -1457,32 +1511,55 @@ export const App: React.FC = () => {
                       onClick={() => void handleToggleAfternoonStory()}
                     >
                       <AudioStoryIcon size={24} />
-                      <span style={{ fontSize: 18 }}>
-                        {isPlayingCurrentStory ? '停止试听彩排故事' : '试听 30 秒探险故事（彩排预览）'}
+                      <span style={{ fontSize: 17 }}>
+                        {isPlayingCurrentStory ? '停止试听彩排故事' : '试听 30 秒探险故事（彩排）'}
                       </span>
                     </button>
                     {rewardPlayActive ? (
                       <div className="reward-play-banner">
                         <div className="reward-play-copy">
-                          <strong>毛线球互动剩余 {rewardPlayFormatted}</strong>
-                          <span>在左侧舞台拖一拖、晃一晃毛线球逗豆豆兔玩吧</span>
+                          <strong>
+                            {rewardPlayPhase === 'entering'
+                              ? `正推门跑去花园找${activeGardenGuest.label}…`
+                              : `花园毛线球 ${rewardPlayFormatted} · ${activeGardenGuest.label}`}
+                          </strong>
+                          <span>拖一拖或晃一晃花园草坪上的毛线球，轻拍小伙伴也会开心转圈哦</span>
                         </div>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={handleCycleRehearsalGuest}
+                          >
+                            换访客
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={handleStopRewardPlay}
+                          >
+                            先收起
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           className="btn-secondary"
-                          onClick={handleStopRewardPlay}
+                          style={{ flex: 1 }}
+                          onClick={handleStartRewardPlay}
                         >
-                          先收起
+                          带豆豆兔和{activeGardenGuest.label}去花园玩 2 分钟（彩排）
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={handleCycleRehearsalGuest}
+                        >
+                          换访客
                         </button>
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={handleStartRewardPlay}
-                      >
-                        试玩 2 分钟毛线球奖励（彩排预览）
-                      </button>
                     )}
                   </>
                 )}
@@ -1523,21 +1600,27 @@ export const App: React.FC = () => {
               {rewardPlayActive ? (
                 <div className="reward-play-banner">
                   <div className="reward-play-copy">
-                    <strong>毛线球互动剩余 {rewardPlayFormatted}</strong>
-                    <span>拖一拖或晃一晃左侧粉色毛线球，到点自动趴下休息</span>
+                    <strong>
+                      {rewardPlayPhase === 'entering'
+                        ? `正推门跑去花园找${activeGardenGuest.label}…`
+                        : `花园毛线球 ${rewardPlayFormatted} · ${activeGardenGuest.label}`}
+                    </strong>
+                    <span>拖一拖或晃一晃花园草坪上的毛线球，到点自动告别回屋休息</span>
                   </div>
                   <button type="button" className="btn-secondary" onClick={handleStopRewardPlay}>
                     先休息啦
                   </button>
                 </div>
               ) : (
-                rewardPlayUsedDateKey !== activeSession.dateKey && (
+                !activeSession.rewardPlayCompleted && (
                   <button
                     type="button"
                     className="btn-secondary"
                     onClick={handleStartRewardPlay}
                   >
-                    陪豆豆兔玩 2 分钟毛线球（准点小奖励）
+                    {realGuestAssignment.isNewFriendToday
+                      ? `新朋友${activeGardenGuest.label}来做客！去花园玩 2 分钟毛线球`
+                      : `带豆豆兔和${activeGardenGuest.label}去花园玩 2 分钟毛线球`}
                   </button>
                 )
               )}

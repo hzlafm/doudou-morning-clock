@@ -9,6 +9,8 @@ import type {
   EventDefinition,
   EventMusicConfig,
   FlowDefinition,
+  GardenGuestId,
+  GardenGuestOption,
   OutfitVariantId,
   OutfitVariantOption,
   ScheduleOverrideConfig,
@@ -28,6 +30,71 @@ export const BUNNY_COAT_OPTIONS: BunnyCoatOption[] = [
   { id: 'cream', label: '奶白糯米', swatchFill: '#EAE0D5', swatchRim: '#C8B6A5' },
   { id: 'caramel', label: '奶油橘', swatchFill: '#E8B278', swatchRim: '#C48A4F' },
 ];
+
+export const DEFAULT_GARDEN_GUEST_ID: GardenGuestId = 'orange_cat';
+
+export const GARDEN_GUESTS: readonly GardenGuestOption[] = [
+  {
+    id: 'orange_cat',
+    label: '橘斑猫',
+    speciesKind: 'cat',
+    swatchFill: '#F19442',
+    swatchAccent: '#C8651E',
+    greetingNote: '尾巴翘翘的橘斑猫来花园追毛线球啦',
+  },
+  {
+    id: 'golden_dog',
+    label: '暖阳金毛犬',
+    speciesKind: 'dog',
+    swatchFill: '#E5AE54',
+    swatchAccent: '#B67A2E',
+    greetingNote: '摇着蓬松大尾巴的金毛犬在草坪上等你咯',
+  },
+  {
+    id: 'black_cat',
+    label: '小黑猫',
+    speciesKind: 'cat',
+    swatchFill: '#242228',
+    swatchAccent: '#F5C445',
+    greetingNote: '亮晶晶金色眼睛的小黑猫悄悄来串门啦',
+  },
+  {
+    id: 'pug_dog',
+    label: '憨憨巴哥犬',
+    speciesKind: 'dog',
+    swatchFill: '#DFC8A6',
+    swatchAccent: '#43342E',
+    greetingNote: '卷卷尾巴的小巴哥迈着欢快小步来玩咯',
+  },
+  {
+    id: 'brown_dog',
+    label: '可可垂耳犬',
+    speciesKind: 'dog',
+    swatchFill: '#9B6743',
+    swatchAccent: '#653C23',
+    greetingNote: '一对软软长垂耳的可可小狗来花园做客啦',
+  },
+  {
+    id: 'dachshund_dog',
+    label: '黑棕腊肠犬',
+    speciesKind: 'dog',
+    swatchFill: '#332622',
+    swatchAccent: '#D48E48',
+    greetingNote: '长身短腿的小腊肠一扭一扭跑进草坪咯',
+  },
+  {
+    id: 'hamster',
+    label: '团团小仓鼠',
+    speciesKind: 'hamster',
+    swatchFill: '#F0BE73',
+    swatchAccent: '#FFF4DF',
+    greetingNote: '腮帮鼓鼓的团团小仓鼠也来追毛线球啦',
+  },
+] as const;
+
+export const GARDEN_GUEST_BY_ID: Record<GardenGuestId, GardenGuestOption> = Object.fromEntries(
+  GARDEN_GUESTS.map((g) => [g.id, g])
+) as Record<GardenGuestId, GardenGuestOption>;
 
 export const DEFAULT_OUTFIT_ID: OutfitVariantId = 'sunny_cardigan';
 

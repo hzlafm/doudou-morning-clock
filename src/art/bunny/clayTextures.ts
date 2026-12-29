@@ -245,6 +245,55 @@ export function createStripedRugTexture(stripes: [string, string, string]): THRE
   return tex;
 }
 
+export function createGardenGrassTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 512);
+  // Warm sunlit storybook meadow base
+  ctx.fillStyle = '#9CD47C';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft sunlit center lawn wash
+  const glow = ctx.createRadialGradient(256, 256, 24, 256, 256, 260);
+  glow.addColorStop(0, 'rgba(226, 246, 168, 0.42)');
+  glow.addColorStop(0.6, 'rgba(182, 226, 128, 0.16)');
+  glow.addColorStop(1, 'rgba(116, 174, 88, 0.18)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft pastel meadow mowing stripes (ultra subtle storybook craft feel)
+  ctx.fillStyle = 'rgba(255, 252, 224, 0.06)';
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillRect(0, y, 512, 32);
+  }
+
+  // Deterministic clover speckles & tiny wild daisy dots
+  for (let i = 0; i < 120; i += 1) {
+    const px = ((i * 79 + 31) % 488) + 12;
+    const py = ((i * 137 + 53) % 488) + 12;
+    const r = 3 + (i % 4) * 1.4;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(124, 184, 92, 0.34)' : 'rgba(218, 244, 162, 0.32)';
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 24; i += 1) {
+    const px = ((i * 173 + 41) % 460) + 26;
+    const py = ((i * 211 + 67) % 460) + 26;
+    ctx.fillStyle = 'rgba(255, 252, 240, 0.65)';
+    ctx.beginPath();
+    ctx.arc(px, py, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(250, 212, 96, 0.75)';
+    ctx.beginPath();
+    ctx.arc(px, py, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function createWindowSkyTexture(isNight: boolean): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(256, 256);
   const g = ctx.createLinearGradient(0, 0, 0, 256);

@@ -10,6 +10,7 @@ import {
   DEFAULT_STAR_LEDGER,
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WISHES,
+  GARDEN_GUESTS,
   getDefaultEventMusic,
   OUTFIT_VARIANTS,
   VOICE_PACKS,
@@ -27,6 +28,7 @@ import type {
   FlowDefinition,
   FlowItem,
   FlowPosition,
+  GardenGuestId,
   OutfitVariantId,
   SceneId,
   ScheduleOverrideConfig,
@@ -82,6 +84,7 @@ const VALID_BUNNY_COAT_IDS = new Set<BunnyCoatId>(BUNNY_COAT_OPTIONS.map((c) => 
 const VALID_BUILTIN_MUSIC_IDS = new Set<BuiltInMusicId>(BUILT_IN_MUSIC_TRACKS.map((m) => m.id));
 const VALID_OUTFIT_IDS = new Set<OutfitVariantId>(OUTFIT_VARIANTS.map((o) => o.id));
 const VALID_BREAKFAST_IDS = new Set<BreakfastVariantId>(BREAKFAST_VARIANTS.map((b) => b.id));
+const VALID_GARDEN_GUEST_IDS = new Set<GardenGuestId>(GARDEN_GUESTS.map((g) => g.id));
 
 export function normalizeEventMusic(
   raw: unknown,
@@ -495,10 +498,18 @@ function validateDailySession(raw: unknown): DailySessionState | null {
       ? (raw.assignedBreakfastId as BreakfastVariantId)
       : fallbackVariants.breakfastId;
 
+  const assignedGuestId: GardenGuestId | undefined =
+    typeof raw.assignedGuestId === 'string' &&
+    VALID_GARDEN_GUEST_IDS.has(raw.assignedGuestId as GardenGuestId)
+      ? (raw.assignedGuestId as GardenGuestId)
+      : undefined;
+
   return {
     ...(raw as unknown as DailySessionState),
     assignedOutfitId,
     assignedBreakfastId,
+    rewardPlayCompleted: Boolean(raw.rewardPlayCompleted),
+    ...(assignedGuestId ? { assignedGuestId } : {}),
   };
 }
 

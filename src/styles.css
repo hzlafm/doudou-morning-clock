@@ -2390,6 +2390,21 @@ body,
     gap: 10px;
   }
 
+  .island-phase-stage {
+    flex: 1 0 auto;
+    gap: 8px;
+  }
+
+  .quilted-dial-center {
+    gap: 8px;
+  }
+
+  .hero-icon-badge {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+  }
+
   .floating-ref-polaroid {
     left: 12px;
     bottom: auto;

@@ -4,6 +4,8 @@ import type {
   DailySessionState,
   EventDefinition,
   FlowDefinition,
+  GardenGuestId,
+  GardenGuestOption,
   OutfitVariantId,
   PausedEventProgress,
   ScheduleOverrideConfig,
@@ -11,7 +13,7 @@ import type {
   SystemVoiceCueKey,
   VoiceCue,
 } from './types';
-import { BREAKFAST_VARIANTS, OUTFIT_VARIANTS } from './defaults';
+import { BREAKFAST_VARIANTS, GARDEN_GUESTS, OUTFIT_VARIANTS } from './defaults';
 import { getDeadlineEndMs, isSchoolDay, parseClockOnDate } from './holidayCalendar';
 import { computeEffectiveEventDurationMs, isFlowItemEnabled } from './timeEngine';
 
@@ -326,6 +328,83 @@ export function cycleRehearsalVariants(state: DailySessionState): DailySessionSt
   };
 }
 
+/**
+ * Returns the unlocked forest kindergarten garden guest friends based on cumulative on-time departures.
+ * - 1st on-time morning unlocks friend #1 (橘斑猫), each additional on-time morning unlocks +1 friend,
+ *   up to all 7 friends in 7 on-time mornings. Existing ledgers inherit progress automatically!
+ */
+export function getUnlockedGardenGuests(onTimeDaysCount: number): GardenGuestOption[] {
+  const safeCount = Math.max(0, Math.min(GARDEN_GUESTS.length, Math.floor(onTimeDaysCount || 0)));
+  return GARDEN_GUESTS.slice(0, safeCount);
+}
+
+/**
+ * Deterministically assigns today's visiting garden guest friend:
+ * - Always picks from unlocked friends (at least 1 friend when afternoon reward is active)
+ * - Whenever a brand-new friend unlocks today, prioritizes that new friend for their debut visit!
+ * - Stable across page refreshes on the same dateKey
+ */
+export function resolveDailyGardenGuest(
+  dateKey: string,
+  onTimeDaysCount: number,
+  isNewlyUnlockedToday = false
+): {
+  guest: GardenGuestOption;
+  isNewFriendToday: boolean;
+  unlockedCount: number;
+  totalCount: number;
+} {
+  const totalCount = GARDEN_GUESTS.length;
+  const rawUnlocked = Math.max(0, Math.min(totalCount, Math.floor(onTimeDaysCount || 0)));
+  const effectiveUnlocked = Math.max(1, rawUnlocked);
+
+  if (isNewlyUnlockedToday && rawUnlocked >= 1 && rawUnlocked <= totalCount) {
+    return {
+      guest: GARDEN_GUESTS[rawUnlocked - 1],
+      isNewFriendToday: true,
+      unlockedCount: rawUnlocked,
+      totalCount,
+    };
+  }
+
+  const parts = dateKey.split('-').map(Number);
+  const y = parts[0] || 2026;
+  const m = parts[1] || 1;
+  const d = parts[2] || 1;
+  const dayNum = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+  const idx = ((dayNum % effectiveUnlocked) + effectiveUnlocked) % effectiveUnlocked;
+  return {
+    guest: GARDEN_GUESTS[idx],
+    isNewFriendToday: false,
+    unlockedCount: rawUnlocked,
+    totalCount,
+  };
+}
+
+/**
+ * Cycles through all 7 garden guest friends cleanly in Rehearsal Mode preview.
+ */
+export function cycleRehearsalGuest(current: GardenGuestId): GardenGuestId {
+  const idx = GARDEN_GUESTS.findIndex((g) => g.id === current);
+  const nextIdx = (idx + 1 + GARDEN_GUESTS.length) % GARDEN_GUESTS.length;
+  return GARDEN_GUESTS[nextIdx].id;
+}
+
+/**
+ * Marks real daily afternoon garden play as consumed & locks today's visiting friend (never mutates rehearsal).
+ */
+export function markRewardPlayCompleted(
+  state: DailySessionState,
+  guestId: GardenGuestId
+): DailySessionState {
+  if (state.isRehearsal) return state;
+  return {
+    ...state,
+    rewardPlayCompleted: true,
+    assignedGuestId: state.assignedGuestId ?? guestId,
+  };
+}
+
 export function createInitialDailySession(dateKey: string, isRehearsal = false): DailySessionState {
   let hash = 0;
   for (const character of dateKey) hash = (hash * 31 + character.charCodeAt(0)) | 0;
@@ -360,6 +439,7 @@ export function createInitialDailySession(dateKey: string, isRehearsal = false):
     assignedStoryIndex: ((hash % 20) + 20) % 20,
     assignedOutfitId: dailyVariants.outfitId,
     assignedBreakfastId: dailyVariants.breakfastId,
+    rewardPlayCompleted: false,
   };
 }
 

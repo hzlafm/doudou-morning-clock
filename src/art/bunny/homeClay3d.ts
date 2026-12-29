@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { BunnyCoatId, OutfitVariantId } from '../../core/types';
+import type { BunnyCoatId, GardenGuestId, OutfitVariantId } from '../../core/types';
 import {
   CLAY_THEMES,
   createFramedArtTexture,
+  createGardenGrassTexture,
   createStripedRugTexture,
   createTileTexture,
   createWallClockTexture,
   createWindowSkyTexture,
   createWoodFloorTexture,
 } from './clayTextures';
+import { drawGuestAnimal } from './guestAnimals';
 import {
   clamp,
   DEG,
@@ -31,7 +33,23 @@ export type ClayHomeRoomId =
   | 'dining_breakfast'
   | 'entry_shoes'
   | 'outdoor_bus'
-  | 'living_reward';
+  | 'living_reward'
+  | 'garden_reward';
+
+/**
+ * Strictly flat, obstacle-free playable meadow inside the outdoor fenced Soft-Clay Courtyard Garden.
+ * Both animals and the 3D yarn ball stay strictly clamped inside these bounds — zero wall/sofa/fence clipping!
+ */
+export const GARDEN_PLAY_BOUNDS = {
+  minX: -10.32,
+  maxX: -6.28,
+  minZ: -2.32,
+  maxZ: 1.38,
+} as const;
+
+export const GARDEN_BUNNY_START: readonly [number, number] = [-7.42, -0.05];
+export const GARDEN_GUEST_START: readonly [number, number] = [-9.05, -0.45];
+export const GARDEN_YARN_START: readonly [number, number] = [-8.25, 0.35];
 
 export interface ClayRoomCameraSpec {
   id: ClayHomeRoomId;
@@ -61,6 +79,14 @@ export const CLAY_ROOM_SPECS: Record<ClayHomeRoomId, ClayRoomCameraSpec> = {
     bunnyPos: [1.55, 0.04, 3.05],
     bunnyWorldYaw: 0.18,
     cutPlaneZ: 4.18,
+  },
+  garden_reward: {
+    id: 'garden_reward',
+    target: [-8.28, 0.34, -0.46],
+    camSpherical: [10.4, 0.14, 0.94],
+    bunnyPos: [-7.42, 0.04, -0.05],
+    bunnyWorldYaw: -0.95,
+    cutPlaneZ: null,
   },
   master_bed_wake: {
     id: 'master_bed_wake',
@@ -158,7 +184,7 @@ export function resolveClayRoomForStage(params: {
   specialMode?: string;
 }): ClayHomeRoomId {
   const { propKind, isNightDim, isRewardPlay, specialMode } = params;
-  if (isRewardPlay) return 'living_reward';
+  if (isRewardPlay) return 'garden_reward';
   if (propKind === 'bus_cinema') return 'outdoor_bus';
   if (specialMode === 'night_sleep' || (isNightDim && specialMode === 'wake_ready')) {
     return 'overview';
@@ -482,12 +508,15 @@ export const CLAY_NAV_NODES: readonly ClayNavNode[] = [
   // Living Room striped rug (overview & living_reward)
   { id: 'living_rug', x: 1.55, z: 3.05, neighbors: ['hall_junction'] },
 
-  // Entryway foyer aisle -> open front door -> outdoor school bus stop
+  // Entryway foyer aisle -> open front door -> outdoor school bus stop & courtyard garden path
   { id: 'entry_approach', x: -1.58, z: 3.84, neighbors: ['hall_junction', 'entry_shoes'] },
   { id: 'entry_shoes', x: -2.78, z: 3.92, neighbors: ['entry_approach', 'entry_door_in'] },
   { id: 'entry_door_in', x: -4.15, z: 4.02, neighbors: ['entry_shoes', 'front_door'] },
-  { id: 'front_door', x: -4.96, z: 3.95, neighbors: ['entry_door_in', 'outdoor_bus'] },
+  { id: 'front_door', x: -4.96, z: 3.95, neighbors: ['entry_door_in', 'outdoor_bus', 'outdoor_garden_path'] },
   { id: 'outdoor_bus', x: -5.52, z: 4.38, neighbors: ['front_door'] },
+  { id: 'outdoor_garden_path', x: -5.66, z: 3.12, neighbors: ['front_door', 'garden_gate'] },
+  { id: 'garden_gate', x: -5.98, z: 2.02, neighbors: ['outdoor_garden_path', 'garden_lawn'] },
+  { id: 'garden_lawn', x: -7.42, z: -0.05, neighbors: ['garden_gate'] },
 ] as const;
 
 const NAV_NODE_MAP = new Map<string, ClayNavNode>(CLAY_NAV_NODES.map((n) => [n.id, n]));
@@ -625,6 +654,24 @@ export interface ClayNavStepResult {
   roomId: ClayHomeRoomId;
 }
 
+export interface ClayGuestRenderParams {
+  visible: boolean;
+  guestId: GardenGuestId;
+  worldPos: readonly [number, number, number];
+  worldYaw: number;
+  hopLiftY?: number;
+  pose: Pose;
+}
+
+export interface ClayYarnBallRenderParams {
+  visible: boolean;
+  x: number;
+  z: number;
+  rotX: number;
+  rotZ: number;
+  tail: ReadonlyArray<{ x: number; z: number }>;
+}
+
 export interface ClayHomeFrameParams {
   dt: number;
   roomId: ClayHomeRoomId;
@@ -635,10 +682,12 @@ export interface ClayHomeFrameParams {
   isSleepInMasterBed: boolean;
   /** True while Doudou Bunny hops off the 3D floor onto the top overlay canvas to pat a button */
   hideInSceneBunny: boolean;
-  /** Hide bunny while yarn playground draws bunny in 2D overlay OR ride inside bus */
+  /** Hide bunny while riding inside bus */
   bunnyVisible: boolean;
-  /** Optional world position override (e.g. during school bus boarding walk) */
+  /** Optional world position override (e.g. during school bus boarding or 3D garden lawn play) */
   bunnyWorldOverride?: [number, number, number];
+  /** Optional world-space facing yaw override (e.g. during 3D garden chase) */
+  bunnyWorldYawOverride?: number;
   /** Subtle clip-synced vertical hop lift in world meters while bounding between rooms */
   hopLiftY?: number;
   /** Pose computed by clips.ts + poseSmoother for the ORIGINAL fine Doudou Bunny */
@@ -650,6 +699,10 @@ export interface ClayHomeFrameParams {
   heldFood: HeldFoodSpec | null;
   /** Bus departure normalized timeline 0..1 */
   busProgress?: number;
+  /** Optional visiting forest kindergarten guest animal standing on the 3D garden lawn */
+  guest?: ClayGuestRenderParams | null;
+  /** Optional 3D soft-clay yarn ball & ground tail rolling inside the 3D garden fence */
+  yarnBall?: ClayYarnBallRenderParams | null;
 }
 
 export interface ClayHomeEngine {
@@ -659,6 +712,10 @@ export interface ClayHomeEngine {
   setOrbitEnabled: (enabled: boolean) => void;
   /** Reset user manual orbit/zoom smoothly back to focused room */
   resetOrbit: () => void;
+  /** Project viewport client coordinates onto the exact 3D garden lawn ground plane (y = 0.04) */
+  projectScreenToGardenGround: (clientX: number, clientY: number) => { x: number; z: number } | null;
+  /** Sync navigation origin to an exact world XZ spot (used cleanly when exiting garden lawn play back home!) */
+  syncBunnyWorldPos: (x: number, z: number, yaw?: number) => void;
   /** Advance doorway-respecting bunny hopping locomotion BEFORE computing the bunny's pose */
   advanceNavigation: (params: {
     dt: number;
@@ -667,11 +724,15 @@ export interface ClayHomeEngine {
     holdPosition: boolean;
     stayInCurrentRoom?: boolean;
   }) => ClayNavStepResult;
-  /** Advance camera, lighting, cutaway, bus cinema, original Doudou Bunny billboard & render 1 frame */
+  /** Advance camera, lighting, cutaway, bus cinema, garden yarn ball & both live animal billboards */
   renderFrame: (params: ClayHomeFrameParams) => {
     bunnyScreenX: number;
     bunnyScreenY: number;
     bunnyScreenScale: number;
+    guestScreenX: number | null;
+    guestScreenY: number | null;
+    yarnScreenX: number | null;
+    yarnScreenY: number | null;
     camAz: number;
     camElev: number;
   };
@@ -734,11 +795,11 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 36;
-  sunLight.shadow.camera.left = -10.5;
-  sunLight.shadow.camera.right = 10.5;
-  sunLight.shadow.camera.top = 10.5;
-  sunLight.shadow.camera.bottom = -10.5;
+  sunLight.shadow.camera.far = 42;
+  sunLight.shadow.camera.left = -14.0;
+  sunLight.shadow.camera.right = 11.5;
+  sunLight.shadow.camera.top = 11.5;
+  sunLight.shadow.camera.bottom = -11.5;
   sunLight.shadow.bias = -0.0005;
   sunLight.shadow.normalBias = 0.03;
   sunLight.shadow.radius = 4.2;
@@ -771,6 +832,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const entryTileTex = createTileTexture(pal.entryTileBg, 'rgba(165,140,114,0.24)', 4.2, 1.8);
   const balconyTileTex = createTileTexture(pal.balconyTileBg, 'rgba(145,126,102,0.22)', 1.5, 6.0);
   const rugTex = createStripedRugTexture(pal.rugStripes);
+  const gardenGrassTex = createGardenGrassTexture();
   const daySkyTex = createWindowSkyTexture(false);
   const nightSkyTex = createWindowSkyTexture(true);
   const moonArtTex = createFramedArtTexture('moon');
@@ -831,7 +893,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   addRoundedBox(houseRoot, 1.56, 0.132, 4.44, 0.06, plinthTrimMat, -4.43, -0.054, 2.86, true, true);
 
   const shadowFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(38, 38),
+    new THREE.PlaneGeometry(52, 52),
     new THREE.ShadowMaterial({ opacity: 0.14 })
   );
   shadowFloor.rotation.x = -Math.PI * 0.5;
@@ -1410,12 +1472,9 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   // =========================================================================
   const streetGroup = new THREE.Group();
   streetGroup.position.set(-6.65, -0.02, 3.92);
-  addRoundedBox(streetGroup, 3.6, 0.36, 4.4, 0.14, clayMat(0xa5d882, 0.82), 0, -0.20, 0);
+  // Trimmed cleanly at north edge (world Z: 2.22..6.12) so zero overlap with Courtyard Garden (Z: -3.38..2.16)!
+  addRoundedBox(streetGroup, 3.6, 0.36, 3.90, 0.14, clayMat(0xa5d882, 0.82), 0, -0.20, 0.25);
   addRoundedBox(streetGroup, 3.4, 0.06, 1.9, 0.03, clayMat(0xcac2b8, 0.85), 0, 0.01, 0.65);
-  addRoundedBox(streetGroup, 3.2, 0.06, 0.05, 0.02, whiteFabricMat, 0, 0.36, -1.65);
-  for (let fx = -1.45; fx <= 1.46; fx += 0.32) {
-    addRoundedBox(streetGroup, 0.11, 0.56, 0.05, 0.03, whiteFabricMat, fx, 0.28, -1.65);
-  }
   const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 10), woodDarkMat);
   signPole.position.set(1.18, 0.55, -0.65);
   streetGroup.add(signPole);
@@ -1463,8 +1522,192 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     busWheels.push(wh);
   }
   streetGroup.add(busGroup);
-  addPottedClayTree(streetGroup, -1.25, -1.15, 0.95);
+  addPottedClayTree(streetGroup, -1.55, -0.78, 0.92);
   houseRoot.add(streetGroup);
+
+  // =========================================================================
+  // 3b. SUNNY SOFT-CLAY COURTYARD GARDEN (Connected outside Front Door!)
+  //     Strictly flat open meadow inside white picket fence — ZERO clipping!
+  // =========================================================================
+  const gardenGroup = new THREE.Group();
+  // Warm oak diorama base & lush textured meadow lawn (X: -11.35..-5.20, Z: -3.45..+2.16)
+  addRoundedBox(gardenGroup, 6.18, 0.40, 5.62, 0.14, plinthBaseMat, -8.28, -0.22, -0.64, true, true);
+  addRoundedBox(gardenGroup, 6.26, 0.13, 5.70, 0.06, plinthTrimMat, -8.28, -0.055, -0.64, true, true);
+  const gardenLawnMat = new THREE.MeshStandardMaterial({ map: gardenGrassTex, roughness: 0.86 });
+  const gardenLawn = new THREE.Mesh(new THREE.BoxGeometry(6.02, 0.05, 5.46), gardenLawnMat);
+  gardenLawn.position.set(-8.28, 0.005, -0.64);
+  gardenLawn.receiveShadow = true;
+  gardenGroup.add(gardenLawn);
+
+  // Warm cream clay stepping-stone path curving from Front Door -> Garden Arch Gate -> Lawn edge
+  const stoneMat = clayMat(0xf5e8d4, 0.78);
+  const steppingStones: Array<[number, number, number]> = [
+    [-5.26, 3.68, 0.24],
+    [-5.56, 3.16, 0.22],
+    [-5.78, 2.62, 0.23],
+    [-5.98, 2.04, 0.26],
+    [-6.26, 1.56, 0.21],
+  ];
+  for (const [sx, sz, sr] of steppingStones) {
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(sr, sr * 1.06, 0.032, 18), stoneMat);
+    st.position.set(sx, 0.032, sz);
+    st.receiveShadow = true;
+    houseRoot.add(st);
+  }
+
+  // White rounded clay picket fence surrounding the entire garden (leaving open gate at X: -6.58..-5.42, Z: +2.02)
+  const addFenceSpan = (x0: number, z0: number, x1: number, z1: number) => {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const spanLen = Math.hypot(dx, dz);
+    const angle = Math.atan2(dx, dz);
+    const fg = new THREE.Group();
+    fg.position.set((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5);
+    fg.rotation.y = angle;
+    addRoundedBox(fg, 0.045, 0.05, spanLen, 0.015, whiteFabricMat, 0, 0.16, 0, true, true);
+    addRoundedBox(fg, 0.045, 0.05, spanLen, 0.015, whiteFabricMat, 0, 0.36, 0, true, true);
+    const count = Math.max(2, Math.round(spanLen / 0.32));
+    for (let i = 0; i <= count; i += 1) {
+      const u = i / count - 0.5;
+      addRoundedBox(fg, 0.055, 0.50, 0.11, 0.024, whiteFabricMat, 0, 0.26, u * (spanLen - 0.12), true, true);
+    }
+    gardenGroup.add(fg);
+  };
+  addFenceSpan(-11.08, -3.20, -5.42, -3.20); // North
+  addFenceSpan(-11.08, -3.20, -11.08, 2.02); // West
+  addFenceSpan(-5.42, -3.20, -5.42, 2.02);   // East (beside house wall)
+  addFenceSpan(-11.08, 2.02, -6.58, 2.02);   // South-west (leaves wide open arch gate!)
+
+  // Charming Wooden Garden Arch Gate at (-6.00, 2.02)
+  const gateGroup = new THREE.Group();
+  gateGroup.position.set(-5.98, 0, 2.02);
+  addRoundedBox(gateGroup, 0.12, 1.08, 0.12, 0.03, woodMidMat, -0.56, 0.54, 0, true, true);
+  addRoundedBox(gateGroup, 0.12, 1.08, 0.12, 0.03, woodMidMat, 0.56, 0.54, 0, true, true);
+  addRoundedBox(gateGroup, 1.32, 0.11, 0.14, 0.04, woodMidMat, 0, 1.08, 0, true, true);
+  addRoundedBox(gateGroup, 1.08, 0.06, 0.10, 0.025, woodLightMat, 0, 1.18, 0, true, true);
+  // Tiny pastel blossom accent atop the wooden arch
+  const archLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), clayMat(0x88cf76, 0.55));
+  archLeaf.scale.set(1.5, 0.7, 0.9);
+  archLeaf.position.set(-0.32, 1.22, 0.02);
+  gateGroup.add(archLeaf);
+  const archBloom = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), clayMat(0xf99eb2, 0.5));
+  archBloom.position.set(-0.24, 1.26, 0.07);
+  gateGroup.add(archBloom);
+  gardenGroup.add(gateGroup);
+
+  // Cozy wooden garden bench + cute mint watering can tucked safely north of GARDEN_PLAY_BOUNDS
+  const benchGroup = new THREE.Group();
+  benchGroup.position.set(-8.65, 0, -2.84);
+  addRoundedBox(benchGroup, 1.28, 0.08, 0.36, 0.03, woodLightMat, 0, 0.32, 0, true, true);
+  addRoundedBox(benchGroup, 1.28, 0.30, 0.07, 0.03, woodLightMat, 0, 0.56, -0.15, true, true);
+  for (const bx of [-0.52, 0.52]) {
+    addRoundedBox(benchGroup, 0.08, 0.32, 0.32, 0.025, woodMidMat, bx, 0.16, 0, true, true);
+  }
+  gardenGroup.add(benchGroup);
+
+  const canGroup = new THREE.Group();
+  canGroup.position.set(-7.58, 0, -2.76);
+  const canBody = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.22, 16), clayMat(0x88d4c8, 0.45));
+  canBody.position.y = 0.13;
+  canBody.castShadow = true;
+  canGroup.add(canBody);
+  const canSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 0.18, 10), clayMat(0x88d4c8, 0.45));
+  canSpout.position.set(0.13, 0.18, 0);
+  canSpout.rotation.z = -0.82;
+  canGroup.add(canSpout);
+  gardenGroup.add(canGroup);
+
+  // Corner plump soft-clay trees & flower clusters strictly outside playable meadow bounds
+  addPottedClayTree(gardenGroup, -10.68, -2.82, 1.22);
+  addPottedClayTree(gardenGroup, -10.68, 1.62, 1.05);
+  addPottedClayTree(gardenGroup, -5.82, -2.80, 1.12);
+
+  const addFlowerCluster = (fx: number, fz: number, colorHex: number) => {
+    const fl = new THREE.Group();
+    fl.position.set(fx, 0.03, fz);
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), clayMat(0x7ec56d, 0.62));
+    bush.scale.set(1.25, 0.68, 1.05);
+    bush.position.y = 0.10;
+    bush.castShadow = true;
+    fl.add(bush);
+    const petalMat = clayMat(colorHex, 0.48);
+    const centerMat = clayMat(0xffe16e, 0.45);
+    for (const [ox, oy, oz] of [
+      [-0.12, 0.22, 0.06],
+      [0.08, 0.26, -0.04],
+      [0.14, 0.19, 0.10],
+    ]) {
+      const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), petalMat);
+      bloom.position.set(ox, oy, oz);
+      fl.add(bloom);
+      const dotMesh = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), centerMat);
+      dotMesh.position.set(ox, oy + 0.045, oz);
+      fl.add(dotMesh);
+    }
+    gardenGroup.add(fl);
+  };
+  addFlowerCluster(-9.85, -2.92, 0xf89bb2);
+  addFlowerCluster(-6.78, -2.92, 0xffd56e);
+  addFlowerCluster(-10.78, -1.20, 0xc3a8f5);
+  addFlowerCluster(-10.78, 0.42, 0xffb382);
+  addFlowerCluster(-6.88, 1.78, 0xf89bb2);
+  addFlowerCluster(-9.45, 1.78, 0xffde74);
+  addFlowerCluster(-5.68, 0.35, 0x9ad8f5);
+  houseRoot.add(gardenGroup);
+
+  // =========================================================================
+  // 3c. TRUE 3D SOFT-CLAY YARN BALL + GROUND TAIL RIBBON (Inside Garden!)
+  // =========================================================================
+  const yarnGroup = new THREE.Group();
+  const yarnBallMeshGroup = new THREE.Group();
+  const yarnCore = new THREE.Mesh(new THREE.SphereGeometry(0.165, 22, 18), clayMat(0xf4849c, 0.72));
+  yarnCore.castShadow = true;
+  yarnCore.receiveShadow = true;
+  yarnBallMeshGroup.add(yarnCore);
+  const bandMatA = clayMat(0xfba6b8, 0.68);
+  const bandMatB = clayMat(0xdc627e, 0.72);
+  for (const [rx, ry, rz, mat] of [
+    [0.45, 0.2, 0.1, bandMatA],
+    [-0.55, 0.85, 0.4, bandMatB],
+    [1.15, -0.4, 0.8, bandMatA],
+    [0.15, 1.55, -0.6, bandMatB],
+  ] as const) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.162, 0.024, 8, 24), mat);
+    band.rotation.set(rx, ry, rz);
+    yarnBallMeshGroup.add(band);
+  }
+  yarnBallMeshGroup.position.y = 0.19;
+  yarnGroup.add(yarnBallMeshGroup);
+
+  const yarnShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.48, 0.48),
+    new THREE.MeshBasicMaterial({
+      map: shadowDiscTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  yarnShadow.rotation.x = -Math.PI * 0.5;
+  yarnShadow.position.y = 0.052;
+  yarnGroup.add(yarnShadow);
+  yarnGroup.visible = false;
+  houseRoot.add(yarnGroup);
+
+  // Soft trailing pink yarn cord beads lying smoothly on the grass
+  const YARN_TAIL_COUNT = 8;
+  const yarnTailGroup = new THREE.Group();
+  const yarnTailNodes: THREE.Mesh[] = [];
+  const yarnTailMat = clayMat(0xec6d88, 0.68);
+  for (let i = 0; i < YARN_TAIL_COUNT; i += 1) {
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.024 - i * 0.0014, 10, 8), yarnTailMat);
+    yarnTailGroup.add(bead);
+    yarnTailNodes.push(bead);
+  }
+  yarnTailGroup.visible = false;
+  houseRoot.add(yarnTailGroup);
 
   // =========================================================================
   // 4. LIVE 3D DEPTH-TESTED BILLBOARD FOR THE ORIGINAL FINE DOUDOU BUNNY!
@@ -1518,6 +1761,52 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   bunnyFloorShadow.rotation.x = -Math.PI * 0.5;
   bunnyFloorShadow.position.set(1.55, 0.068, 3.05);
   houseRoot.add(bunnyFloorShadow);
+
+  // =========================================================================
+  // 4b. SECOND LIVE 3D DEPTH-TESTED BILLBOARD FOR VISITING GARDEN GUEST FRIEND!
+  // =========================================================================
+  const guestCanvas = document.createElement('canvas');
+  guestCanvas.width = TEX_SIZE;
+  guestCanvas.height = TEX_SIZE;
+  const guestCtx = guestCanvas.getContext('2d')!;
+
+  const guestTex = new THREE.CanvasTexture(guestCanvas);
+  guestTex.colorSpace = THREE.SRGBColorSpace;
+  guestTex.generateMipmaps = false;
+  guestTex.minFilter = THREE.LinearFilter;
+  guestTex.magFilter = THREE.LinearFilter;
+
+  const guestPlaneMat = new THREE.MeshBasicMaterial({
+    map: guestTex,
+    transparent: true,
+    alphaTest: 0.03,
+    depthTest: true,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+  });
+
+  const guestAnchorGroup = new THREE.Group();
+  const guestPlane = new THREE.Mesh(new THREE.PlaneGeometry(PLANE_WORLD_SIZE, PLANE_WORLD_SIZE), guestPlaneMat);
+  guestPlane.position.set(0, FEET_LIFT_Y, 0.08);
+  guestAnchorGroup.add(guestPlane);
+  guestAnchorGroup.visible = false;
+  houseRoot.add(guestAnchorGroup);
+
+  const guestFloorShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.92, 0.92),
+    new THREE.MeshBasicMaterial({
+      map: shadowDiscTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  guestFloorShadow.rotation.x = -Math.PI * 0.5;
+  guestFloorShadow.position.set(GARDEN_GUEST_START[0], 0.056, GARDEN_GUEST_START[1]);
+  guestFloorShadow.visible = false;
+  houseRoot.add(guestFloorShadow);
 
   // =========================================================================
   // 5. FREE 360° ORBIT & PINCH / WHEEL ZOOM CONTROLS (NO VIEW LOCK!)
@@ -1847,6 +2136,39 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const nightBunnyTint = new THREE.Color(0xdcc2aa);
   const viewDir = new THREE.Vector3();
   const projVec = new THREE.Vector3();
+  const raycaster = new THREE.Raycaster();
+  const ndcVec = new THREE.Vector2();
+  const gardenGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.04);
+  const rayHitVec = new THREE.Vector3();
+  const guestWorldVec = new THREE.Vector3();
+  const yarnWorldVec = new THREE.Vector3();
+
+  const projectScreenToGardenGround = (clientX: number, clientY: number): { x: number; z: number } | null => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    ndcVec.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    raycaster.setFromCamera(ndcVec, camera);
+    const hit = raycaster.ray.intersectPlane(gardenGroundPlane, rayHitVec);
+    if (!hit) return null;
+    return { x: hit.x, z: hit.z };
+  };
+
+  const syncBunnyWorldPos = (x: number, z: number, yaw?: number) => {
+    curBunnyPos.set(x, 0.04, z);
+    goalBunnyPos.set(x, 0.04, z);
+    travelGoalX = x;
+    travelGoalZ = z;
+    travelWaypoints = [];
+    travelTotalDist = 0;
+    travelDistDone = 0;
+    isTraveling = false;
+    if (typeof yaw === 'number' && Number.isFinite(yaw)) {
+      curBunnyWorldYaw = yaw;
+    }
+  };
 
   const renderFrame = (params: ClayHomeFrameParams) => {
     const {
@@ -1860,6 +2182,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       hideInSceneBunny,
       bunnyVisible,
       bunnyWorldOverride,
+      bunnyWorldYawOverride,
       hopLiftY = 0,
       pose,
       coatId,
@@ -1868,6 +2191,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       wearsHat,
       heldFood,
       busProgress = 0,
+      guest = null,
+      yarnBall = null,
     } = params;
 
     animClock += dt;
@@ -1991,11 +2316,15 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       }
     }
 
-    // Smoothly swing wooden front door outward when Doudou hops out to catch the school bus!
+    // Smoothly swing wooden front door outward when Doudou hops out to catch the school bus OR into the courtyard garden!
     const wantFrontDoorOpen =
-      propKind === 'bus_cinema' || (isTraveling && curBunnyPos.x < -3.8 && curBunnyPos.z > 3.2);
+      propKind === 'bus_cinema' ||
+      (isTraveling && curBunnyPos.x < -3.6 && curBunnyPos.x > -6.1 && curBunnyPos.z > 2.2);
     frontDoorAngle = lerp(frontDoorAngle, wantFrontDoorOpen ? -1.35 : 0, 1 - Math.exp(-dt * 8.5));
     frontDoorPivot.rotation.y = frontDoorAngle;
+
+    // Hide the yellow school bus during afternoon courtyard garden play so view of the garden gate stays wide open!
+    busGroup.visible = activeRoomId !== 'garden_reward';
 
     // 5. Contextual 3D Clay Props Visibility & Animations
     donutBed.visible = propKind === 'wakeup_bed' || isSleepInMasterBed;
@@ -2038,6 +2367,9 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     let bunnyHiddenInsideBus = false;
     if (bunnyWorldOverride) {
       curBunnyPos.set(...bunnyWorldOverride);
+      if (typeof bunnyWorldYawOverride === 'number' && Number.isFinite(bunnyWorldYawOverride)) {
+        curBunnyWorldYaw = bunnyWorldYawOverride;
+      }
     } else if (propKind === 'bus_cinema' && !isTraveling) {
       const u = clamp(busProgress, 0, 1);
       if (u >= 0.34 && u < 0.62) {
@@ -2118,10 +2450,85 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       bunnyTex.needsUpdate = true;
     }
 
-    // 8. Render crisp 3D Soft-Clay Home + Original Fine Doudou Bunny!
+    // 7b. Render Visiting Garden Guest Animal 3D Billboard & 3D Soft-Clay Yarn Ball!
+    let guestScreenX: number | null = null;
+    let guestScreenY: number | null = null;
+    if (guest && guest.visible) {
+      guestWorldVec.set(guest.worldPos[0], guest.worldPos[1], guest.worldPos[2]);
+      guestAnchorGroup.position.set(
+        guestWorldVec.x,
+        guestWorldVec.y + (guest.hopLiftY ?? 0),
+        guestWorldVec.z
+      );
+      guestAnchorGroup.quaternion.copy(camera.quaternion);
+      guestAnchorGroup.scale.setScalar(worldBunnyMul);
+      guestAnchorGroup.visible = true;
+
+      guestFloorShadow.position.set(guestWorldVec.x, 0.056, guestWorldVec.z);
+      guestFloorShadow.scale.setScalar(worldBunnyMul * (guest.pose.shadow?.scale ?? 1));
+      guestFloorShadow.visible = true;
+
+      viewDir.subVectors(camera.position, guestWorldVec);
+      const camAzToGuest = Math.atan2(viewDir.x, viewDir.z);
+      const guestHoriz = Math.hypot(viewDir.x, viewDir.z);
+      const camElevToGuest = clamp(Math.atan2(viewDir.y, Math.max(0.05, guestHoriz)), 14 * DEG, 54 * DEG);
+
+      guestPlaneMat.color.copy(dayBunnyTint).lerp(nightBunnyTint, curNightMix);
+      guestCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+      const savedGuestYaw = guest.pose.root.yaw;
+      guest.pose.root.yaw = savedGuestYaw + guest.worldYaw - camAzToGuest;
+      withProjectionElev(camElevToGuest, () => {
+        drawGuestAnimal(guestCtx, guest.pose, {
+          x: BUNNY_TEX_X,
+          y: BUNNY_TEX_Y,
+          scale: BUNNY_TEX_SCALE,
+          guestId: guest.guestId,
+          shadow: false,
+          fx: true,
+        });
+      });
+      guest.pose.root.yaw = savedGuestYaw;
+      guestTex.needsUpdate = true;
+
+      projVec.set(guestWorldVec.x, guestWorldVec.y + 0.42, guestWorldVec.z).project(camera);
+      guestScreenX = (projVec.x * 0.5 + 0.5) * fullW;
+      guestScreenY = (-projVec.y * 0.5 + 0.5) * fullH;
+    } else {
+      guestAnchorGroup.visible = false;
+      guestFloorShadow.visible = false;
+    }
+
+    let yarnScreenX: number | null = null;
+    let yarnScreenY: number | null = null;
+    if (yarnBall && yarnBall.visible) {
+      yarnGroup.visible = true;
+      yarnGroup.position.set(yarnBall.x, 0, yarnBall.z);
+      yarnBallMeshGroup.rotation.set(yarnBall.rotX, 0, yarnBall.rotZ);
+
+      yarnTailGroup.visible = yarnBall.tail.length > 0;
+      for (let i = 0; i < YARN_TAIL_COUNT; i += 1) {
+        const pt = yarnBall.tail[Math.min(i, Math.max(0, yarnBall.tail.length - 1))];
+        if (pt) {
+          yarnTailNodes[i].visible = true;
+          yarnTailNodes[i].position.set(pt.x, 0.055, pt.z);
+        } else {
+          yarnTailNodes[i].visible = false;
+        }
+      }
+
+      yarnWorldVec.set(yarnBall.x, 0.18, yarnBall.z);
+      projVec.copy(yarnWorldVec).project(camera);
+      yarnScreenX = (projVec.x * 0.5 + 0.5) * fullW;
+      yarnScreenY = (-projVec.y * 0.5 + 0.5) * fullH;
+    } else {
+      yarnGroup.visible = false;
+      yarnTailGroup.visible = false;
+    }
+
+    // 8. Render crisp 3D Soft-Clay Home + Courtyard Garden + Original Fine Doudou Bunny & Guest Friend!
     renderer.render(scene, camera);
 
-    // 9. Project Doudou Bunny's exact screen pixel coordinate & apparent scale for pat-button leaps!
+    // 9. Project Doudou Bunny's exact screen pixel coordinate & apparent scale for pat-button leaps & garden taps!
     projVec.copy(curBunnyPos).project(camera);
     const bunnyScreenX = (projVec.x * 0.5 + 0.5) * fullW;
     const bunnyScreenY = (-projVec.y * 0.5 + 0.5) * fullH;
@@ -2137,6 +2544,10 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       bunnyScreenX,
       bunnyScreenY,
       bunnyScreenScale,
+      guestScreenX,
+      guestScreenY,
+      yarnScreenX,
+      yarnScreenY,
       camAz: camAzToBunny,
       camElev: camElevToBunny,
     };
@@ -2156,6 +2567,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       orbitOffsetPol = 0;
       orbitZoomMul = 1.0;
     },
+    projectScreenToGardenGround,
+    syncBunnyWorldPos,
     advanceNavigation,
     renderFrame,
     destroy() {
@@ -2165,6 +2578,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('wheel', onWheel);
       bunnyTex.dispose();
+      guestTex.dispose();
+      gardenGrassTex.dispose();
       woodFloorTex.dispose();
       bathTileTex.dispose();
       pubBathTileTex.dispose();

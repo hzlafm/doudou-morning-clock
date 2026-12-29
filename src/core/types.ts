@@ -14,6 +14,24 @@ export type OutfitVariantId = 'sunny_cardigan' | 'mint_cardigan' | 'sky_cardigan
 
 export type BunnyCoatId = 'sakura' | 'grey' | 'cream' | 'caramel';
 
+export type GardenGuestId =
+  | 'orange_cat'
+  | 'golden_dog'
+  | 'black_cat'
+  | 'pug_dog'
+  | 'brown_dog'
+  | 'dachshund_dog'
+  | 'hamster';
+
+export interface GardenGuestOption {
+  id: GardenGuestId;
+  label: string;
+  speciesKind: 'cat' | 'dog' | 'hamster';
+  swatchFill: string;
+  swatchAccent: string;
+  greetingNote: string;
+}
+
 export interface BunnyCoatOption {
   id: BunnyCoatId;
   label: string;
@@ -189,6 +207,8 @@ export interface DailySessionState {
   assignedStoryIndex: number;
   assignedOutfitId: OutfitVariantId;
   assignedBreakfastId: BreakfastVariantId;
+  rewardPlayCompleted?: boolean;
+  assignedGuestId?: GardenGuestId;
 }
 
 export interface ScheduleOverrideConfig {

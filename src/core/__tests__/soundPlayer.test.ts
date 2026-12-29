@@ -238,6 +238,7 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(storyAudio!.paused).toBe(false);
 
     soundPlayer.playRewardInteraction('bat', 'longpaopao');
+    soundPlayer.playGuestPetSound('orange_cat');
     await Promise.resolve();
     expect(MockAudio.instances.some((a) => a.src.includes('yarn_bat_'))).toBe(false);
     expect(storyAudio!.paused).toBe(false);

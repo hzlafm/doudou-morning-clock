@@ -25,6 +25,10 @@ import {
   CLAY_FLOOR_REGIONS,
   CLAY_NAV_NODES,
   CLAY_ROOM_SPECS,
+  GARDEN_BUNNY_START,
+  GARDEN_GUEST_START,
+  GARDEN_PLAY_BOUNDS,
+  GARDEN_YARN_START,
   planClayHomePath,
   resolveClayRoomForStage,
   shouldStayInCurrentRoomOnBoard,
@@ -36,6 +40,7 @@ import {
   BUILT_IN_MUSIC_TRACKS,
   BUNNY_COAT_OPTIONS,
   DEFAULT_EVENTS,
+  GARDEN_GUESTS,
   OUTFIT_VARIANTS,
   SYSTEM_AUDIO_KEYS,
   VOICE_PACKS,
@@ -320,8 +325,27 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
       resolveClayRoomForStage({ propKind: 'wakeup_bed', isNightDim: true, isRewardPlay: false, specialMode: 'night_sleep' })
     ).toBe('overview');
     expect(resolveClayRoomForStage({ propKind: 'none', isNightDim: false, isRewardPlay: true })).toBe(
-      'living_reward'
+      'garden_reward'
     );
+
+    // Outdoor Courtyard Garden playable lawn bounds & starting positions must stay strictly inside fence!
+    expect(GARDEN_PLAY_BOUNDS.maxX - GARDEN_PLAY_BOUNDS.minX).toBeGreaterThanOrEqual(3.5);
+    expect(GARDEN_PLAY_BOUNDS.maxZ - GARDEN_PLAY_BOUNDS.minZ).toBeGreaterThanOrEqual(3.2);
+    for (const [label, pt] of [
+      ['豆豆兔', GARDEN_BUNNY_START],
+      ['做客小伙伴', GARDEN_GUEST_START],
+      ['毛线球', GARDEN_YARN_START],
+    ] as const) {
+      expect(pt[0], `${label} 初始位置必须落在花园安全围栏内`).toBeGreaterThan(GARDEN_PLAY_BOUNDS.minX + 0.3);
+      expect(pt[0], `${label} 初始位置必须落在花园安全围栏内`).toBeLessThan(GARDEN_PLAY_BOUNDS.maxX - 0.3);
+      expect(pt[1], `${label} 初始位置必须落在花园安全围栏内`).toBeGreaterThan(GARDEN_PLAY_BOUNDS.minZ + 0.3);
+      expect(pt[1], `${label} 初始位置必须落在花园安全围栏内`).toBeLessThan(GARDEN_PLAY_BOUNDS.maxZ - 0.3);
+    }
+
+    // All 7 forest kindergarten guest friends must be defined with distinct ids & labels
+    expect(GARDEN_GUESTS).toHaveLength(7);
+    expect(new Set(GARDEN_GUESTS.map((g) => g.id)).size).toBe(7);
+    expect(new Set(GARDEN_GUESTS.map((g) => g.label)).size).toBe(7);
 
     // Every mapped room spec must have valid finite camera & bunny world coordinates
     for (const spec of Object.values(CLAY_ROOM_SPECS)) {
@@ -374,6 +398,20 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     expect(
       entryToBus.some(([x, z]) => Math.abs(x - -4.96) < 0.25 && z > 3.4 && z < 4.4),
       '从玄关出门坐校车必须经过入户大门门洞'
+    ).toBe(true);
+
+    // Living Room -> Outdoor Garden MUST route cleanly through front door & wooden garden gate (zero wall clipping!)
+    const livingToGarden = planClayHomePath(
+      [CLAY_ROOM_SPECS.living_reward.bunnyPos[0], CLAY_ROOM_SPECS.living_reward.bunnyPos[2]],
+      [CLAY_ROOM_SPECS.garden_reward.bunnyPos[0], CLAY_ROOM_SPECS.garden_reward.bunnyPos[2]]
+    );
+    expect(
+      livingToGarden.some(([x, z]) => Math.abs(x - -4.96) < 0.25 && z > 3.4 && z < 4.4),
+      '从客厅跑去小花园玩毛线球必须先推开入户大门出门'
+    ).toBe(true);
+    expect(
+      livingToGarden.some(([x, z]) => Math.abs(x - -5.98) < 0.25 && Math.abs(z - 2.02) < 0.25),
+      '从家门口进花园必须经过白色围栏上的花园木拱门'
     ).toBe(true);
 
     // Non-overlapping floor partition guard: zero coplanar floor overlaps -> zero floor Z-fighting!
@@ -445,6 +483,11 @@ describe('实时三维立体豆豆兔舞台与质量守卫检查', () => {
     expect(appCode, '主屏必须支持下午准点 2 分钟毛线球奖励互动').toContain(
       'rewardPlayActive={rewardPlayActive}'
     );
+    const afterLoadedReturn = appCode.split('if (!loaded) {')[1] ?? '';
+    expect(
+      /\buse(State|Effect|Memo|Callback|Ref)\s*\(/.test(afterLoadedReturn),
+      'src/App.tsx 禁止在 if (!loaded) 提前返回之后调用任何 React Hook（会触发 React Error #310 白屏崩溃）'
+    ).toBe(false);
 
     expect(recorderCode, '录音 Hook 必须暴露等待麦克风权限状态与实时倒计时秒数').toContain(
       'isRequestingPermission'

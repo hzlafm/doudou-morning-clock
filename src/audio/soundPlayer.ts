@@ -5,6 +5,7 @@ import type {
   ChildProfile,
   EventDefinition,
   EventMusicConfig,
+  GardenGuestId,
   OutfitVariantId,
   PromptSlot,
   SystemVoiceCueKey,
@@ -683,6 +684,7 @@ class SoundPlayer {
   }
 
   private lastYarnPlayChatterAtMs = 0;
+  private lastGuestSoundAtMs = 0;
 
   enqueueCues(
     cues: VoiceCue[],
@@ -832,6 +834,100 @@ class SoundPlayer {
       },
     });
     void this.drainQueue();
+  }
+
+  /**
+   * Original gentle WebAudio synth voices for garden guest friends (cat / dog / hamster).
+   * - Strictly silent while a 30s adventure story or Doudou voice clip is playing.
+   * - Calm 2.2s cooldown so repeated taps stay pleasant and storybook-soft.
+   */
+  playGuestPetSound(guestId: GardenGuestId): void {
+    if (this.activeStoryKey !== null) return;
+    if (this.isPlaying || this.currentAudio !== null) return;
+    const nowMs = Date.now();
+    if (nowMs - this.lastGuestSoundAtMs < 2200) return;
+    this.lastGuestSoundAtMs = nowMs;
+
+    try {
+      this.unlockAudioOnUserGesture();
+      if (!this.audioCtx) return;
+      const ctx = this.audioCtx;
+      const now = ctx.currentTime;
+
+      if (guestId === 'orange_cat' || guestId === 'black_cat') {
+        // Soft melodic storybook "mew~"
+        const base = guestId === 'orange_cat' ? 560 : 510;
+        const osc = ctx.createOscillator();
+        const overtone = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        overtone.type = 'sine';
+        osc.frequency.setValueAtTime(base * 0.92, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.38, now + 0.13);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.86, now + 0.34);
+        overtone.frequency.setValueAtTime(base * 1.84, now);
+        overtone.frequency.exponentialRampToValueAtTime(base * 2.76, now + 0.13);
+        overtone.frequency.exponentialRampToValueAtTime(base * 1.72, now + 0.34);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1650, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.075, now + 0.045);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+        osc.connect(filter);
+        overtone.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        overtone.start(now);
+        osc.stop(now + 0.38);
+        overtone.stop(now + 0.38);
+      } else if (guestId === 'hamster') {
+        // Tiny cheerful double "squeak-squeak!"
+        [0, 0.13].forEach((offset, i) => {
+          const t = now + offset;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const f0 = i === 0 ? 1180 : 1320;
+          osc.frequency.setValueAtTime(f0, t);
+          osc.frequency.exponentialRampToValueAtTime(f0 * 1.36, t + 0.045);
+          osc.frequency.exponentialRampToValueAtTime(f0 * 1.06, t + 0.09);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(0.055, t + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.11);
+        });
+      } else {
+        // Friendly playful puppy "arf!" (warm pitch for golden/brown, peppy higher pitch for pug/dachshund)
+        const isSmallDog = guestId === 'pug_dog' || guestId === 'dachshund_dog';
+        const fStart = isSmallDog ? 360 : 275;
+        const fPeak = isSmallDog ? 520 : 390;
+        const fEnd = isSmallDog ? 260 : 200;
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(fStart, now);
+        osc.frequency.exponentialRampToValueAtTime(fPeak, now + 0.05);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, now + 0.17);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1250, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.095, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+      }
+    } catch {
+      // Ignore WebAudio block
+    }
   }
 
   async playStoryTrack(

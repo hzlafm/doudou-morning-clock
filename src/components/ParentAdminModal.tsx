@@ -19,9 +19,11 @@ import {
   DEFAULT_BUNNY_COAT_ID,
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WAKEUP_MUSIC_ID,
+  GARDEN_GUESTS,
   getEventMusicTitle,
   VOICE_PACKS,
 } from '../core/defaults';
+import { getUnlockedGardenGuests } from '../core/sessionEngine';
 import { formatDateKey, getTomorrowDateKey } from '../core/holidayCalendar';
 import {
   compressAndStripPhotoExif,
@@ -1340,6 +1342,36 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 >
                   手动 -1 颗星
                 </button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: '#f5faee',
+                border: '1px solid #d5e8c2',
+                fontSize: 13,
+                color: '#466138',
+                lineHeight: 1.55,
+              }}
+            >
+              <strong>
+                小花园做客小伙伴（每准点出门 1 天解锁 1 位）：已解锁{' '}
+                {getUnlockedGardenGuests(ledger.onTimeDaysCount).length} / {GARDEN_GUESTS.length} 位
+              </strong>
+              <div style={{ marginTop: 4, color: '#5f7651' }}>
+                {getUnlockedGardenGuests(ledger.onTimeDaysCount).length > 0
+                  ? `已认识：${getUnlockedGardenGuests(ledger.onTimeDaysCount)
+                      .map((g) => g.label)
+                      .join('、')}${
+                      getUnlockedGardenGuests(ledger.onTimeDaysCount).length < GARDEN_GUESTS.length
+                        ? `（下次准点解锁：${
+                            GARDEN_GUESTS[getUnlockedGardenGuests(ledger.onTimeDaysCount).length].label
+                          }）`
+                        : '（全部 7 位森林幼儿园小伙伴都集齐啦！）'
+                    }`
+                  : `首次准点出门即可解锁第 1 位来花园玩毛线球的小伙伴「${GARDEN_GUESTS[0].label}」，可在“彩排与故事试听”里随时提前预览全部 7 位。`}
               </div>
             </div>
 

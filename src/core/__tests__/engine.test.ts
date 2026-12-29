@@ -11,6 +11,7 @@ import {
   DEFAULT_VOICE_PACK_ID,
   DEFAULT_WAKEUP_MUSIC_ID,
   DEFAULT_WISHES,
+  GARDEN_GUESTS,
   getEventMusicTitle,
   OUTFIT_VARIANTS,
   resolveEventStageCaption,
@@ -34,7 +35,10 @@ import {
 import {
   completeEvent,
   createInitialDailySession,
+  cycleRehearsalGuest,
   cycleRehearsalVariants,
+  getUnlockedGardenGuests,
+  markRewardPlayCompleted,
   parentAbortSession,
   parentAddTwoMinutes,
   parentRestoreCompletedEvent,
@@ -43,6 +47,7 @@ import {
   reconcileSessionWithFlow,
   reconcileSessionWithSchedule,
   recordStoryPlayed,
+  resolveDailyGardenGuest,
   resolveScreenPhase,
   returnToBoard,
   selectEventFromBoard,
@@ -809,5 +814,62 @@ describe('账本调整、愿望非空与家庭备份校验', () => {
     const upgraded = parseAndValidateBackupJson(JSON.stringify(legacySessionBackup));
     expect(upgraded.bundle.dailySession?.assignedOutfitId).toBe(s1.assignedOutfitId);
     expect(upgraded.bundle.dailySession?.assignedBreakfastId).toBe(s1.assignedBreakfastId);
+    expect(upgraded.bundle.dailySession?.rewardPlayCompleted).toBe(false);
+  });
+
+  it('小花园做客小伙伴按准点天数解锁（1天1位、7天集齐）、每日稳定轮换、真实限玩持久落盘且彩排支持轮流检阅全部7位', () => {
+    expect(getUnlockedGardenGuests(0)).toHaveLength(0);
+    expect(getUnlockedGardenGuests(1).map((g) => g.id)).toEqual(['orange_cat']);
+    expect(getUnlockedGardenGuests(3).map((g) => g.id)).toEqual(['orange_cat', 'golden_dog', 'black_cat']);
+    expect(getUnlockedGardenGuests(7)).toHaveLength(7);
+    expect(getUnlockedGardenGuests(20)).toHaveLength(7);
+
+    // Brand-new unlocked friend visits first on debut day
+    const debutDay3 = resolveDailyGardenGuest('2026-04-15', 3, true);
+    expect(debutDay3.guest.id).toBe('black_cat');
+    expect(debutDay3.isNewFriendToday).toBe(true);
+    expect(debutDay3.unlockedCount).toBe(3);
+
+    // Same date always yields the exact same visitor (no flicker across refreshes)
+    const repeatA = resolveDailyGardenGuest('2026-04-16', 7, false);
+    const repeatB = resolveDailyGardenGuest('2026-04-16', 7, false);
+    expect(repeatA.guest.id).toBe(repeatB.guest.id);
+
+    // Rehearsal guest cycling visits all 7 distinct guest friends cleanly
+    let cur = GARDEN_GUESTS[0].id;
+    const seen = new Set<string>();
+    for (let i = 0; i < 7; i += 1) {
+      seen.add(cur);
+      cur = cycleRehearsalGuest(cur);
+    }
+    expect(seen.size).toBe(7);
+    expect(cur).toBe(GARDEN_GUESTS[0].id);
+
+    // Real session persists rewardPlayCompleted + assignedGuestId; rehearsal session is never mutated
+    const real = createInitialDailySession('2026-04-16', false);
+    const played = markRewardPlayCompleted(real, 'pug_dog');
+    expect(played.rewardPlayCompleted).toBe(true);
+    expect(played.assignedGuestId).toBe('pug_dog');
+
+    const reh = createInitialDailySession('2026-04-16', true);
+    expect(markRewardPlayCompleted(reh, 'pug_dog')).toBe(reh);
+
+    // Backup round-trip preserves rewardPlayCompleted & assignedGuestId
+    const backup = {
+      schemaVersion: 1,
+      exportedAt: '2026-12-29T17:00:00.000Z',
+      bundle: {
+        profile: DEFAULT_PROFILE,
+        events: DEFAULT_EVENTS,
+        flow: DEFAULT_MORNING_FLOW,
+        schedule: DEFAULT_SCHEDULE_OVERRIDE,
+        ledger: { ...DEFAULT_STAR_LEDGER, onTimeDaysCount: 4 },
+        wishes: DEFAULT_WISHES,
+        dailySession: played,
+      },
+    };
+    const parsed = parseAndValidateBackupJson(JSON.stringify(backup));
+    expect(parsed.bundle.dailySession?.rewardPlayCompleted).toBe(true);
+    expect(parsed.bundle.dailySession?.assignedGuestId).toBe('pug_dog');
   });
 });

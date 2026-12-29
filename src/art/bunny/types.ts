@@ -1,4 +1,10 @@
-import type { BreakfastVariantId, BunnyCoatId, OutfitVariantId, SceneId } from '../../core/types';
+import type {
+  BreakfastVariantId,
+  BunnyCoatId,
+  GardenGuestId,
+  OutfitVariantId,
+  SceneId,
+} from '../../core/types';
 
 export type SpecialSceneMode =
   | 'wake_ready'
@@ -154,10 +160,16 @@ export interface DoudouBunnySceneProps {
   alertPulseId?: number;
   /** Button-patting command triggered whenever child taps an option/button */
   patCommand?: PatCommand | null;
-  /** Afternoon on-time 2-minute reward playground mode (unlocks yarn ball, roll, spinFall) */
+  /** Afternoon on-time 2-minute reward playground mode (runs outside to 3D garden with guest friend!) */
   rewardPlayActive?: boolean;
-  /** Called when bunny settles down after 2-minute reward ends */
+  /** Today's visiting forest kindergarten friend in the garden */
+  guestId?: GardenGuestId;
+  /** Called once Doudou Bunny hops out the front door and arrives on the garden lawn */
+  onGardenArrived?: () => void;
+  /** Called when bunny finishes farewell & returns to living room rug to rest */
   onRewardPlayEnd?: () => void;
   /** Called during 2-minute afternoon yarn reward when bunny bats yarn, gets petted, rolls, or gets dizzy */
   onRewardInteraction?: (kind: 'bat' | 'pet' | 'roll' | 'dizzy') => void;
+  /** Called when child taps or interacts with the visiting guest animal in the garden */
+  onGuestInteraction?: (guestId: GardenGuestId) => void;
 }
