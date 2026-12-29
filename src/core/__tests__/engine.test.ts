@@ -577,15 +577,18 @@ describe('账本调整、愿望非空与家庭备份校验', () => {
           ...legacyBackup,
           bundle: {
             ...legacyBackup.bundle,
-            profile: { ...DEFAULT_PROFILE, voicePackId: 'yunxia' },
+            profile: { ...DEFAULT_PROFILE, voicePackId: 'longjielidou' },
           },
         })
       ).bundle.profile.voicePackId
-    ).toBe('yunxia');
+    ).toBe('longjielidou');
 
-    // Legacy backups without voicePackId or with unknown voicePackId safely fall back to default
-    expect(VOICE_PACKS).toHaveLength(6);
+    // Legacy backups without voicePackId or with retired/unknown voicePackId safely fall back to default
+    expect(VOICE_PACKS).toHaveLength(4);
     expect(normalizeProfile({ childNickname: '朵朵' }).voicePackId).toBe(DEFAULT_VOICE_PACK_ID);
+    expect(
+      normalizeProfile({ childNickname: '朵朵', voicePackId: 'yunxia' as never }).voicePackId
+    ).toBe(DEFAULT_VOICE_PACK_ID);
     expect(
       normalizeProfile({ childNickname: '朵朵', voicePackId: 'unknown' as never }).voicePackId
     ).toBe(DEFAULT_VOICE_PACK_ID);

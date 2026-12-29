@@ -212,46 +212,24 @@ export const VOICE_PACKS: VoicePackOption[] = [
   {
     id: 'longpaopao',
     label: '龙泡泡 · 软糯卡通',
-    description: '软糯可爱的 5 岁小动物卡通音，支持全套 184 条随机互动台词',
+    description: '软糯可爱的 5 岁小动物卡通音，含全套 184 条随机互动台词',
+  },
+  {
+    id: 'longjielidou',
+    label: '龙杰力豆 · 天真男童',
+    description: '活泼俏皮的 5 岁天真男童音，含全套 184 条随机互动台词',
   },
   {
     id: 'zhiying',
     label: '知颖 · 软萌童声',
-    description: '软萌清甜的童声陪伴，支持全套 184 条随机互动台词',
+    description: '软萌清甜的童声陪伴，含全套 184 条随机互动台词',
   },
   {
-    id: 'xiaoxiao',
-    label: '温柔女声',
-    description: '温和亲切，像幼儿园老师轻轻陪伴（经典通用版）',
-  },
-  {
-    id: 'xiaoyi',
-    label: '活泼女声',
-    description: '灵动甜美，讲探险故事更有起伏（经典通用版）',
-  },
-  {
-    id: 'yunxia',
-    label: '可爱童声',
-    description: '活泼童声陪伴（经典通用版）',
-  },
-  {
-    id: 'yunxi',
-    label: '温暖男声',
-    description: '温和阳光，像大哥哥或爸爸陪伴（经典通用版）',
+    id: 'zhiqi',
+    label: '知琪 · 温柔女声',
+    description: '清澈温柔的姐姐音，讲放学故事与日常陪伴更安心',
   },
 ];
-
-export const SYSTEM_AUDIO_KEYS = [
-  'sys_sound_test',
-  'sys_board_idle_ask',
-  'sys_deadline_10m',
-  'sys_deadline_5m',
-  'sys_tight_schedule_cheer',
-  'sys_overtime_gentle',
-  'sys_toilet_8m_check',
-  'sys_depart_ontime',
-  'sys_depart_late',
-] as const;
 
 export const DEFAULT_EVENTS: EventDefinition[] = [
   {

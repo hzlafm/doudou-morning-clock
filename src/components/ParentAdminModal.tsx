@@ -1648,7 +1648,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
             <div className="ui-section-card">
               <div className="ui-section-title">
-                语音音色（6 套离线自然人声，含龙泡泡 / 知颖两套可爱卡通全流程语音包，点一下即切换并试听）
+                语音音色（4 套 184 条离线自然人声，点一下即切换并试听）
               </div>
               <div className="voice-pack-grid">
                 {VOICE_PACKS.map((vp) => {
@@ -1701,7 +1701,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                   placeholder="例如：朵朵"
                 />
                 <div style={{ fontSize: 12.5, color: '#8a756d', marginTop: 6 }}>
-                  已内置 6 套离线自然人声语音包（龙泡泡与知颖含全套 184 条随机互动台词与 20 篇故事），随时可切。
+                  已内置 4 套全量离线自然人声语音包（龙泡泡、龙杰力豆、知颖、知琪，均含 184 条随机互动台词与 20 篇故事），随时可切。
                 </div>
               </div>
 

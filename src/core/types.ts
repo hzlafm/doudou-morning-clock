@@ -228,11 +228,9 @@ export interface WishItem {
 
 export type VoicePackId =
   | 'longpaopao'
+  | 'longjielidou'
   | 'zhiying'
-  | 'xiaoxiao'
-  | 'xiaoyi'
-  | 'yunxia'
-  | 'yunxi';
+  | 'zhiqi';
 
 export interface VoicePackOption {
   id: VoicePackId;

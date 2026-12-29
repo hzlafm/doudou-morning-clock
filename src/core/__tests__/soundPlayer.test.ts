@@ -172,8 +172,8 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(soundPlayer.getState().previewingMusicKey).toBeNull();
   });
 
-  it('龙泡泡/知颖按当天衣服与早点选对应台词、连续抽签不连撞，且兼容旧版 4 套音色包', async () => {
-    // 1. Outfit-aware dress start + breakfast-aware start on zhiying
+  it('4 套全量音色均按当天衣服与早点选对应台词、且连续抽签不连撞', async () => {
+    // 1. Outfit-aware dress start + breakfast-aware start on zhiying & longjielidou
     const zhiyingProfile = { ...DEFAULT_PROFILE, voicePackId: 'zhiying' as const };
     soundPlayer.enqueueCues(
       [{ kind: 'event_prompt', eventId: 'dress', slot: 'start', prependNickname: false }],
@@ -189,42 +189,43 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(dressAudio).toBeDefined();
     dressAudio!.finish();
 
+    const jielidouProfile = { ...DEFAULT_PROFILE, voicePackId: 'longjielidou' as const };
     soundPlayer.enqueueCues(
       [{ kind: 'event_prompt', eventId: 'breakfast', slot: 'start', prependNickname: false }],
-      zhiyingProfile,
+      jielidouProfile,
       eventsMap,
       { interruptPrevious: true, context: { outfitId: 'mint_cardigan', breakfastId: 'milk_toast' } }
     );
     await Promise.resolve();
     await Promise.resolve();
     const breakfastAudio = MockAudio.instances.find((a) =>
-      /audio\/zhiying\/breakfast_start_apple_[1-2]\.mp3$/.test(a.src)
+      /audio\/longjielidou\/breakfast_start_apple_[1-2]\.mp3$/.test(a.src)
     );
     expect(breakfastAudio).toBeDefined();
     breakfastAudio!.finish();
 
     // 2. Anti-repeat picker never picks the exact same line twice in a row
-    let prev = voicePoolPicker.pick('sys_sound_test', 'longpaopao');
+    let prev = voicePoolPicker.pick('sys_sound_test');
     for (let i = 0; i < 8; i += 1) {
-      const next = voicePoolPicker.pick('sys_sound_test', 'longpaopao');
+      const next = voicePoolPicker.pick('sys_sound_test');
       expect(next).not.toBe(prev);
       prev = next;
     }
 
-    // 3. Classic legacy pack cleanly falls back to legacy 48-clip filenames
-    const legacyProfile = { ...DEFAULT_PROFILE, voicePackId: 'xiaoxiao' as const };
+    // 3. zhiqi pack also uses full 184-line filenames
+    const zhiqiProfile = { ...DEFAULT_PROFILE, voicePackId: 'zhiqi' as const };
     soundPlayer.enqueueCues(
       [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start', prependNickname: false }],
-      legacyProfile,
+      zhiqiProfile,
       eventsMap,
       { interruptPrevious: true }
     );
     await Promise.resolve();
     await Promise.resolve();
-    const legacyAudio = MockAudio.instances.find((a) =>
-      a.src.endsWith('audio/xiaoxiao/wakeup_start.mp3')
+    const zhiqiAudio = MockAudio.instances.find((a) =>
+      /audio\/zhiqi\/wakeup_start_[1-4]\.mp3$/.test(a.src)
     );
-    expect(legacyAudio).toBeDefined();
+    expect(zhiqiAudio).toBeDefined();
   });
 
   it('毛线球互动在播 30 秒故事时自动静音绝不打断故事，平时互动遵守 12 秒冷却', async () => {

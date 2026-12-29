@@ -35,11 +35,24 @@ VOICE_CONFIGS = {
         "model": "sambert-zhiying-v1",
         "sample_rate": 16000,
     },
+    "zhiqi": {
+        "label": "知琪（温柔女声）",
+        "kind": "sambert_ws",
+        "model": "sambert-zhiqi-v1",
+        "sample_rate": 48000,
+    },
     "longpaopao": {
         "label": "龙泡泡（软糯可爱）",
         "kind": "qwen_http",
         "model": "qwen-audio-3.0-tts-flash",
         "voice": "longpaopao_v3.6",
+        "sample_rate": 24000,
+    },
+    "longjielidou": {
+        "label": "龙杰力豆（天真男童）",
+        "kind": "qwen_http",
+        "model": "qwen-audio-3.0-tts-flash",
+        "voice": "longjielidou_v3.6",
         "sample_rate": 24000,
     },
 }
@@ -259,6 +272,7 @@ async def record_packs(
 def main():
     parser = argparse.ArgumentParser(description="Record Guaiguai Bunny voices via Aliyun Bailian.")
     parser.add_argument("--only", nargs="+", choices=list(VOICE_CONFIGS.keys()), default=list(VOICE_CONFIGS.keys()))
+    parser.add_argument("--keys", nargs="+", default=None, help="Only record specific audio keys.")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--limit", type=int, default=None)
@@ -268,6 +282,12 @@ def main():
     args = parser.parse_args()
 
     entries = parse_script(SCRIPT_MD)
+    if args.keys:
+        missing_keys = [k for k in args.keys if k not in entries]
+        if missing_keys:
+            print(f"ERROR: unknown keys: {missing_keys}", file=sys.stderr)
+            sys.exit(2)
+        entries = {k: entries[k] for k in args.keys}
     total_chars = sum(len(v) for v in entries.values())
     print(f"Parsed {len(entries)} lines ({total_chars} chars) from {SCRIPT_MD.name}")
     if args.dry_run:

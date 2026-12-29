@@ -14,7 +14,6 @@ import type {
 } from '../core/types';
 import { loadAudioBlob } from '../storage/localDb';
 import {
-  isFullScriptVoicePack,
   resolveBreakfastStartPool,
   resolveDressStartPool,
   voicePoolPicker,
@@ -707,7 +706,6 @@ class SoundPlayer {
     }
     const token = this.playbackToken;
     const voicePackId = profile.voicePackId || DEFAULT_VOICE_PACK_ID;
-    const isRichPack = isFullScriptVoicePack(voicePackId);
 
     for (const cue of cues) {
       this.queue.push({
@@ -721,8 +719,6 @@ class SoundPlayer {
             // Rule 3: Keep celebration chime for completion; skip repetitive ding-dong on normal speech
             if (cue.slot === 'done') {
               this.playGentleChime('celebrate');
-            } else if (!isRichPack) {
-              this.playGentleChime('chime');
             }
 
             // 1. If parent recorded full custom prompt for this slot, play it directly (bunny listens without lip-sync)
@@ -732,21 +728,9 @@ class SoundPlayer {
             }
             if (token !== this.playbackToken) return;
 
-            // 2. Resolve pool key (anti-repeat random line on rich packs, legacy single clip on classic packs)
+            // 2. Resolve pool key (anti-repeat random line across all 4 full-script voice packs)
             const poolId = resolveEventPoolId(ev, cue.slot, cue.mode, options?.context);
-            let prepackagedKey: string | null = poolId
-              ? voicePoolPicker.pick(poolId, voicePackId)
-              : null;
-            if (!prepackagedKey && !isRichPack) {
-              prepackagedKey =
-                cue.slot === 'start'
-                  ? ev.prompts.startKey ?? null
-                  : cue.slot === 'mid'
-                  ? ev.prompts.midKey ?? null
-                  : cue.slot === 'lastMin'
-                  ? ev.prompts.lastMinKey ?? null
-                  : ev.prompts.doneKey ?? null;
-            }
+            const prepackagedKey: string | null = poolId ? voicePoolPicker.pick(poolId) : null;
 
             // Rule 6: Parent 3s nickname audio plays with bunny listening (isSpeech=false)
             let spokeNickname = false;
@@ -769,16 +753,8 @@ class SoundPlayer {
               return;
             }
             const poolId = SYSTEM_CUE_TO_POOL[cue.cueKey];
-            const audioKey = poolId ? voicePoolPicker.pick(poolId, voicePackId) : null;
-
-            // Action resume on legacy 48-clip packs gracefully falls back to a soft chime
-            if (!audioKey) {
-              if (cue.cueKey === 'action_resume') {
-                this.playGentleChime('chime');
-                await this.waitCancellable(480, token);
-              }
-              return;
-            }
+            const audioKey = poolId ? voicePoolPicker.pick(poolId) : null;
+            if (!audioKey) return;
 
             const chimeKind = shouldPlayChimeForSystemCue(cue.cueKey);
             if (chimeKind) {
@@ -806,7 +782,6 @@ class SoundPlayer {
     voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID
   ): void {
     if (this.activeStoryKey !== null) return;
-    if (!isFullScriptVoicePack(voicePackId)) return;
 
     const isChatter = kind === 'bat' || kind === 'pet' || kind === 'roll' || kind === 'dizzy';
     const now = Date.now();
@@ -822,8 +797,7 @@ class SoundPlayer {
     }
 
     const poolId: VoicePoolId = `yarn_${kind}`;
-    const audioKey = voicePoolPicker.pick(poolId, voicePackId);
-    if (!audioKey) return;
+    const audioKey = voicePoolPicker.pick(poolId);
 
     const token = this.playbackToken;
     this.queue.push({
@@ -951,8 +925,7 @@ class SoundPlayer {
   }
 
   playStoryEndFarewell(voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID): void {
-    const audioKey = voicePoolPicker.pick('story_end', voicePackId);
-    if (!audioKey) return;
+    const audioKey = voicePoolPicker.pick('story_end');
     const token = this.playbackToken;
     this.queue.push({
       token,
@@ -970,7 +943,7 @@ class SoundPlayer {
     const token = this.playbackToken;
     this.previewingVoiceId = voicePackId;
     this.emitState();
-    const testKey = voicePoolPicker.pick('sys_sound_test', voicePackId) ?? 'sys_sound_test';
+    const testKey = voicePoolPicker.pick('sys_sound_test');
     const ok = await this.playPrepackagedFile(testKey, voicePackId, token, onStarted);
     if (token === this.playbackToken) {
       this.previewingVoiceId = null;
@@ -991,7 +964,7 @@ class SoundPlayer {
       await this.playBlobIdIfExists(profile.nicknameAudioId, token, false);
     }
     if (token !== this.playbackToken) return false;
-    const testKey = voicePoolPicker.pick('sys_sound_test', voicePackId) ?? 'sys_sound_test';
+    const testKey = voicePoolPicker.pick('sys_sound_test');
     const ok = await this.playPrepackagedFile(testKey, voicePackId, token);
     if (token === this.playbackToken) {
       this.previewingVoiceId = null;

@@ -171,7 +171,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             1 分钟设好乖乖柚小家
           </h2>
           <p className="modal-subtitle">
-            所有录音、照片与作息均保存在本机，断网也能完整使用。内置 6 套离线自然人声语音包（含龙泡泡、知颖两套 184 条可爱卡通音色），随时可换。
+            所有录音、照片与作息均保存在本机，断网也能完整使用。内置 4 套 184 条离线自然人声语音包（龙泡泡、龙杰力豆、知颖、知琪），随时可换。
           </p>
         </div>
 

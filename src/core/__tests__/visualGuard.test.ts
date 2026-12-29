@@ -43,13 +43,9 @@ import {
   DEFAULT_EVENTS,
   GARDEN_GUESTS,
   OUTFIT_VARIANTS,
-  SYSTEM_AUDIO_KEYS,
   VOICE_PACKS,
 } from '../defaults';
-import {
-  FULL_SCRIPT_SHORT_AUDIO_KEYS,
-  isFullScriptVoicePack,
-} from '../../audio/voiceCatalog';
+import { FULL_SCRIPT_SHORT_AUDIO_KEYS } from '../../audio/voiceCatalog';
 import { normalizeEvents, normalizeProfile } from '../bundleValidation';
 import type { SceneId } from '../types';
 
@@ -605,17 +601,10 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     ).toContain('startingRehearsalRef');
   });
 
-  it('离线自然人声语音包守卫：龙泡泡与知颖全套 184 段 + 经典 4 套 48 段 MP3 齐全、合法且严禁混入机械系统朗读回退音频', () => {
-    const eventAudioKeys = DEFAULT_EVENTS.flatMap((ev) =>
-      [ev.prompts.startKey, ev.prompts.midKey, ev.prompts.lastMinKey, ev.prompts.doneKey].filter(
-        (k): k is string => Boolean(k)
-      )
-    );
+  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 736 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
     const storyAudioKeys = ADVENTURE_STORIES.map((s) => s.audioKey);
-    const legacyRequiredKeys = [...SYSTEM_AUDIO_KEYS, ...eventAudioKeys, ...storyAudioKeys];
-    expect(legacyRequiredKeys).toHaveLength(48);
-
     const fullRequiredKeys = [...FULL_SCRIPT_SHORT_AUDIO_KEYS, ...storyAudioKeys];
+    expect(VOICE_PACKS).toHaveLength(4);
     expect(fullRequiredKeys).toHaveLength(184);
 
     const rootMp3s = fs
@@ -626,14 +615,12 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       '检测到旧版根目录机械语音残留文件，请删除 public/audio/*.mp3 并统一使用分音色目录 public/audio/<voicePackId>/*.mp3'
     ).toHaveLength(0);
 
-    const generatorScript = fs.readFileSync(
-      path.join(ROOT_DIR, 'scripts/generate_audio.py'),
-      'utf8'
-    );
-    expect(
-      generatorScript,
-      'scripts/generate_audio.py 禁止保留 macOS Tingting 机械朗读回退逻辑，请保持纯自然人声合成并在失败时报错'
-    ).not.toContain('Tingting');
+    for (const retiredPack of ['xiaoxiao', 'xiaoyi', 'yunxia', 'yunxi']) {
+      expect(
+        fs.existsSync(path.join(AUDIO_DIR, retiredPack)),
+        `检测到已下线的旧版语音目录 public/audio/${retiredPack}，请移除`
+      ).toBe(false);
+    }
 
     const bailianScript = fs.readFileSync(
       path.join(ROOT_DIR, 'scripts/record_bailian_voices.py'),
@@ -646,9 +633,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
 
     for (const pack of VOICE_PACKS) {
       const packDir = path.join(AUDIO_DIR, pack.id);
-      const isRichPack = isFullScriptVoicePack(pack.id);
-      const requiredKeys = isRichPack ? fullRequiredKeys : legacyRequiredKeys;
-      // zhiying uses native 16kHz Aliyun Sambert neural voice; longpaopao & classic packs are >= 24kHz
+      // zhiying is native 16kHz Sambert; zhiqi is 48kHz Sambert; longpaopao & longjielidou are 24kHz Qwen-Audio
       const minSampleRate = pack.id === 'zhiying' ? 16_000 : 24_000;
 
       expect(
@@ -656,7 +641,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
         `缺少自然人声语音包目录 public/audio/${pack.id}`
       ).toBe(true);
 
-      for (const key of requiredKeys) {
+      for (const key of fullRequiredKeys) {
         const fullPath = path.join(packDir, `${key}.mp3`);
         expect(
           fs.existsSync(fullPath),
@@ -668,14 +653,6 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
           bytes.length,
           `语音文件过小或为空：public/audio/${pack.id}/${key}.mp3，请重新生成`
         ).toBeGreaterThan(3_000);
-
-        if (!isRichPack) {
-          const headerAscii = String.fromCharCode(...bytes.slice(0, Math.min(256, bytes.length)));
-          expect(
-            headerAscii.includes('Lavf'),
-            `检测到疑似 ffmpeg 转码的机械系统朗读音频（Lavf）：public/audio/${pack.id}/${key}.mp3`
-          ).toBe(false);
-        }
 
         const sampleRate = parseFirstMp3SampleRate(bytes);
         expect(
@@ -787,7 +764,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       'src/components/ParentAdminModal.tsx',
       'src/core/defaults.ts',
       'src/art/bunny/clayTextures.ts',
-      'scripts/generate_audio.py',
+      'scripts/record_bailian_voices.py',
     ];
     for (const rel of brandCheckedFiles) {
       const content = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
