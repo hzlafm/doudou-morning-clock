@@ -230,7 +230,7 @@ body,
   border-color: rgba(255, 255, 255, 0.28);
 }
 
-/* Full-Bleed Pure-Vector 3D Live Doudou Bunny Theater Stage */
+/* Full-Bleed Soft-Clay 3D Real-Home Dollhouse + Live Doudou Bunny Theater Stage */
 .bunny-stage-bg {
   position: absolute;
   inset: 0;
@@ -238,10 +238,15 @@ body,
   height: 100%;
   display: block;
   z-index: 0;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
 }
 
-/* Strictly unlock pointer interaction ONLY during the 2-minute afternoon on-time reward */
+.bunny-stage-bg:active {
+  cursor: grabbing;
+}
+
 .bunny-stage-bg.is-reward-play {
   pointer-events: auto;
   cursor: grab;
