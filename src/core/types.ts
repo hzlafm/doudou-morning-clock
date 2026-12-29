@@ -1,6 +1,6 @@
 export type EventRole = 'required' | 'on_demand';
 
-export type EventAudioMode = 'companion' | 'gentle_no_rush' | 'silent';
+export type EventAudioMode = 'companion' | 'gentle_no_rush';
 
 export type SceneId =
   | 'bed_wakeup'
@@ -8,7 +8,10 @@ export type SceneId =
   | 'sink_wash'
   | 'toilet_sit'
   | 'table_breakfast'
-  | 'door_shoes';
+  | 'door_shoes'
+  | 'dinner_handwash'
+  | 'table_dinner'
+  | 'dinner_rinse';
 
 export type OutfitVariantId = 'sunny_cardigan' | 'mint_cardigan' | 'sky_cardigan';
 
@@ -60,31 +63,16 @@ export type EventIconId =
   | 'waterdrop_toilet'
   | 'porridge_breakfast'
   | 'backpack_shoes'
-  | 'sparkle_custom';
+  | 'soap_handwash'
+  | 'bowl_dinner'
+  | 'cup_rinse';
 
 export type PromptSlot = 'start' | 'mid' | 'lastMin' | 'done';
 
-export type BuiltInMusicId = 'kindergarten_wakeup';
-
-export interface BuiltInMusicTrack {
-  id: BuiltInMusicId;
-  title: string;
-  fileName: string;
-}
-
-export type EventMusicConfig =
-  | { kind: 'none' }
-  | { kind: 'builtin'; trackId: BuiltInMusicId }
-  | { kind: 'custom'; blobId: string; fileName: string };
-
 export interface EventPrompts {
-  startKey?: string;
-  midKey?: string;
-  lastMinKey?: string;
-  doneKey?: string;
+  hasMidCue?: boolean;
+  hasLastMinCue?: boolean;
   startText: string;
-  midText?: string;
-  lastMinText?: string;
   doneText: string;
   checklistNote?: string;
 }
@@ -102,10 +90,6 @@ export interface EventDefinition {
   stageCount: 2 | 3;
   stageCaptions: string[];
   prompts: EventPrompts;
-  referencePhotoDataUrl?: string;
-  customAudioIds?: Partial<Record<PromptSlot, string>>;
-  music?: EventMusicConfig;
-  isBuiltIn: boolean;
 }
 
 export type FlowPosition = 'fixed_first' | 'flexible_middle' | 'fixed_last';
@@ -118,16 +102,50 @@ export interface FlowItem {
 }
 
 export interface FlowDefinition {
-  id: string;
-  title: string;
   startClock: string;
   deadlineClock: string;
   morningWindowStartClock: string;
   morningWindowEndClock: string;
   storyWindowStartClock: string;
   storyWindowEndClock: string;
+  wakeupMusicEnabled: boolean;
   liteReminderMode: boolean;
   items: FlowItem[];
+}
+
+export type DinnerScheduleMode = 'every_day' | 'school_days_only';
+
+export interface DinnerFlowConfig {
+  enabled: boolean;
+  scheduleMode: DinnerScheduleMode;
+  windowStartClock: string;
+  windowEndClock: string;
+  washMin: number;
+  eatMin: number;
+  rinseMin: number;
+}
+
+export interface DinnerSessionState {
+  dateKey: string;
+  isRehearsal: boolean;
+  status: SessionStatus;
+  openedAtMs: number | null;
+  completedRequiredIds: string[];
+  parentSkippedRequiredIds: string[];
+  onDemandRunCount: Record<string, number>;
+  activeEvent: ActiveRunningEvent | null;
+  interruptedEventId: string | null;
+  pausedProgressMap: Record<string, PausedEventProgress>;
+  boardEnteredAtMs: number | null;
+  boardIdlePromptCount: number;
+  lastBoardIdlePromptAtMs: number | null;
+  celebratingEventId: string | null;
+  celebratingDurationMs: number;
+  celebratingEndsAtMs: number | null;
+  undoSnapshot: UndoSnapshot | null;
+  completedAtMs: number | null;
+  wasAbortedByParent?: boolean;
+  earnedDinnerStar: boolean;
 }
 
 export interface PausedEventProgress {
@@ -223,7 +241,6 @@ export interface WishItem {
   title: string;
   targetStars: number;
   redeemedCount: number;
-  lastRedeemedAt: string | null;
 }
 
 export type VoicePackId =
@@ -240,12 +257,19 @@ export interface VoicePackOption {
 
 export interface ChildProfile {
   childNickname: string;
-  bunnyName: string;
   bunnyCoatId: BunnyCoatId;
   hasCompletedOnboarding: boolean;
-  hasConfirmedSoundTest: boolean;
-  nicknameAudioId: string | null;
   voicePackId: VoicePackId;
+}
+
+export type StarHistorySource = 'morning' | 'dinner';
+
+export interface StarLedgerHistoryEntry {
+  dateKey: string;
+  source?: StarHistorySource;
+  completionStar: boolean;
+  onTimeStar: boolean;
+  departedClock: string;
 }
 
 export interface StarLedger {
@@ -253,17 +277,13 @@ export interface StarLedger {
   availableStars: number;
   completedDaysCount: number;
   onTimeDaysCount: number;
-  history: Array<{
-    dateKey: string;
-    completionStar: boolean;
-    onTimeStar: boolean;
-    departedClock: string;
-  }>;
+  history: StarLedgerHistoryEntry[];
 }
 
 export type ScreenPhase =
   | 'morning_wake_ready'
   | 'morning_active'
+  | 'dinner_active'
   | 'daytime_dormant'
   | 'afternoon_story_ready'
   | 'evening_or_rest_dormant';
@@ -289,31 +309,32 @@ export type SystemVoiceCueKey =
   | 'tight_schedule_cheer'
   | 'overtime_first'
   | 'overtime_second'
-  | 'overtime_gentle'
   | 'toilet_8m_check'
   | 'depart_ontime'
   | 'depart_late'
-  | 'resume_chime'
   | 'yarn_start'
   | 'yarn_bat'
   | 'yarn_pet'
   | 'yarn_roll'
   | 'yarn_dizzy'
   | 'yarn_end'
-  | 'story_end';
+  | 'story_end'
+  | 'meal_focus_nudge'
+  | 'dinner_eat_mutter_early'
+  | 'dinner_eat_mutter_late'
+  | 'dinner_complete_star'
+  | 'dinner_board_ask';
 
 export type VoiceCue =
   | {
       kind: 'event_prompt';
       eventId: string;
       slot: PromptSlot;
-      prependNickname: boolean;
       mode?: 'from_circle' | 'quick_swipe';
     }
   | {
       kind: 'system_cue';
       cueKey: SystemVoiceCueKey;
-      prependNickname: boolean;
     };
 
 export interface BufferValidationResult {

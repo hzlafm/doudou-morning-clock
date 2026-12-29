@@ -302,5 +302,78 @@ export function resolveBunnyStagePlan(params: {
         baseYaw: -0.24,
         allowAlertThump: true,
       };
+
+    case 'dinner_handwash':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'dinner_handwash',
+          eatStage: 0,
+          targetVest: true,
+          targetHat: false,
+          baseYaw: -0.22,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'toilet_1' : 'wash_1',
+        propKind: 'dinner_handwash',
+        eatStage: 0,
+        targetVest: true,
+        targetHat: false,
+        baseYaw: -0.24,
+        allowAlertThump: false,
+      };
+
+    case 'table_dinner':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'dinner_table',
+          eatStage: 2,
+          targetVest: true,
+          targetHat: false,
+          baseYaw: -0.2,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId:
+          stageIndex === 0 ? 'breakfast_0' : stageIndex === 1 ? 'breakfast_1' : 'breakfast_2',
+        propKind: 'dinner_table',
+        eatStage: stageIndex === 0 ? 0 : stageIndex === 1 ? 1 : 2,
+        targetVest: true,
+        targetHat: false,
+        baseYaw: -0.22,
+        allowAlertThump: false,
+      };
+
+    case 'dinner_rinse':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'dinner_rinse',
+          eatStage: 0,
+          targetVest: true,
+          targetHat: false,
+          baseYaw: -0.22,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'wash_0' : 'wash_1',
+        propKind: 'dinner_rinse',
+        eatStage: 0,
+        targetVest: true,
+        targetHat: false,
+        baseYaw: -0.25,
+        allowAlertThump: false,
+      };
   }
 }

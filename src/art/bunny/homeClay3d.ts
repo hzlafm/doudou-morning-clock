@@ -204,11 +204,14 @@ export function resolveClayRoomForStage(params: {
     case 'dress_basket':
       return 'master_bed_dress';
     case 'wash_stand':
+    case 'dinner_handwash':
+    case 'dinner_rinse':
       return 'master_bath_wash';
     case 'toilet_potty':
     case 'toilet_wash':
       return 'master_bath_toilet';
     case 'breakfast_table':
+    case 'dinner_table':
       return 'dining_breakfast';
     case 'shoes_entry':
       return 'entry_shoes';
@@ -1317,6 +1320,60 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   accentFood.position.set(0.05, 0.02, -0.02);
   bfFoodGroup.add(accentFood);
   diningGroup.add(bfFoodGroup);
+
+  // Cozy Dinner Bowl + Soup Pot + Veggie Side Dish (neutral family dinnerware, distinct from breakfast!)
+  const dinnerTableGroup = new THREE.Group();
+  const dinnerRiceBowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.135, 0.088, 0.09, 20),
+    clayMat(0xf08c55, 0.42)
+  );
+  dinnerRiceBowl.position.set(-1.46, 0.65, 2.12);
+  dinnerRiceBowl.castShadow = true;
+  dinnerTableGroup.add(dinnerRiceBowl);
+  const dinnerRiceTop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.115, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    whiteFabricMat
+  );
+  dinnerRiceTop.scale.set(1, 0.55, 1);
+  dinnerRiceTop.position.set(-1.46, 0.685, 2.12);
+  dinnerTableGroup.add(dinnerRiceTop);
+
+  const dinnerSoupPot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.145, 0.13, 0.11, 20),
+    clayMat(0xf5c563, 0.45)
+  );
+  dinnerSoupPot.position.set(-1.82, 0.66, 1.94);
+  dinnerSoupPot.castShadow = true;
+  dinnerTableGroup.add(dinnerSoupPot);
+  const dinnerSoupRim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.125, 0.125, 0.02, 18),
+    clayMat(0xf6d88b, 0.35)
+  );
+  dinnerSoupRim.position.set(-1.82, 0.71, 1.94);
+  dinnerTableGroup.add(dinnerSoupRim);
+
+  const dinnerVeggiePlate = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.11, 0.026, 18),
+    ceramicMat
+  );
+  dinnerVeggiePlate.position.set(-1.54, 0.62, 1.84);
+  dinnerTableGroup.add(dinnerVeggiePlate);
+  const dinnerVeggies = new THREE.Group();
+  dinnerVeggies.position.set(-1.54, 0.648, 1.84);
+  for (const [vx, vz, col] of [
+    [-0.04, 0.02, 0x6ec967],
+    [0.04, -0.01, 0xf39249],
+    [0.01, 0.04, 0x82d679],
+  ] as const) {
+    const piece = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), clayMat(col, 0.55));
+    piece.scale.set(1.1, 0.55, 1.0);
+    piece.position.set(vx, 0, vz);
+    dinnerVeggies.add(piece);
+  }
+  dinnerTableGroup.add(dinnerVeggies);
+  dinnerTableGroup.visible = false;
+  diningGroup.add(dinnerTableGroup);
+
   houseRoot.add(diningGroup);
   registerCutaway(diningGroup, 1.35, 2.75);
 
@@ -1443,6 +1500,11 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const soapBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 14), clayMat(0xf7b2c4, 0.4));
   soapBottle.position.set(0.16, 0.38, -0.04);
   washStand.add(soapBottle);
+  const rinseCupMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.046, 0.12, 16), clayMat(0xfbe082, 0.36));
+  rinseCupMesh.position.set(0.15, 0.37, 0.09);
+  rinseCupMesh.castShadow = true;
+  rinseCupMesh.visible = false;
+  washStand.add(rinseCupMesh);
   washStand.visible = false;
   houseRoot.add(washStand);
 
@@ -2366,7 +2428,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
 
     nightLampLight.intensity = curNightMix * 4.6;
     nightShadeMat.emissiveIntensity = lerp(0.22, 1.68, curNightMix);
-    diningLamp.bulbMat.emissiveIntensity = lerp(0.48, 0.04, curNightMix);
+    diningLamp.bulbMat.emissiveIntensity =
+      propKind === 'dinner_table' ? 1.25 : lerp(0.48, 0.04, curNightMix);
     livingLamp.bulbMat.emissiveIntensity = lerp(0.48, 0.04, curNightMix);
 
     const targetSky = curNightMix > 0.5 ? nightSkyTex : daySkyTex;
@@ -2410,16 +2473,35 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     donutBed.visible = propKind === 'wakeup_bed' || isSleepInMasterBed;
     dressBasket.visible = propKind === 'dress_basket';
     foldedVestMesh.visible = propKind === 'dress_basket' && !wearsVest;
-    washStand.visible = propKind === 'wash_stand' || propKind === 'toilet_wash';
-    bubbleGroup.visible = !isTraveling && (propKind === 'wash_stand' || propKind === 'toilet_wash');
+    washStand.visible =
+      propKind === 'wash_stand' ||
+      propKind === 'toilet_wash' ||
+      propKind === 'dinner_handwash' ||
+      propKind === 'dinner_rinse';
+    rinseCupMesh.visible = propKind === 'dinner_rinse';
+    bubbleGroup.visible =
+      !isTraveling &&
+      (propKind === 'wash_stand' ||
+        propKind === 'toilet_wash' ||
+        propKind === 'dinner_handwash' ||
+        propKind === 'dinner_rinse');
     toddlerPotty.visible = propKind === 'toilet_potty';
     entryProps.visible = propKind === 'shoes_entry';
     waitingCapMesh.visible = propKind === 'shoes_entry' && !wearsHat;
 
-    // Dining food adapts to daily breakfastId & eatStage
-    bfFoodGroup.visible = propKind !== 'breakfast_table' || eatStage < 2;
+    // Dining food adapts to breakfast vs warm family dinnerware & eatStage
+    const isDinnerDining = propKind === 'dinner_table';
+    bfPlate.visible = !isDinnerDining;
+    bfMilk.visible = !isDinnerDining;
+    bfFoodGroup.visible = !isDinnerDining && (propKind !== 'breakfast_table' || eatStage < 2);
     bfFoodGroup.scale.setScalar(propKind === 'breakfast_table' && eatStage === 1 ? 0.65 : 1.0);
     accentFoodMat.color.setHex(foodKind === 'apple' ? 0xf05f72 : foodKind === 'leaf' ? 0x6dc760 : 0xf78634);
+
+    dinnerTableGroup.visible = isDinnerDining;
+    dinnerRiceTop.visible = isDinnerDining && eatStage < 2;
+    dinnerRiceTop.scale.set(1, eatStage === 1 ? 0.28 : 0.55, 1);
+    dinnerVeggies.visible = isDinnerDining && eatStage < 2;
+    dinnerVeggies.scale.setScalar(eatStage === 1 ? 0.62 : 1.0);
 
     // Outdoor 3D Yellow School Bus animation:
     // Drives smoothly IN from off-screen LEFT -> stops neatly at stop sign -> drives FORWARD RIGHT off-screen!

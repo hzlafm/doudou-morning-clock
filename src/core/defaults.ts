@@ -1,13 +1,11 @@
 import type {
   BreakfastVariantId,
   BreakfastVariantOption,
-  BuiltInMusicId,
-  BuiltInMusicTrack,
   BunnyCoatId,
   BunnyCoatOption,
   ChildProfile,
+  DinnerFlowConfig,
   EventDefinition,
-  EventMusicConfig,
   FlowDefinition,
   GardenGuestId,
   GardenGuestOption,
@@ -23,6 +21,13 @@ import type {
 export const DEFAULT_VOICE_PACK_ID: VoicePackId = 'longpaopao';
 
 export const DEFAULT_BUNNY_COAT_ID: BunnyCoatId = 'sakura';
+
+export const DEFAULT_CHILD_NICKNAME = '柚柚';
+
+export const WAKEUP_MUSIC_TRACK = {
+  title: '幼儿园起床歌',
+  fileName: 'kindergarten_wakeup.mp3',
+} as const;
 
 export const BUNNY_COAT_OPTIONS: BunnyCoatOption[] = [
   { id: 'sakura', label: '樱花粉', swatchFill: '#F3A8B7', swatchRim: '#D6899A' },
@@ -166,68 +171,37 @@ export function resolveEventStageCaption(
   outfitId: OutfitVariantId = DEFAULT_OUTFIT_ID,
   breakfastId: BreakfastVariantId = DEFAULT_BREAKFAST_ID
 ): string {
-  if (event.isBuiltIn && event.id === 'dress') {
+  if (event.id === 'dress') {
     const outfit = OUTFIT_VARIANTS.find((v) => v.id === outfitId) ?? OUTFIT_VARIANTS[0];
     return outfit.dressStageCaptions[stageIndex] ?? outfit.dressStageCaptions[0];
   }
-  if (event.isBuiltIn && event.id === 'breakfast') {
+  if (event.id === 'breakfast') {
     const breakfast = BREAKFAST_VARIANTS.find((v) => v.id === breakfastId) ?? BREAKFAST_VARIANTS[0];
     return breakfast.breakfastStageCaptions[stageIndex] ?? breakfast.breakfastStageCaptions[0];
   }
   return event.stageCaptions[stageIndex] ?? event.prompts.startText;
 }
 
-export const DEFAULT_WAKEUP_MUSIC_ID: BuiltInMusicId = 'kindergarten_wakeup';
-
-export const BUILT_IN_MUSIC_TRACKS: BuiltInMusicTrack[] = [
-  {
-    id: 'kindergarten_wakeup',
-    title: '幼儿园起床歌',
-    fileName: 'kindergarten_wakeup.mp3',
-  },
-];
-
-export const BUILT_IN_MUSIC_BY_ID: Record<BuiltInMusicId, BuiltInMusicTrack> = {
-  kindergarten_wakeup: BUILT_IN_MUSIC_TRACKS[0],
-};
-
-export function getDefaultEventMusic(eventId: string, isBuiltIn: boolean): EventMusicConfig {
-  if (isBuiltIn && eventId === 'wakeup') {
-    return { kind: 'builtin', trackId: DEFAULT_WAKEUP_MUSIC_ID };
-  }
-  return { kind: 'none' };
-}
-
-export function getEventMusicTitle(music?: EventMusicConfig): string | null {
-  if (!music || music.kind === 'none') return null;
-  if (music.kind === 'builtin') {
-    return BUILT_IN_MUSIC_BY_ID[music.trackId]?.title ?? '内置音乐';
-  }
-  const trimmed = music.fileName.trim();
-  const withoutExt = trimmed.replace(/\.[^.]+$/, '').trim();
-  return withoutExt || trimmed || '自定义音乐';
-}
-
 export const VOICE_PACKS: VoicePackOption[] = [
   {
     id: 'longpaopao',
     label: '龙泡泡 · 软糯卡通',
-    description: '软糯可爱的 5 岁小动物卡通音，含全套 184 条随机互动台词',
+    description: '软糯可爱的 5 岁小动物卡通音',
   },
   {
     id: 'longjielidou',
     label: '龙杰力豆 · 天真男童',
-    description: '活泼俏皮的 5 岁天真男童音，含全套 184 条随机互动台词',
+    description: '活泼俏皮的 5 岁天真男童音',
   },
   {
     id: 'zhiying',
     label: '知颖 · 软萌童声',
-    description: '软萌清甜的童声陪伴，含全套 184 条随机互动台词',
+    description: '软萌清甜的童声陪伴',
   },
   {
     id: 'zhiqi',
     label: '知琪 · 温柔女声',
-    description: '清澈温柔的姐姐音，讲放学故事与日常陪伴更安心',
+    description: '清澈温柔的姐姐音，讲故事更安心',
   },
 ];
 
@@ -245,13 +219,9 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     iconId: 'sun_wake',
     stageCaptions: ['乖乖兔在软软的云朵圆窝里伸个大懒腰打哈欠…', '乖乖兔蓄力蹦起一个元气早安跳，精神满满啦！'],
     prompts: {
-      startKey: 'wakeup_start',
-      doneKey: 'wakeup_done',
       startText: '早上好呀，太阳出来啦！快走出房间拍拍我，叫醒乖乖兔起床吧。',
       doneText: '哇，你这么快就起床啦，乖乖兔也掀开小被子坐起来咯！',
     },
-    music: { kind: 'builtin', trackId: DEFAULT_WAKEUP_MUSIC_ID },
-    isBuiltIn: true,
   },
   {
     id: 'dress',
@@ -270,17 +240,11 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       '鹅黄小背心穿得整整齐齐，转个圈照照镜子～',
     ],
     prompts: {
-      startKey: 'dress_start',
-      midKey: 'dress_mid',
-      lastMinKey: 'dress_last',
-      doneKey: 'dress_done',
+      hasMidCue: true,
+      hasLastMinCue: true,
       startText: '现在我们一起换衣服吧，乖乖兔也把小裤子和上衣拿出来啦。',
-      midText: '乖乖兔穿好小裤子啦，开始套上衣咯，你穿到哪一步啦？',
-      lastMinText: '还剩最后一分钟，看看袜子和衣领整理好了吗？',
       doneText: '衣服穿得真精神！乖乖兔也穿得整整齐齐啦。',
     },
-    music: { kind: 'none' },
-    isBuiltIn: true,
   },
   {
     id: 'wash',
@@ -295,17 +259,11 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     iconId: 'toothbrush_wash',
     stageCaptions: ['乖乖兔在矮木洗漱台旁，双爪交替揉揉小脸冒泡泡…', '把长耳朵轻轻拢下来理顺绒毛，干净又闪亮～'],
     prompts: {
-      startKey: 'wash_start',
-      midKey: 'wash_mid',
-      lastMinKey: 'wash_last',
-      doneKey: 'wash_done',
+      hasMidCue: true,
+      hasLastMinCue: true,
       startText: '我们去洗漱台刷牙洗脸吧，把小牙齿刷得白白的。',
-      midText: '乖乖兔刷完牙开始漱口洗小脸啦，你也记得把泡沫冲干净哦。',
-      lastMinText: '还有一分钟，拿小毛巾把脸蛋和小手擦干吧。',
       doneText: '脸蛋亮晶晶、牙齿白又香，真干净呀！',
     },
-    music: { kind: 'none' },
-    isBuiltIn: true,
   },
   {
     id: 'toilet',
@@ -320,13 +278,9 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     iconId: 'waterdrop_toilet',
     stageCaptions: ['乖乖兔乖乖坐在小马桶上慢慢想事情，不着急慢慢来～', '盖好小马桶盖，搓出香香的肥皂泡泡把小爪洗干净！'],
     prompts: {
-      startKey: 'toilet_start',
-      doneKey: 'toilet_done',
       startText: '不着急慢慢来，乖乖兔也乖乖坐着安安静静陪着你。',
       doneText: '冲冲水，再搓搓肥皂泡泡把小手洗干净，做得真好！',
     },
-    music: { kind: 'none' },
-    isBuiltIn: true,
   },
   {
     id: 'breakfast',
@@ -345,17 +299,11 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
       '小碟子吃得干干净净啦，抬起小爪擦擦嘴巴～',
     ],
     prompts: {
-      startKey: 'breakfast_start',
-      midKey: 'breakfast_mid',
-      lastMinKey: 'breakfast_last',
-      doneKey: 'breakfast_done',
+      hasMidCue: true,
+      hasLastMinCue: true,
       startText: '开饭啦，坐下来安安静静吃早点吧，乖乖兔也双手捧好脆甜蔬果咯。',
-      midText: '乖乖兔已经吃掉半碗早点啦，专心一口一口吃真香呀。',
-      lastMinText: '早点还剩最后一分钟啦，吃完最后几口拿纸巾擦擦小嘴巴吧。',
       doneText: '小肚子吃得饱饱的，今天一整天都有力气啦！',
     },
-    music: { kind: 'none' },
-    isBuiltIn: true,
   },
   {
     id: 'shoes',
@@ -370,28 +318,22 @@ export const DEFAULT_EVENTS: EventDefinition[] = [
     iconId: 'backpack_shoes',
     stageCaptions: ['门口小地垫摆好了同色小布鞋，乖乖兔整理齐整等着出发…', '小长凳上放好同色书包和水壶，戴上同色小布帽准备上校车咯！'],
     prompts: {
-      startKey: 'shoes_start',
-      lastMinKey: 'shoes_last',
-      doneKey: 'shoes_done',
+      hasLastMinCue: true,
       startText: '最后一关啦，去门口穿上鞋子、背好小书包，看看小水壶带齐了吗？',
-      lastMinText: '还剩一分钟就要出发咯，背好小书包来拍拍我出发吧！',
       doneText: '小书包小水壶都带齐啦，我们开心去上幼儿园咯！',
       checklistNote: '小书包、小水壶今天带齐了吗？',
     },
-    music: { kind: 'none' },
-    isBuiltIn: true,
   },
 ];
 
 export const DEFAULT_MORNING_FLOW: FlowDefinition = {
-  id: 'morning',
-  title: '早起上学',
   startClock: '08:00',
   deadlineClock: '08:30',
   morningWindowStartClock: '05:30',
   morningWindowEndClock: '10:30',
   storyWindowStartClock: '16:30',
   storyWindowEndClock: '19:30',
+  wakeupMusicEnabled: true,
   liteReminderMode: false,
   items: [
     { eventId: 'wakeup', position: 'fixed_first', order: 0 },
@@ -403,13 +345,90 @@ export const DEFAULT_MORNING_FLOW: FlowDefinition = {
   ],
 };
 
+export const DEFAULT_DINNER_FLOW: DinnerFlowConfig = {
+  enabled: true,
+  scheduleMode: 'every_day',
+  windowStartClock: '17:00',
+  windowEndClock: '20:30',
+  washMin: 2,
+  eatMin: 20,
+  rinseMin: 2,
+};
+
+export const DINNER_STEP_IDS = ['dinner_wash', 'dinner_eat', 'dinner_rinse'] as const;
+
+export const DEFAULT_DINNER_EVENTS: EventDefinition[] = [
+  {
+    id: 'dinner_wash',
+    title: '饭前洗手',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_DINNER_FLOW.washMin,
+    minFloorMin: DEFAULT_DINNER_FLOW.washMin,
+    stageCount: 2,
+    actionButtonLabel: '我洗好手啦',
+    sceneId: 'dinner_handwash',
+    iconId: 'soap_handwash',
+    stageCaptions: [
+      '乖乖兔在矮木洗手台旁搓出香香泡泡，把小爪子洗干净…',
+      '冲掉泡泡甩甩水珠、拿小毛巾擦干手，准备上桌开饭啦！',
+    ],
+    prompts: {
+      hasMidCue: true,
+      startText: '晚饭开饭啦，我们先去洗漱台搓泡泡洗干净小手吧。',
+      doneText: '小手香喷喷亮晶晶！快去餐桌坐端正准备开吃咯。',
+    },
+  },
+  {
+    id: 'dinner_eat',
+    title: '专心吃晚饭',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_DINNER_FLOW.eatMin,
+    minFloorMin: DEFAULT_DINNER_FLOW.eatMin,
+    stageCount: 3,
+    actionButtonLabel: '我吃完啦',
+    sceneId: 'table_dinner',
+    iconId: 'bowl_dinner',
+    stageCaptions: [
+      '餐厅暖灯亮起来啦，乖乖兔坐端正准备一口一口专心吃晚饭…',
+      '慢慢细嚼不走神，给肚子里的小精灵送上满满营养～',
+      '吃饱饱准备拿纸巾擦干净小嘴巴，把小碗轻轻推好咯！',
+    ],
+    prompts: {
+      hasMidCue: true,
+      hasLastMinCue: true,
+      startText: '坐稳小椅子不跑下桌玩玩具，我们专心把晚饭吃香香吧！',
+      doneText: '晚饭顺利吃完啦，肚子里的小精灵开心欢呼长高高、力气大大！',
+    },
+  },
+  {
+    id: 'dinner_rinse',
+    title: '饭后漱口',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_DINNER_FLOW.rinseMin,
+    minFloorMin: DEFAULT_DINNER_FLOW.rinseMin,
+    stageCount: 2,
+    actionButtonLabel: '漱好口啦',
+    sceneId: 'dinner_rinse',
+    iconId: 'cup_rinse',
+    stageCaptions: [
+      '乖乖兔端起漱口杯喝口温水，鼓起腮帮咕噜咕噜漱漱口…',
+      '吐掉水再擦干小嘴角，露出干干净净亮晶晶的小兔牙！',
+    ],
+    prompts: {
+      hasMidCue: true,
+      startText: '最后一步饭后漱口，把小牙齿缝里的小碎渣冲干净吧！',
+      doneText: '晚饭三步全部通关，送你一颗闪亮的晚饭小星星！',
+    },
+  },
+];
+
 export const DEFAULT_PROFILE: ChildProfile = {
-  childNickname: '宝贝',
-  bunnyName: '乖乖兔',
+  childNickname: DEFAULT_CHILD_NICKNAME,
   bunnyCoatId: DEFAULT_BUNNY_COAT_ID,
   hasCompletedOnboarding: false,
-  hasConfirmedSoundTest: false,
-  nicknameAudioId: null,
   voicePackId: DEFAULT_VOICE_PACK_ID,
 };
 
@@ -429,9 +448,9 @@ export const DEFAULT_STAR_LEDGER: StarLedger = {
 };
 
 export const DEFAULT_WISHES: WishItem[] = [
-  { id: 'park', title: '周末一起去公园玩滑梯野餐', targetStars: 10, redeemedCount: 0, lastRedeemedAt: null },
-  { id: 'breakfast', title: '周末早晨自己选爱吃的早点', targetStars: 8, redeemedCount: 0, lastRedeemedAt: null },
-  { id: 'storytime', title: '睡前爸爸妈妈多讲一本绘本故事', targetStars: 6, redeemedCount: 0, lastRedeemedAt: null },
+  { id: 'park', title: '周末一起去公园玩滑梯野餐', targetStars: 10, redeemedCount: 0 },
+  { id: 'breakfast', title: '周末早晨自己选爱吃的早点', targetStars: 8, redeemedCount: 0 },
+  { id: 'storytime', title: '睡前爸爸妈妈多讲一本绘本故事', targetStars: 6, redeemedCount: 0 },
 ];
 
 const STORY_DATA: Array<[string, string]> = [

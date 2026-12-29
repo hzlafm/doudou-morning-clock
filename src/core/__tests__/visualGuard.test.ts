@@ -38,15 +38,16 @@ import type { Pose, SpecialSceneMode } from '../../art/bunny/types';
 import {
   ADVENTURE_STORIES,
   BREAKFAST_VARIANTS,
-  BUILT_IN_MUSIC_TRACKS,
   BUNNY_COAT_OPTIONS,
-  DEFAULT_EVENTS,
+  DEFAULT_CHILD_NICKNAME,
+  DEFAULT_MORNING_FLOW,
   GARDEN_GUESTS,
   OUTFIT_VARIANTS,
   VOICE_PACKS,
+  WAKEUP_MUSIC_TRACK,
 } from '../defaults';
 import { FULL_SCRIPT_SHORT_AUDIO_KEYS } from '../../audio/voiceCatalog';
-import { normalizeEvents, normalizeProfile } from '../bundleValidation';
+import { normalizeProfile } from '../bundleValidation';
 import type { SceneId } from '../types';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -170,6 +171,9 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       'toilet_sit',
       'table_breakfast',
       'door_shoes',
+      'dinner_handwash',
+      'table_dinner',
+      'dinner_rinse',
     ];
 
     for (const sceneId of sceneIds) {
@@ -188,8 +192,13 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
             } else {
               expect(validBase.has(plan.baseClipId ?? '')).toBe(true);
             }
-            if (sceneId === 'toilet_sit') {
-              expect(plan.allowAlertThump, '上厕所绝不允许催促跺脚提醒').toBe(false);
+            if (
+              sceneId === 'toilet_sit' ||
+              sceneId === 'dinner_handwash' ||
+              sceneId === 'table_dinner' ||
+              sceneId === 'dinner_rinse'
+            ) {
+              expect(plan.allowAlertThump, '上厕所与晚饭流程绝不允许催促跺脚提醒').toBe(false);
             }
           }
         }
@@ -319,6 +328,15 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     );
     expect(resolveClayRoomForStage({ propKind: 'breakfast_table', isNightDim: false, isRewardPlay: false })).toBe(
       'dining_breakfast'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'dinner_handwash', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'dinner_table', isNightDim: false, isRewardPlay: false })).toBe(
+      'dining_breakfast'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'dinner_rinse', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
     );
     expect(resolveClayRoomForStage({ propKind: 'shoes_entry', isNightDim: false, isRewardPlay: false })).toBe(
       'entry_shoes'
@@ -531,21 +549,45 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(shouldStayInCurrentRoomOnBoard('night_sleep')).toBe(false);
   });
 
-  it('守卫回归：自定义事件不借用换衣服语音、应用语言为中文、长按锁防系统菜单且录音自动保存', () => {
+  it('守卫回归：家长后台精简为 4 标签 + 顶栏彩排，无重复音色/录音/拍照/自定义事件/备份残留，引导缩为 3 步', () => {
     const adminCode = fs.readFileSync(
       path.join(ROOT_DIR, 'src/components/ParentAdminModal.tsx'),
       'utf8'
     );
-    expect(adminCode, '自定义事件禁止硬编码借用 dress_start 语音').not.toContain("startKey: 'dress_start'");
-    expect(adminCode, '自定义事件禁止硬编码借用 dress_done 语音').not.toContain("doneKey: 'dress_done'");
+    const onboardCode = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/OnboardingModal.tsx'),
+      'utf8'
+    );
+
+    // 4 clean tabs + direct rehearsal shortcut, single voice-pack picker
+    expect(adminCode).toContain("type AdminTab = 'morning' | 'schedule' | 'wishes' | 'companion'");
+    expect(adminCode).toContain('试跑彩排');
+    expect((adminCode.match(/VOICE_PACKS\.map\(/g) ?? []).length, '家长后台只允许保留一处音色选择区').toBe(1);
+    expect(adminCode, '家长后台不再保留保底时长输入框').not.toContain('保底');
+    expect(adminCode, '家长后台不再保留实拍对照图上传').not.toContain('referencePhotoDataUrl');
+    expect(adminCode, '家长后台不再保留爸妈录音按钮').not.toContain('useVoiceRecorder');
+    expect(adminCode, '家长后台不再保留导入导出备份').not.toContain('exportBackupPayload');
+    expect(adminCode, '家长后台不再展示不准确的浏览器空间占用').not.toContain('estimateStorageUsageKb');
+    expect(adminCode, '后台手动增减星星必须走 adjustStarLedger 保持可用星与累计星一致').toContain(
+      'adjustStarLedger('
+    );
+    expect(
+      adminCode,
+      '点击试跑彩排关闭后台弹窗时，卸载清理不得打断刚刚触发的彩排开场语音'
+    ).toContain('startingRehearsalRef');
+
+    // Onboarding is strictly 3 steps with no duplicate sound-test button or mic recorder
+    expect(onboardCode).not.toContain('useVoiceRecorder');
+    expect(onboardCode).not.toContain('playTestVoice');
+    expect((onboardCode.match(/step-num-badge/g) ?? []).length, '首次引导应精简为 3 步').toBe(3);
+
+    expect(
+      fs.existsSync(path.join(ROOT_DIR, 'src/hooks/useVoiceRecorder.ts')),
+      '已移除录音功能后，src/hooks/useVoiceRecorder.ts 应一并删除'
+    ).toBe(false);
 
     const viteCfg = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
     expect(viteCfg, 'PWA manifest 必须显式标注中文语言 zh-CN').toContain("lang: 'zh-CN'");
-
-    const recorderCode = fs.readFileSync(path.join(ROOT_DIR, 'src/hooks/useVoiceRecorder.ts'), 'utf8');
-    expect(recorderCode, '录音必须在 startRecording 内绑定 onstop 以确保到点自动保存并释放麦克风').toContain(
-      'recorder.onstop ='
-    );
 
     const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
     expect(cssCode, '长按家长锁必须禁用平板系统长按菜单').toContain('-webkit-touch-callout: none');
@@ -577,35 +619,21 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(appCode, '主屏必须支持下午准点 2 分钟毛线球奖励互动').toContain(
       'rewardPlayActive={rewardPlayActive}'
     );
+    expect(appCode, '早点与晚饭吃饭页必须提供「提醒专心吃」手动提醒按钮').toContain('提醒专心吃');
+    expect(appCode, '主屏必须包含晚饭三步开局入口').toContain('开饭啦 · 陪乖乖兔吃晚饭');
+    expect(appCode, '主屏不再残留实拍对照图浮窗').not.toContain('floating-ref-polaroid');
     const afterLoadedReturn = appCode.split('if (!loaded) {')[1] ?? '';
     expect(
       /\buse(State|Effect|Memo|Callback|Ref)\s*\(/.test(afterLoadedReturn),
       'src/App.tsx 禁止在 if (!loaded) 提前返回之后调用任何 React Hook（会触发 React Error #310 白屏崩溃）'
     ).toBe(false);
-
-    expect(recorderCode, '录音 Hook 必须暴露等待麦克风权限状态与实时倒计时秒数').toContain(
-      'isRequestingPermission'
-    );
-    expect(recorderCode, '录音 Hook 必须暴露实时倒计时秒数 remainingSeconds').toContain(
-      'remainingSeconds'
-    );
-    expect(adminCode, '后台任务卡片必须给已录爸妈原声的任务加上显眼标记').toContain(
-      'custom-audio-badge'
-    );
-    expect(adminCode, '后台手动增减星星必须走 adjustStarLedger 保持可用星与累计星一致').toContain(
-      'adjustStarLedger('
-    );
-    expect(
-      adminCode,
-      '点击立即开启早起试跑彩排关闭后台弹窗时，卸载清理不得打断刚刚触发的彩排开场语音'
-    ).toContain('startingRehearsalRef');
   });
 
-  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 736 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
+  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 916 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
     const storyAudioKeys = ADVENTURE_STORIES.map((s) => s.audioKey);
     const fullRequiredKeys = [...FULL_SCRIPT_SHORT_AUDIO_KEYS, ...storyAudioKeys];
     expect(VOICE_PACKS).toHaveLength(4);
-    expect(fullRequiredKeys).toHaveLength(184);
+    expect(fullRequiredKeys).toHaveLength(229);
 
     const rootMp3s = fs
       .readdirSync(AUDIO_DIR)
@@ -671,30 +699,25 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     }
   });
 
-  it('内置幼儿园起床歌音频守卫：文件齐全、合法高质量 MP3、起床事件默认绑定且孩子主屏不引入音乐播放控件', () => {
-    expect(BUILT_IN_MUSIC_TRACKS.length).toBeGreaterThanOrEqual(1);
-    const wakeupEv = DEFAULT_EVENTS.find((ev) => ev.id === 'wakeup');
-    expect(wakeupEv?.music).toEqual({ kind: 'builtin', trackId: 'kindergarten_wakeup' });
-
-    for (const track of BUILT_IN_MUSIC_TRACKS) {
-      const fullPath = path.join(MUSIC_DIR, track.fileName);
-      expect(
-        fs.existsSync(fullPath),
-        `缺少内置音乐文件 public/music/${track.fileName}，请运行 scripts/generate_wakeup_music.m 重新生成`
-      ).toBe(true);
-      const bytes = fs.readFileSync(fullPath);
-      expect(
-        bytes.length,
-        `内置音乐文件过小或为空：public/music/${track.fileName}`
-      ).toBeGreaterThan(200_000);
-      const sampleRate = parseFirstMp3SampleRate(bytes);
-      expect(sampleRate, `内置音乐不是合法 MP3：public/music/${track.fileName}`).not.toBeNull();
-      expect(sampleRate!).toBeGreaterThanOrEqual(44_100);
-    }
+  it('内置幼儿园起床歌音频守卫：文件齐全、合法高质量 MP3、默认开启且孩子主屏不引入音乐播放控件', () => {
+    expect(DEFAULT_MORNING_FLOW.wakeupMusicEnabled).toBe(true);
+    const fullPath = path.join(MUSIC_DIR, WAKEUP_MUSIC_TRACK.fileName);
+    expect(
+      fs.existsSync(fullPath),
+      `缺少内置音乐文件 public/music/${WAKEUP_MUSIC_TRACK.fileName}，请运行 scripts/generate_wakeup_music.m 重新生成`
+    ).toBe(true);
+    const bytes = fs.readFileSync(fullPath);
+    expect(
+      bytes.length,
+      `内置音乐文件过小或为空：public/music/${WAKEUP_MUSIC_TRACK.fileName}`
+    ).toBeGreaterThan(200_000);
+    const sampleRate = parseFirstMp3SampleRate(bytes);
+    expect(sampleRate, `内置音乐不是合法 MP3：public/music/${WAKEUP_MUSIC_TRACK.fileName}`).not.toBeNull();
+    expect(sampleRate!).toBeGreaterThanOrEqual(44_100);
 
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
-    expect(appCode, '主屏必须同步管理事件音乐并在离开/完成时停止音乐').toContain('soundPlayer.syncEventMusic(');
-    expect(appCode, '主屏必须支持在家长应急条临时静音当前事件音乐').toContain('暂时静音本次音乐');
+    expect(appCode, '主屏必须同步管理起床歌并在离开/完成时停止音乐').toContain('soundPlayer.syncWakeupMusic(');
+    expect(appCode, '主屏必须支持在家长应急条临时静音起床歌').toContain('暂时静音本次音乐');
 
     const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
     expect(
@@ -706,10 +729,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       path.join(ROOT_DIR, 'src/components/ParentAdminModal.tsx'),
       'utf8'
     );
-    expect(adminCode, '家长后台事件卡片必须支持插入音乐与恢复内置起床歌').toContain('恢复内置起床歌');
-    expect(adminCode, '删除自定义事件时必须同步清理本地 IndexedDB 音乐附件').toContain(
-      "target?.music?.kind === 'custom'"
-    );
+    expect(adminCode, '家长后台起床卡片必须支持开关和试听起床歌').toContain('wakeupMusicEnabled');
   });
 
   it('品牌名称与全套小兔子图标守卫：统一为「乖乖柚小家 / 乖乖兔」，标签页与主屏幕图标齐全且兼容旧档案迁移', () => {
@@ -778,22 +798,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       ).not.toContain('早安座钟');
     }
 
-    // Legacy IndexedDB profile & built-in event migration guard
-    expect(normalizeProfile({ bunnyName: '豆豆兔' }).bunnyName).toBe('乖乖兔');
-    const migrated = normalizeEvents([
-      {
-        ...DEFAULT_EVENTS[0],
-        stageCaptions: ['豆豆兔在软软的云朵圆窝里伸个大懒腰打哈欠…'],
-        prompts: {
-          ...DEFAULT_EVENTS[0].prompts,
-          startText: '叫醒豆豆兔起床吧。',
-          doneText: '豆豆兔也掀开小被子坐起来咯！',
-        },
-      },
-    ]);
-    expect(migrated[0].stageCaptions[0]).not.toContain('豆豆兔');
-    expect(migrated[0].stageCaptions[0]).toContain('乖乖兔');
-    expect(migrated[0].prompts.startText).toContain('乖乖兔');
-    expect(migrated[0].prompts.doneText).toContain('乖乖兔');
+    expect(DEFAULT_CHILD_NICKNAME).toBe('柚柚');
+    expect(normalizeProfile({}).childNickname).toBe('柚柚');
   });
 });

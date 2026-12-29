@@ -1,9 +1,9 @@
 import type { BreakfastVariantId, OutfitVariantId } from '../core/types';
 
 /**
- * Complete 184-line Guaiguai Bunny voice catalog (乖乖兔语音脚本.md):
- * 164 interactive morning/afternoon short lines + 20 adventure stories.
- * Every voice pack (longpaopao, longjielidou, zhiying, zhiqi) provides all 184 MP3 clips.
+ * Complete 229-line Guaiguai Bunny voice catalog (乖乖兔语音脚本.md):
+ * 209 interactive morning/dinner/afternoon short lines + 20 adventure stories.
+ * Every voice pack (longpaopao, longjielidou, zhiying, zhiqi) provides all 229 MP3 clips.
  */
 export const VOICE_POOLS = {
   // 1. Sound test & wakeup
@@ -119,6 +119,51 @@ export const VOICE_POOLS = {
 
   // 11. Story end farewell (after 2nd listen)
   story_end: ['story_end_1', 'story_end_2'],
+
+  // 12. Manual meal focus nudge (shared by breakfast & dinner, 8 anti-repeat lines)
+  meal_focus_nudge: [
+    'meal_focus_nudge_1',
+    'meal_focus_nudge_2',
+    'meal_focus_nudge_3',
+    'meal_focus_nudge_4',
+    'meal_focus_nudge_5',
+    'meal_focus_nudge_6',
+    'meal_focus_nudge_7',
+    'meal_focus_nudge_8',
+  ],
+
+  // 13. Dinner 3-step flow (wash hands -> eat dinner -> rinse mouth + star reward)
+  dinner_wash_start: ['dinner_wash_start_1', 'dinner_wash_start_2', 'dinner_wash_start_3'],
+  dinner_wash_mid: ['dinner_wash_mid_1', 'dinner_wash_mid_2'],
+  dinner_wash_done: ['dinner_wash_done_1', 'dinner_wash_done_2', 'dinner_wash_done_3'],
+  dinner_eat_start: ['dinner_eat_start_1', 'dinner_eat_start_2', 'dinner_eat_start_3'],
+  dinner_eat_mutter_early: [
+    'dinner_eat_mutter_early_1',
+    'dinner_eat_mutter_early_2',
+    'dinner_eat_mutter_early_3',
+  ],
+  dinner_eat_mid: ['dinner_eat_mid_1', 'dinner_eat_mid_2', 'dinner_eat_mid_3'],
+  dinner_eat_mutter_late: [
+    'dinner_eat_mutter_late_1',
+    'dinner_eat_mutter_late_2',
+    'dinner_eat_mutter_late_3',
+  ],
+  dinner_eat_last: ['dinner_eat_last_1', 'dinner_eat_last_2'],
+  dinner_eat_done: [
+    'dinner_eat_done_1',
+    'dinner_eat_done_2',
+    'dinner_eat_done_3',
+    'dinner_eat_done_4',
+  ],
+  dinner_rinse_start: ['dinner_rinse_start_1', 'dinner_rinse_start_2', 'dinner_rinse_start_3'],
+  dinner_rinse_mid: ['dinner_rinse_mid_1', 'dinner_rinse_mid_2'],
+  dinner_complete_star: [
+    'dinner_complete_star_1',
+    'dinner_complete_star_2',
+    'dinner_complete_star_3',
+    'dinner_complete_star_4',
+  ],
+  dinner_board_ask: ['dinner_board_ask_1', 'dinner_board_ask_2'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type VoicePoolId = keyof typeof VOICE_POOLS;

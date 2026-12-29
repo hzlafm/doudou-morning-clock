@@ -80,21 +80,51 @@ export const SoftEventIcon: React.FC<{ iconId: EventIconId; size?: number }> = (
           <circle cx="16" cy="19.8" r="1.4" fill="#C47D20" />
         </svg>
       );
-    case 'sparkle_custom':
+    case 'soap_handwash':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path
-            d="M16 4.5L18.8 12.2L26.5 15L18.8 17.8L16 25.5L13.2 17.8L5.5 15L13.2 12.2L16 4.5Z"
-            fill="#EE91AA"
-            stroke="#D6708B"
-            strokeWidth="1.3"
-            strokeLinejoin="round"
-          />
-          <circle cx="24" cy="8" r="2" fill="#F4C14F" />
+          <rect x="6.5" y="15.5" width="17" height="10.5" rx="5.2" fill="#F5B6C6" stroke="#D17D94" strokeWidth="1.4" />
+          <rect x="9.5" y="18.2" width="11" height="4.8" rx="2.4" fill="#FFD9E3" />
+          <circle cx="11.5" cy="10.5" r="3.4" fill="#CBEBF9" stroke="#7EBCE0" strokeWidth="1.2" />
+          <circle cx="20.5" cy="9.5" r="4.2" fill="#E3F5FD" stroke="#7EBCE0" strokeWidth="1.2" />
+          <circle cx="25" cy="15.2" r="2.2" fill="#CBEBF9" />
+        </svg>
+      );
+    case 'bowl_dinner':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M5 15.5H27C26.5 22.2 22 26 16 26C10 26 5.5 22.2 5 15.5Z" fill="#EA8D54" stroke="#C56A34" strokeWidth="1.3" />
+          <path d="M8.2 15.5C8.7 11.4 12 9.6 16 9.6C20 9.6 23.3 11.4 23.8 15.5H8.2Z" fill="#FFF8EB" stroke="#DFC8A8" strokeWidth="1.2" />
+          <path d="M12.5 6.8C12.5 5.4 13.7 5.2 13.7 4" stroke="#E0A46E" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M18.5 6.8C18.5 5.4 19.7 5.2 19.7 4" stroke="#E0A46E" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    case 'cup_rinse':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M8.5 10.5H23.5L21.5 25.5C21.3 26.6 20.4 27.3 19.3 27.3H12.7C11.6 27.3 10.7 26.6 10.5 25.5L8.5 10.5Z" fill="#F8D872" stroke="#C89B2D" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M9.6 15.2C11.8 14 14 16.4 16 15.2C18 14 20.2 16.4 22.4 15.2L21.2 24.8H10.8L9.6 15.2Z" fill="#A9DFF7" opacity="0.82" />
+          <circle cx="13.5" cy="7.2" r="1.9" fill="#B7E6F4" />
+          <circle cx="18.8" cy="6.2" r="2.4" fill="#CBEBF9" />
         </svg>
       );
   }
 };
+
+export const MealNudgeIcon: React.FC<IconProps> = ({ size = 18, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M5 10.5C5 7.2 8.1 4.5 12 4.5C15.9 4.5 19 7.2 19 10.5C19 13.8 15.9 16.5 12 16.5C10.9 16.5 9.8 16.3 8.9 15.9L5.5 17.5L6.5 14.2C5.6 13.2 5 11.9 5 10.5Z"
+      fill="currentColor"
+      opacity="0.18"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinejoin="round"
+    />
+    <path d="M9.5 10.5H14.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    <path d="M12 8V13" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+  </svg>
+);
 
 export const BusBadgeIcon: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
@@ -204,16 +234,5 @@ export const AlertCircleIcon: React.FC<IconProps> = ({ size = 16, className }) =
     <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="2" />
     <path d="M12 7.5V12.6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
     <circle cx="12" cy="16.2" r="1.2" fill="currentColor" />
-  </svg>
-);
-
-export const CloseIcon: React.FC<IconProps> = ({ size = 16, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-    <path
-      d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-    />
   </svg>
 );
