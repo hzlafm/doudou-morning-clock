@@ -36,25 +36,39 @@ export function drawStageBackground(
   stageY: number,
   isNightDim: boolean,
   isBusScene: boolean,
-  isPortrait: boolean
+  isPortrait: boolean,
+  visibleW = w,
+  propKind: PropSceneKind = 'none'
 ) {
   if (isBusScene) {
     const sky = ctx.createLinearGradient(0, 0, 0, stageY);
-    sky.addColorStop(0, '#D9F0FC');
-    sky.addColorStop(0.65, '#FFF7E4');
-    sky.addColorStop(1, '#FCECC8');
+    sky.addColorStop(0, '#D4ECFB');
+    sky.addColorStop(0.62, '#FFF6E2');
+    sky.addColorStop(1, '#FCEBC6');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = '#FFF0A8';
+    // Warm morning sun glow
+    const sunX = Math.max(62, stageX - 135);
+    const sunY = isPortrait ? 68 : 92;
+    const sunHalo = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 82);
+    sunHalo.addColorStop(0, 'rgba(255, 240, 172, 0.75)');
+    sunHalo.addColorStop(1, 'rgba(255, 240, 172, 0)');
+    ctx.fillStyle = sunHalo;
     ctx.beginPath();
-    ctx.arc(Math.max(58, stageX - 135), isPortrait ? 64 : 88, 26, 0, TAU);
+    ctx.arc(sunX, sunY, 82, 0, TAU);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = '#FFE994';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 26, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
     for (const [cx, cy, sc] of [
-      [stageX - 40, isPortrait ? 68 : 96, 1.05],
-      [stageX + 115, isPortrait ? 56 : 78, 0.85],
+      [stageX - 42, isPortrait ? 72 : 98, 1.08],
+      [stageX + 112, isPortrait ? 58 : 80, 0.88],
+      [stageX - 180, isPortrait ? 105 : 132, 0.72],
     ]) {
       ctx.beginPath();
       ctx.arc(cx, cy, 14 * sc, 0, TAU);
@@ -64,7 +78,14 @@ export function drawStageBackground(
     }
 
     const roadTop = Math.round(stageY - 22);
-    ctx.fillStyle = '#B8DEA8';
+    // Distant gentle hills
+    ctx.fillStyle = '#CBE4BE';
+    ctx.beginPath();
+    ctx.ellipse(stageX - 130, roadTop - 8, 180, 52, 0, Math.PI, TAU);
+    ctx.ellipse(stageX + 120, roadTop - 6, 210, 58, 0, Math.PI, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = '#B5DCA4';
     for (let x = 20; x < w + 40; x += 72) {
       ctx.beginPath();
       ctx.arc(x, roadTop, 36, Math.PI, TAU);
@@ -86,7 +107,7 @@ export function drawStageBackground(
     ctx.fillRect(0, roadTop, w, 24);
     ctx.fillStyle = '#C9B9A6';
     ctx.fillRect(0, roadTop + 24, w, Math.max(0, h - roadTop - 24));
-    ctx.strokeStyle = 'rgba(255,250,238,0.65)';
+    ctx.strokeStyle = 'rgba(255,250,238,0.68)';
     ctx.lineWidth = 2.5;
     ctx.setLineDash([18, 14]);
     ctx.beginPath();
@@ -95,7 +116,7 @@ export function drawStageBackground(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const signX = stageX + (isPortrait ? 115 : 135);
+    const signX = stageX + (isPortrait ? 115 : 138);
     const signY = roadTop + 6;
     ctx.fillStyle = '#B3804E';
     ctx.fillRect(signX - 2, signY - 66, 4, 66);
@@ -113,179 +134,814 @@ export function drawStageBackground(
     return;
   }
 
-  // Serene Starlit Bedside Oak Room at Night vs Warm Sunlit Morning Oak Room
-  const wall = ctx.createLinearGradient(0, 0, w * 0.78, h * 0.78);
+  // =========================================================================
+  // HANDCRAFTED STORYBOOK NURSERY ROOM (Layered Depth, Sunlit Warmth, Calm)
+  // =========================================================================
+  const stageSpan = isPortrait ? w : Math.max(300, visibleW);
+  const isShortLandscape = !isPortrait && h <= 500;
+  const isBathroom =
+    propKind === 'wash_stand' || propKind === 'toilet_potty' || propKind === 'toilet_wash';
+  const floorY = Math.round(stageY - (isPortrait ? 6 : 10));
+  const wainH = isPortrait ? Math.min(54, h * 0.08) : isShortLandscape ? 46 : Math.round(clamp(h * 0.145, 76, 122));
+  const wainY = floorY - wainH;
+
+  // 1. Warm Plaster / Linen Wall Backdrop
+  const wall = ctx.createLinearGradient(0, 0, w * 0.72, floorY);
   if (isNightDim) {
-    wall.addColorStop(0, '#1D2238');
-    wall.addColorStop(0.6, '#232842');
-    wall.addColorStop(1, '#1A1E31');
+    wall.addColorStop(0, '#1A2036');
+    wall.addColorStop(0.55, '#222844');
+    wall.addColorStop(1, '#181C30');
+  } else if (isBathroom) {
+    wall.addColorStop(0, '#FAF8F1');
+    wall.addColorStop(0.58, '#F1ECE0');
+    wall.addColorStop(1, '#E6DFCE');
   } else {
-    wall.addColorStop(0, '#FFF8EB');
-    wall.addColorStop(0.58, '#F5E5CC');
-    wall.addColorStop(1, '#EAD3B2');
+    wall.addColorStop(0, '#FFF9EE');
+    wall.addColorStop(0.56, '#F7EBD8');
+    wall.addColorStop(1, '#ECDAC0');
   }
   ctx.fillStyle = wall;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, w, floorY + 2);
 
-  if (isNightDim) {
-    const moonGlow = ctx.createRadialGradient(stageX - 80, 96, 12, stageX - 20, 180, 320);
-    moonGlow.addColorStop(0, 'rgba(255, 232, 168, 0.16)');
-    moonGlow.addColorStop(1, 'rgba(26, 30, 50, 0)');
-    ctx.fillStyle = moonGlow;
-    ctx.fillRect(0, 0, w, h);
-  } else {
-    const sun = ctx.createRadialGradient(stageX - 90, 60, 10, stageX - 20, 140, 340);
-    sun.addColorStop(0, 'rgba(255, 253, 244, 0.85)');
-    sun.addColorStop(1, 'rgba(255, 246, 224, 0)');
-    ctx.fillStyle = sun;
-    ctx.fillRect(0, 0, w, h);
+  // Subtle hand-painted vertical linen wallpaper stripes (ultra low-contrast warmth)
+  ctx.fillStyle = isNightDim ? 'rgba(255, 245, 224, 0.018)' : 'rgba(182, 138, 94, 0.032)';
+  const stripeW = isPortrait ? 26 : 36;
+  for (let sx = 0; sx < w; sx += stripeW * 2) {
+    ctx.fillRect(sx, 0, stripeW, wainY);
   }
 
-  const wx = isPortrait ? 18 : 30;
-  const wy = isPortrait ? 92 : 74;
-  const ww = isPortrait ? 60 : 92;
-  const wh = isPortrait ? 64 : 104;
+  // Soft room corner shading to create natural depth
+  const cornerShade = ctx.createLinearGradient(0, 0, stageSpan * 0.16, 0);
+  cornerShade.addColorStop(0, isNightDim ? 'rgba(8, 10, 22, 0.28)' : 'rgba(164, 124, 84, 0.10)');
+  cornerShade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = cornerShade;
+  ctx.fillRect(0, 0, stageSpan * 0.2, floorY);
 
-  ctx.save();
+  // 2. Arched Storybook Window (Left-of-stage anchor)
+  const wx = isPortrait
+    ? clamp(w * 0.055, 16, 36)
+    : isShortLandscape
+    ? 22
+    : clamp(stageSpan * 0.065, 28, 68);
+  const wy = isPortrait
+    ? clamp(h * 0.095, 58, 86)
+    : isShortLandscape
+    ? 52
+    : clamp(h * 0.115, 76, 104);
+  const ww = isPortrait
+    ? clamp(w * 0.22, 76, 112)
+    : isShortLandscape
+    ? 86
+    : clamp(stageSpan * 0.235, 126, 194);
+  const wh = isPortrait
+    ? clamp(wainY - wy - 14, 78, 134)
+    : isShortLandscape
+    ? clamp(wainY - wy - 10, 76, 118)
+    : clamp((wainY - wy) * 0.84, 140, 232);
+  const archR = ww * 0.5;
+
+  // Ambient window sunlight / moonlight wash on wall
+  if (isNightDim) {
+    const moonWash = ctx.createRadialGradient(wx + ww * 0.5, wy + wh * 0.4, 12, wx + ww * 0.7, wy + wh * 0.6, Math.max(240, stageSpan * 0.48));
+    moonWash.addColorStop(0, 'rgba(202, 218, 255, 0.14)');
+    moonWash.addColorStop(1, 'rgba(24, 28, 48, 0)');
+    ctx.fillStyle = moonWash;
+    ctx.fillRect(0, 0, w, floorY);
+  } else {
+    const sunWash = ctx.createRadialGradient(wx + ww * 0.55, wy + wh * 0.3, 18, wx + ww * 0.9, wy + wh * 0.6, Math.max(280, stageSpan * 0.62));
+    sunWash.addColorStop(0, 'rgba(255, 252, 236, 0.72)');
+    sunWash.addColorStop(0.55, 'rgba(255, 245, 215, 0.22)');
+    sunWash.addColorStop(1, 'rgba(255, 245, 215, 0)');
+    ctx.fillStyle = sunWash;
+    ctx.fillRect(0, 0, w, floorY);
+  }
+
+  // Diagonal morning sunbeam shafts reaching softly toward Doudou Bunny
   if (!isNightDim) {
-    const beam = ctx.createLinearGradient(wx, wy, wx + 280, wy + 300);
-    beam.addColorStop(0, 'rgba(255, 250, 225, 0.34)');
+    ctx.save();
+    const beam = ctx.createLinearGradient(wx + ww * 0.3, wy, wx + ww + stageSpan * 0.44, floorY + 60);
+    beam.addColorStop(0, 'rgba(255, 252, 232, 0.28)');
+    beam.addColorStop(0.65, 'rgba(255, 248, 216, 0.10)');
     beam.addColorStop(1, 'rgba(255, 246, 210, 0)');
     ctx.fillStyle = beam;
     ctx.beginPath();
-    ctx.moveTo(wx + ww, wy);
-    ctx.lineTo(wx + ww + 260, wy + 250);
-    ctx.lineTo(wx + 120, wy + 310);
-    ctx.lineTo(wx, wy + wh);
+    ctx.moveTo(wx + ww * 0.88, wy + archR * 0.45);
+    ctx.lineTo(wx + ww + stageSpan * 0.48, floorY + 42);
+    ctx.lineTo(wx + ww + stageSpan * 0.12, floorY + 70);
+    ctx.lineTo(wx + 8, wy + wh);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
   }
 
-  ctx.fillStyle = isNightDim ? '#2B365E' : '#D9EEF9';
-  ctx.strokeStyle = isNightDim ? '#5A4A42' : '#C99B6B';
-  ctx.lineWidth = 3.8;
-  ctx.beginPath();
-  ctx.roundRect(wx, wy, ww, wh, 11);
+  // Soft linen pennant bunting garland draped calmly across upper wall (desktop & tablet landscape)
+  if (!isPortrait && !isShortLandscape && stageSpan >= 460 && !isBathroom) {
+    ctx.save();
+    const bStartX = wx + ww + 18;
+    const bEndX = Math.min(stageSpan - 26, stageX + stageSpan * 0.42);
+    const bStartY = wy + 16;
+    const bEndY = wy + 22;
+    if (bEndX - bStartX > 150) {
+      const sag = 30;
+      ctx.strokeStyle = isNightDim ? 'rgba(218, 206, 192, 0.22)' : 'rgba(176, 146, 118, 0.36)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(bStartX, bStartY);
+      ctx.quadraticCurveTo((bStartX + bEndX) * 0.5, Math.max(bStartY, bEndY) + sag, bEndX, bEndY);
+      ctx.stroke();
+
+      const flagColors = isNightDim
+        ? ['#474C6B', '#5C4A62', '#3D5258', '#605446']
+        : ['#F4D8C6', '#DCE9DC', '#F5E4B8', '#F2D0D8'];
+      const flagCount = 6;
+      for (let i = 0; i < flagCount; i += 1) {
+        const u0 = (i + 0.18) / flagCount;
+        const u1 = (i + 0.82) / flagCount;
+        const um = (u0 + u1) * 0.5;
+        const pt = (u: number) => {
+          const inv = 1 - u;
+          const ctrlX = (bStartX + bEndX) * 0.5;
+          const ctrlY = Math.max(bStartY, bEndY) + sag;
+          return {
+            x: inv * inv * bStartX + 2 * inv * u * ctrlX + u * u * bEndX,
+            y: inv * inv * bStartY + 2 * inv * u * ctrlY + u * u * bEndY,
+          };
+        };
+        const p0 = pt(u0);
+        const p1 = pt(u1);
+        const pm = pt(um);
+        ctx.fillStyle = flagColors[i % flagColors.length];
+        ctx.strokeStyle = isNightDim ? 'rgba(255,255,255,0.08)' : 'rgba(156, 122, 92, 0.18)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(pm.x, pm.y + 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Draw the Arched Window Frame, Sky, Curtains & Sill
+  ctx.save();
+  const drawArchPath = (inset = 0) => {
+    const x0 = wx + inset;
+    const y0 = wy + inset;
+    const w0 = Math.max(10, ww - inset * 2);
+    const h0 = Math.max(10, wh - inset * 2);
+    const r0 = Math.min(w0 * 0.5, archR - inset);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + h0);
+    ctx.lineTo(x0, y0 + r0);
+    ctx.arc(x0 + w0 * 0.5, y0 + r0, r0, Math.PI, 0, false);
+    ctx.lineTo(x0 + w0, y0 + h0);
+    ctx.closePath();
+  };
+
+  // Soft drop shadow behind window recess
+  ctx.fillStyle = isNightDim ? 'rgba(6, 8, 18, 0.35)' : 'rgba(148, 108, 70, 0.14)';
+  ctx.save();
+  ctx.translate(3, 5);
+  drawArchPath(-2);
   ctx.fill();
-  ctx.stroke();
+  ctx.restore();
+
+  // Clip interior sky
+  ctx.save();
+  drawArchPath(4);
+  ctx.clip();
+
+  const skyGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+  if (isNightDim) {
+    skyGrad.addColorStop(0, '#1D294D');
+    skyGrad.addColorStop(0.65, '#2A3966');
+    skyGrad.addColorStop(1, '#334572');
+  } else {
+    skyGrad.addColorStop(0, '#CBE7F8');
+    skyGrad.addColorStop(0.62, '#E8F5FC');
+    skyGrad.addColorStop(1, '#FFF5DE');
+  }
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(wx, wy, ww, wh);
 
   if (isNightDim) {
-    // Glowing golden crescent moon & tiny stars
+    // Glowing crescent moon & gentle stars
+    ctx.fillStyle = 'rgba(252, 226, 147, 0.22)';
+    ctx.beginPath();
+    ctx.arc(wx + ww * 0.34, wy + wh * 0.34, ww * 0.22, 0, TAU);
+    ctx.fill();
+
     ctx.fillStyle = '#FCE293';
     ctx.beginPath();
-    ctx.arc(wx + ww * 0.32, wy + wh * 0.3, ww * 0.13, 0, TAU);
+    ctx.arc(wx + ww * 0.34, wy + wh * 0.34, ww * 0.125, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = '#2B365E';
+    ctx.fillStyle = '#24325B';
     ctx.beginPath();
-    ctx.arc(wx + ww * 0.38, wy + wh * 0.27, ww * 0.11, 0, TAU);
+    ctx.arc(wx + ww * 0.40, wy + wh * 0.31, ww * 0.105, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = '#FFF5C2';
+
+    ctx.fillStyle = '#FFF6C8';
     for (const [sx, sy, sr] of [
-      [0.72, 0.26, 1.8],
-      [0.64, 0.42, 1.4],
-      [0.24, 0.65, 1.5],
-      [0.78, 0.7, 1.6],
+      [0.68, 0.25, 1.9],
+      [0.58, 0.44, 1.4],
+      [0.24, 0.58, 1.5],
+      [0.74, 0.62, 1.7],
+      [0.44, 0.68, 1.3],
     ]) {
       ctx.beginPath();
       ctx.arc(wx + ww * sx, wy + wh * sy, sr, 0, TAU);
       ctx.fill();
     }
-  } else {
-    ctx.fillStyle = '#FFF4C2';
+    // Night silhouette hills
+    ctx.fillStyle = '#24354F';
     ctx.beginPath();
-    ctx.arc(wx + ww * 0.29, wy + wh * 0.28, ww * 0.14, 0, TAU);
+    ctx.ellipse(wx + ww * 0.3, wy + wh * 0.96, ww * 0.56, wh * 0.22, 0, Math.PI, TAU);
+    ctx.ellipse(wx + ww * 0.78, wy + wh * 0.98, ww * 0.52, wh * 0.18, 0, Math.PI, TAU);
     ctx.fill();
-    ctx.fillStyle = '#B8DFB0';
+  } else {
+    // Morning sun & soft fluffy clouds
+    ctx.fillStyle = 'rgba(255, 241, 180, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(wx + ww * 0.55, wy + wh * 0.91, ww * 0.5, wh * 0.21, 0, Math.PI, TAU);
+    ctx.arc(wx + ww * 0.33, wy + wh * 0.34, ww * 0.22, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#FFEFA8';
+    ctx.beginPath();
+    ctx.arc(wx + ww * 0.33, wy + wh * 0.34, ww * 0.13, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    const clX = wx + ww * 0.66;
+    const clY = wy + wh * 0.42;
+    ctx.beginPath();
+    ctx.arc(clX, clY, ww * 0.09, 0, TAU);
+    ctx.arc(clX - ww * 0.08, clY + 3, ww * 0.065, 0, TAU);
+    ctx.arc(clX + ww * 0.08, clY + 3, ww * 0.065, 0, TAU);
+    ctx.fill();
+
+    // Rolling sunlit garden hills
+    ctx.fillStyle = '#CBE4BE';
+    ctx.beginPath();
+    ctx.ellipse(wx + ww * 0.25, wy + wh * 0.95, ww * 0.62, wh * 0.25, 0, Math.PI, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#AED7A1';
+    ctx.beginPath();
+    ctx.ellipse(wx + ww * 0.75, wy + wh * 0.97, ww * 0.58, wh * 0.21, 0, Math.PI, TAU);
     ctx.fill();
   }
 
-  ctx.strokeStyle = isNightDim ? '#5A4A42' : '#C99B6B';
-  ctx.lineWidth = 3.0;
+  // Mullion grid inside window
+  ctx.strokeStyle = isNightDim ? '#4E4345' : '#D2A87B';
+  ctx.lineWidth = isPortrait ? 2.4 : 3.2;
   ctx.beginPath();
-  ctx.moveTo(wx + ww / 2, wy);
-  ctx.lineTo(wx + ww / 2, wy + wh);
-  ctx.moveTo(wx, wy + wh / 2);
-  ctx.lineTo(wx + ww, wy + wh / 2);
+  ctx.moveTo(wx + ww * 0.5, wy + 2);
+  ctx.lineTo(wx + ww * 0.5, wy + wh);
+  ctx.moveTo(wx, wy + archR);
+  ctx.lineTo(wx + ww, wy + archR);
+  ctx.moveTo(wx, wy + archR + (wh - archR) * 0.52);
+  ctx.lineTo(wx + ww, wy + archR + (wh - archR) * 0.52);
   ctx.stroke();
 
-  ctx.fillStyle = isNightDim ? '#4E3F38' : '#D7A97A';
-  ctx.strokeStyle = isNightDim ? '#3A2E29' : '#B08050';
-  ctx.lineWidth = 1.6;
+  // Soft Linen Tied-Back Curtains (inside top corners of arch)
+  const curtainFill = isNightDim ? '#3F4666' : propKind === 'breakfast_table' ? '#F6E2C5' : '#F4DFD5';
+  const curtainStroke = isNightDim ? '#2C314B' : '#D5B5A6';
+  ctx.fillStyle = curtainFill;
+  ctx.strokeStyle = curtainStroke;
+  ctx.lineWidth = 1.2;
+  // Left curtain drape
   ctx.beginPath();
-  ctx.roundRect(wx - 7, wy + wh - 2, ww + 14, 9, 4.5);
+  ctx.moveTo(wx, wy);
+  ctx.lineTo(wx + ww * 0.32, wy);
+  ctx.quadraticCurveTo(wx + ww * 0.22, wy + wh * 0.5, wx + ww * 0.08, wy + wh * 0.62);
+  ctx.quadraticCurveTo(wx + ww * 0.16, wy + wh * 0.82, wx + ww * 0.14, wy + wh);
+  ctx.lineTo(wx, wy + wh);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Right curtain drape
+  ctx.beginPath();
+  ctx.moveTo(wx + ww, wy);
+  ctx.lineTo(wx + ww * 0.68, wy);
+  ctx.quadraticCurveTo(wx + ww * 0.78, wy + wh * 0.5, wx + ww * 0.92, wy + wh * 0.62);
+  ctx.quadraticCurveTo(wx + ww * 0.84, wy + wh * 0.82, wx + ww * 0.86, wy + wh);
+  ctx.lineTo(wx + ww, wy + wh);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  const potX = wx + ww - 18;
+  ctx.restore(); // end interior clip
+
+  // Outer Warm Oak Arch Frame
+  ctx.strokeStyle = isNightDim ? '#5A4A46' : '#C79968';
+  ctx.lineWidth = isPortrait ? 4.2 : 5.6;
+  drawArchPath(2);
+  ctx.stroke();
+  ctx.strokeStyle = isNightDim ? 'rgba(255,255,255,0.08)' : 'rgba(255,250,238,0.55)';
+  ctx.lineWidth = 1.2;
+  drawArchPath(4.5);
+  ctx.stroke();
+
+  // Wooden Window Sill
+  ctx.fillStyle = isNightDim ? '#4E3F3B' : '#D8AC7C';
+  ctx.strokeStyle = isNightDim ? '#362B28' : '#AD7F50';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(wx - 9, wy + wh - 2, ww + 18, isPortrait ? 9 : 11, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Potted botanical plant on window sill
+  const potX = wx + ww - (isPortrait ? 20 : 28);
   const potY = wy + wh - 2;
-  ctx.fillStyle = isNightDim ? '#8E5A46' : '#DD8B68';
+  ctx.fillStyle = isNightDim ? '#8E5A46' : '#DF8C69';
+  ctx.strokeStyle = isNightDim ? '#5E3B2E' : '#B56646';
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.roundRect(potX - 5.5, potY - 10, 11, 10, 2);
+  ctx.moveTo(potX - 7, potY - 12);
+  ctx.lineTo(potX + 7, potY - 12);
+  ctx.lineTo(potX + 5.5, potY);
+  ctx.lineTo(potX - 5.5, potY);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = isNightDim ? '#4D7349' : '#7BB86E';
+  ctx.stroke();
+  ctx.fillStyle = isNightDim ? '#4D7349' : '#7AB86E';
   ctx.beginPath();
-  ctx.ellipse(potX - 3.5, potY - 13, 4.5, 2.5, -0.5, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(potX + 3.5, potY - 13.5, 4.5, 2.5, 0.5, 0, TAU);
+  ctx.ellipse(potX - 5, potY - 15, 5.5, 2.8, -0.55, 0, TAU);
+  ctx.ellipse(potX + 5, potY - 15.5, 5.5, 2.8, 0.55, 0, TAU);
+  ctx.ellipse(potX, potY - 19, 3.2, 5.5, 0, 0, TAU);
   ctx.fill();
   ctx.restore();
 
-  const floorY = Math.round(stageY - 8);
-  const wainH = isPortrait ? 52 : 78;
-  const wainY = floorY - wainH;
-  ctx.fillStyle = isNightDim ? '#242940' : '#F4E7D3';
-  ctx.fillRect(0, wainY, w, wainH);
-  ctx.strokeStyle = isNightDim ? 'rgba(255, 255, 255, 0.06)' : 'rgba(155, 118, 82, 0.18)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(0, wainY);
-  ctx.lineTo(w, wainY);
-  for (let x = 24; x < w; x += 42) {
-    ctx.moveTo(x, wainY);
-    ctx.lineTo(x, floorY);
+  // 3. Upper-Right Wall Decor (Balances the Arched Window — eliminates upper-right wall void!)
+  const rightWallX = isPortrait
+    ? w - clamp(w * 0.25, 86, 126)
+    : stageX + clamp(stageSpan * 0.25, 118, 224);
+  const rightDecorRoom = !isShortLandscape && (isPortrait ? w >= 340 : rightWallX + 58 < stageSpan);
+
+  if (rightDecorRoom) {
+    ctx.save();
+    if (isBathroom) {
+      // Round oak-framed bathroom mirror & subtle shine
+      const mirX = rightWallX;
+      const mirY = wy + wh * 0.44;
+      const mirR = isPortrait ? 28 : clamp(stageSpan * 0.068, 36, 52);
+      ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.22)' : 'rgba(130, 98, 66, 0.12)';
+      ctx.beginPath();
+      ctx.arc(mirX + 2, mirY + 4, mirR + 4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = isNightDim ? '#33405E' : '#EBF6FA';
+      ctx.strokeStyle = isNightDim ? '#614F47' : '#CCA072';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(mirX, mirY, mirR, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      // Diagonal glass gleam
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(mirX, mirY, mirR - 2.5, 0, TAU);
+      ctx.clip();
+      ctx.fillStyle = isNightDim ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.moveTo(mirX - mirR, mirY + mirR * 0.2);
+      ctx.lineTo(mirX + mirR * 0.25, mirY - mirR);
+      ctx.lineTo(mirX + mirR * 0.55, mirY - mirR);
+      ctx.lineTo(mirX - mirR * 0.7, mirY + mirR * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (propKind === 'wakeup_bed' || isNightDim) {
+      // Cozy bedside framed moon/star art + warm wall sconce lamp
+      const artW = isPortrait ? 44 : 62;
+      const artH = isPortrait ? 52 : 74;
+      const artX = rightWallX - artW * 0.5;
+      const artY = wy + (isPortrait ? 12 : 24);
+
+      ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.25)' : 'rgba(138, 102, 66, 0.11)';
+      ctx.beginPath();
+      ctx.roundRect(artX + 2, artY + 3, artW, artH, 8);
+      ctx.fill();
+
+      ctx.fillStyle = isNightDim ? '#2B314D' : '#FFFDF7';
+      ctx.strokeStyle = isNightDim ? '#5A4A43' : '#CFA274';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.roundRect(artX, artY, artW, artH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gentle storybook moon & cloud inside frame
+      ctx.fillStyle = isNightDim ? '#354066' : '#F6ECE0';
+      ctx.beginPath();
+      ctx.roundRect(artX + 6, artY + 6, artW - 12, artH - 12, 4);
+      ctx.fill();
+      ctx.fillStyle = '#F7D278';
+      ctx.beginPath();
+      ctx.arc(artX + artW * 0.48, artY + artH * 0.42, artW * 0.17, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = isNightDim ? '#354066' : '#F6ECE0';
+      ctx.beginPath();
+      ctx.arc(artX + artW * 0.56, artY + artH * 0.38, artW * 0.14, 0, TAU);
+      ctx.fill();
+
+      // Warm wall sconce glow on night mode
+      if (isNightDim && !isPortrait) {
+        const lampX = rightWallX - artW * 0.9;
+        const lampY = wy + wh * 0.72;
+        const halo = ctx.createRadialGradient(lampX, lampY, 6, lampX, lampY, 96);
+        halo.addColorStop(0, 'rgba(255, 214, 138, 0.34)');
+        halo.addColorStop(0.5, 'rgba(255, 198, 110, 0.10)');
+        halo.addColorStop(1, 'rgba(255, 198, 110, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(lampX, lampY, 96, 0, TAU);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFE4A8';
+        ctx.beginPath();
+        ctx.arc(lampX, lampY, 10, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#806453';
+        ctx.beginPath();
+        ctx.roundRect(lampX - 4, lampY + 9, 8, 9, 3);
+        ctx.fill();
+      }
+    } else {
+      // Handcrafted Floating Oak Wall Shelf + Pastel Storybooks + Framed Botanical Print
+      const shelfW = isPortrait ? 70 : clamp(stageSpan * 0.175, 102, 146);
+      const shelfX = rightWallX - shelfW * 0.5;
+      const shelfY = wy + wh * (isPortrait ? 0.62 : 0.66);
+
+      // Framed botanical/sunshine print sitting above-left of the shelf (landscape only)
+      if (!isPortrait) {
+        const pw = 54;
+        const ph = 66;
+        const px = shelfX + shelfW * 0.12;
+        const py = shelfY - ph - 32;
+        ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.22)' : 'rgba(138, 102, 66, 0.10)';
+        ctx.beginPath();
+        ctx.roundRect(px + 2, py + 3, pw, ph, 7);
+        ctx.fill();
+        ctx.fillStyle = '#FFFDF8';
+        ctx.strokeStyle = '#CEA072';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(px, py, pw, ph, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#F7EFE2';
+        ctx.beginPath();
+        ctx.roundRect(px + 6, py + 6, pw - 12, ph - 12, 3.5);
+        ctx.fill();
+        // Minimalist golden sun + sage leaf motif
+        ctx.fillStyle = '#F5CA68';
+        ctx.beginPath();
+        ctx.arc(px + pw * 0.52, py + ph * 0.36, 9, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#9BC697';
+        ctx.beginPath();
+        ctx.ellipse(px + pw * 0.5, py + ph * 0.74, 15, 7, 0, Math.PI, TAU);
+        ctx.fill();
+      }
+
+      // Shelf drop shadow
+      ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.24)' : 'rgba(134, 96, 58, 0.13)';
+      ctx.beginPath();
+      ctx.roundRect(shelfX + 3, shelfY + 6, shelfW, 8, 4);
+      ctx.fill();
+
+      // Storybooks resting on the shelf
+      const books = [
+        { x: shelfX + 10, w: 10, h: 24, c: '#E8A89A' },
+        { x: shelfX + 21, w: 9, h: 20, c: '#9AC6A5' },
+        { x: shelfX + 31, w: 11, h: 26, c: '#F1CA78' },
+      ];
+      for (const b of books) {
+        if (b.x + b.w > shelfX + shelfW - 24) continue;
+        ctx.fillStyle = b.c;
+        ctx.strokeStyle = 'rgba(110, 78, 52, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(b.x, shelfY - b.h, b.w, b.h, 2.5);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Small round wooden clock / ceramic cup ornament on right end of shelf
+      const decX = shelfX + shelfW - 18;
+      ctx.fillStyle = '#FFF7EA';
+      ctx.strokeStyle = '#C9A07A';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(decX, shelfY - 10, 9.5, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#F2AEBC';
+      ctx.beginPath();
+      ctx.arc(decX, shelfY - 10, 3.2, 0, TAU);
+      ctx.fill();
+
+      // Oak shelf plank + brackets
+      ctx.fillStyle = isNightDim ? '#564740' : '#D4A574';
+      ctx.strokeStyle = isNightDim ? '#3E322D' : '#AE7E4E';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(shelfX, shelfY, shelfW, 8.5, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = isNightDim ? '#433630' : '#BA8B5B';
+      ctx.fillRect(shelfX + 14, shelfY + 8.5, 5, 8);
+      ctx.fillRect(shelfX + shelfW - 19, shelfY + 8.5, 5, 8);
+    }
+    ctx.restore();
   }
+
+  // 4. Wainscoting / Bathroom Half-Tile + Architectural Chair Rail & Baseboard
+  if (isBathroom) {
+    ctx.fillStyle = isNightDim ? '#232D3F' : '#EDF4EE';
+    ctx.fillRect(0, wainY, w, wainH);
+    ctx.strokeStyle = isNightDim ? 'rgba(255,255,255,0.06)' : 'rgba(130, 168, 146, 0.22)';
+    ctx.lineWidth = 1;
+    const tileH = 22;
+    const tileW = 44;
+    for (let ty = wainY; ty < floorY; ty += tileH) {
+      const row = Math.round((ty - wainY) / tileH);
+      ctx.beginPath();
+      ctx.moveTo(0, ty);
+      ctx.lineTo(w, ty);
+      ctx.stroke();
+      const offset = row % 2 === 0 ? 0 : tileW * 0.5;
+      for (let tx = offset; tx < w; tx += tileW) {
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx, Math.min(floorY, ty + tileH));
+        ctx.stroke();
+      }
+    }
+  } else {
+    ctx.fillStyle = isNightDim ? '#242940' : '#F3E5D0';
+    ctx.fillRect(0, wainY, w, wainH);
+    ctx.strokeStyle = isNightDim ? 'rgba(255, 255, 255, 0.055)' : 'rgba(155, 118, 82, 0.16)';
+    ctx.lineWidth = 1.1;
+    for (let x = 24; x < w; x += 44) {
+      ctx.beginPath();
+      ctx.moveTo(x, wainY + 5);
+      ctx.lineTo(x, floorY - 10);
+      ctx.stroke();
+    }
+  }
+
+  // Chair-rail molding ledge with subtle shadow below
+  ctx.fillStyle = isNightDim ? '#323854' : isBathroom ? '#DFECE2' : '#E7D1B5';
+  ctx.fillRect(0, wainY - 2, w, 6);
+  ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.22)' : 'rgba(134, 96, 58, 0.11)';
+  ctx.fillRect(0, wainY + 4, w, 4);
+
+  // Solid wooden baseboard
+  const baseH = isPortrait ? 9 : 12;
+  ctx.fillStyle = isNightDim ? '#2D324A' : '#E8D5BC';
+  ctx.fillRect(0, floorY - baseH, w, baseH);
+  ctx.strokeStyle = isNightDim ? 'rgba(255,255,255,0.06)' : 'rgba(150, 112, 74, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY - baseH);
+  ctx.lineTo(w, floorY - baseH);
   ctx.stroke();
 
-  const fl = ctx.createLinearGradient(0, floorY, 0, Math.max(h, floorY + 180));
+  // 5. Warm Honey-Oak Plank Floor & Sunlight Pool
+  const fl = ctx.createLinearGradient(0, floorY, 0, Math.max(h, floorY + 200));
   if (isNightDim) {
-    fl.addColorStop(0, '#2E2832');
-    fl.addColorStop(1, '#201C24');
+    fl.addColorStop(0, '#2E2936');
+    fl.addColorStop(1, '#1E1B24');
   } else {
-    fl.addColorStop(0, '#D4A97B');
-    fl.addColorStop(1, '#BC8E5E');
+    fl.addColorStop(0, '#D7AD80');
+    fl.addColorStop(0.55, '#CA9C6C');
+    fl.addColorStop(1, '#BA8B5B');
   }
   ctx.fillStyle = fl;
   ctx.fillRect(0, floorY, w, Math.max(0, h - floorY));
-  ctx.strokeStyle = isNightDim ? 'rgba(255, 255, 255, 0.04)' : 'rgba(128, 84, 44, 0.14)';
+
+  // Floor-wall ambient occlusion crease
+  const ao = ctx.createLinearGradient(0, floorY, 0, floorY + 14);
+  ao.addColorStop(0, isNightDim ? 'rgba(0,0,0,0.34)' : 'rgba(98, 64, 34, 0.18)');
+  ao.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = ao;
+  ctx.fillRect(0, floorY, w, 14);
+
+  // Subtle plank seams & staggered vertical joints
+  ctx.strokeStyle = isNightDim ? 'rgba(255, 255, 255, 0.04)' : 'rgba(120, 76, 38, 0.13)';
   ctx.lineWidth = 1;
-  for (let fy = floorY + 28; fy < h; fy += 32) {
+  let plankRow = 0;
+  for (let fy = floorY + 26; fy < h; fy += 30) {
     ctx.beginPath();
     ctx.moveTo(0, fy);
     ctx.lineTo(w, fy);
     ctx.stroke();
+    const step = 156;
+    const off = (plankRow % 2) * 74 + 42;
+    for (let jx = off; jx < w; jx += step) {
+      ctx.beginPath();
+      ctx.moveTo(jx, fy - 30);
+      ctx.lineTo(jx, fy);
+      ctx.stroke();
+    }
+    plankRow += 1;
   }
 
-  const rugR = isPortrait ? Math.min(138, w * 0.36) : Math.min(185, w * 0.24);
-  ctx.fillStyle = isNightDim ? 'rgba(0, 0, 0, 0.22)' : 'rgba(110, 72, 38, 0.11)';
+  // Soft sunlit glow pool on oak floor
+  if (!isNightDim) {
+    const floorGlow = ctx.createRadialGradient(stageX - 40, floorY + 34, 16, stageX - 10, floorY + 46, Math.max(200, stageSpan * 0.42));
+    floorGlow.addColorStop(0, 'rgba(255, 246, 214, 0.28)');
+    floorGlow.addColorStop(1, 'rgba(255, 246, 214, 0)');
+    ctx.fillStyle = floorGlow;
+    ctx.fillRect(0, floorY, w, Math.max(0, h - floorY));
+  }
+
+  // 6. Quiet Midground Room Furniture (Landscape Desktop & Tablet only — never crowds mobile!)
+  if (!isPortrait && !isShortLandscape && stageSpan >= 520) {
+    const furnX = stageSpan - clamp(stageSpan * 0.14, 78, 128);
+    if (furnX - stageX > 155) {
+      ctx.save();
+      if (propKind === 'dress_basket') {
+        // Low wooden nursery wardrobe cubby with hanging pastel garment silhouette
+        const cw = 84;
+        const ch = 128;
+        const cx = furnX - cw * 0.5;
+        const cy = floorY - ch + 8;
+        ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.22)' : 'rgba(104, 68, 36, 0.12)';
+        ctx.beginPath();
+        ctx.ellipse(furnX, floorY + 10, cw * 0.56, 8, 0, 0, TAU);
+        ctx.fill();
+
+        ctx.fillStyle = isNightDim ? '#3C3642' : '#EAD3B7';
+        ctx.strokeStyle = isNightDim ? '#5A4F5E' : '#B98C5E';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, cw, ch, [14, 14, 4, 4]);
+        ctx.fill();
+        ctx.stroke();
+        // Open hanging recess
+        ctx.fillStyle = isNightDim ? '#2A2530' : '#DFC3A1';
+        ctx.beginPath();
+        ctx.roundRect(cx + 8, cy + 12, cw - 16, 72, 8);
+        ctx.fill();
+        // Hanging rail & two tiny muted outfits
+        ctx.strokeStyle = '#9C734B';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + 10, cy + 24);
+        ctx.lineTo(cx + cw - 10, cy + 24);
+        ctx.stroke();
+        for (const [ox, col] of [
+          [cx + 25, '#F2C57C'],
+          [cx + 49, '#B2D5C0'],
+        ] as const) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.roundRect(ox - 9, cy + 29, 18, 30, 5);
+          ctx.fill();
+        }
+        // Bottom drawer
+        ctx.fillStyle = isNightDim ? '#473F4D' : '#F3E3CD';
+        ctx.beginPath();
+        ctx.roundRect(cx + 8, cy + 92, cw - 16, 26, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#BA8B5B';
+        ctx.beginPath();
+        ctx.arc(furnX, cy + 105, 3, 0, TAU);
+        ctx.fill();
+      } else if (propKind === 'shoes_entry') {
+        // Entryway low oak shoe bench + wall coat hooks
+        const bw = 96;
+        const bh = 44;
+        const bx = furnX - bw * 0.5;
+        const by = floorY - bh + 8;
+        ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.2)' : 'rgba(104, 68, 36, 0.12)';
+        ctx.beginPath();
+        ctx.ellipse(furnX, floorY + 10, bw * 0.52, 7, 0, 0, TAU);
+        ctx.fill();
+
+        ctx.fillStyle = '#DFBC92';
+        ctx.strokeStyle = '#AE7E4E';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, 11, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillRect(bx + 8, by + 11, 7, bh - 11);
+        ctx.fillRect(bx + bw - 15, by + 11, 7, bh - 11);
+        ctx.fillStyle = '#CCA275';
+        ctx.fillRect(bx + 15, by + 29, bw - 30, 5);
+      } else if (!isBathroom) {
+        // Low Montessori Wooden Bookcase & Woven Basket + Mini Potted Plant
+        const bw = 108;
+        const bh = 84;
+        const bx = furnX - bw * 0.5;
+        const by = floorY - bh + 8;
+
+        ctx.fillStyle = isNightDim ? 'rgba(0,0,0,0.22)' : 'rgba(104, 68, 36, 0.12)';
+        ctx.beginPath();
+        ctx.ellipse(furnX, floorY + 10, bw * 0.54, 8, 0, 0, TAU);
+        ctx.fill();
+
+        ctx.fillStyle = isNightDim ? '#3A3545' : '#E7CEB0';
+        ctx.strokeStyle = isNightDim ? '#564E63' : '#B78A5D';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, [10, 10, 4, 4]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Cubby interior
+        ctx.fillStyle = isNightDim ? '#292533' : '#D9BC99';
+        ctx.beginPath();
+        ctx.roundRect(bx + 8, by + 10, bw - 16, 30, 5);
+        ctx.roundRect(bx + 8, by + 46, bw - 16, 28, 5);
+        ctx.fill();
+
+        // Top cubby pastel picture books
+        for (const [ox, hBook, col] of [
+          [12, 24, '#E8A598'],
+          [22, 20, '#F2CE7C'],
+          [32, 25, '#9DC7A9'],
+          [43, 21, '#A5C7DE'],
+          [53, 23, '#E8B8C8'],
+        ] as const) {
+          ctx.fillStyle = isNightDim ? 'rgba(220,210,235,0.24)' : col;
+          ctx.beginPath();
+          ctx.roundRect(bx + ox, by + 39 - hBook, 8, hBook, 2);
+          ctx.fill();
+        }
+        // Bottom cubby woven storage basket
+        ctx.fillStyle = isNightDim ? '#4E444D' : '#F4E7D5';
+        ctx.strokeStyle = isNightDim ? '#6D606B' : '#C39C74';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(bx + 14, by + 52, bw - 28, 21, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Small ceramic pot with gentle leaves resting on top-right of bookcase
+        const tpX = bx + bw - 22;
+        const tpY = by;
+        ctx.fillStyle = isNightDim ? '#6B5A52' : '#F7EFE2';
+        ctx.strokeStyle = isNightDim ? '#4D413C' : '#C5A27B';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(tpX - 7, tpY - 12, 14, 12, [3, 3, 5, 5]);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isNightDim ? '#4B714A' : '#7EB874';
+        ctx.beginPath();
+        ctx.ellipse(tpX - 5, tpY - 15, 5.5, 2.6, -0.5, 0, TAU);
+        ctx.ellipse(tpX + 5, tpY - 16, 5.5, 2.6, 0.5, 0, TAU);
+        ctx.ellipse(tpX, tpY - 19, 3, 5, 0, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 7. Hand-Woven Braided Nursery Rug (anchors Doudou Bunny in the room)
+  const rugR = isPortrait
+    ? Math.min(144, w * 0.38)
+    : isShortLandscape
+    ? Math.min(138, stageSpan * 0.34)
+    : Math.min(204, stageSpan * 0.30);
+
+  // Soft rug contact shadow
+  ctx.fillStyle = isNightDim ? 'rgba(0, 0, 0, 0.28)' : 'rgba(104, 68, 34, 0.13)';
   ctx.beginPath();
-  ctx.ellipse(stageX, stageY + 14, rugR + 4, (rugR + 4) * SE + 3, 0, 0, TAU);
+  ctx.ellipse(stageX, stageY + 15, rugR + 5, (rugR + 5) * SE + 3.5, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = isNightDim ? '#383447' : '#E6D2B8';
+
+  // Outer braided jute border
+  ctx.fillStyle = isNightDim ? '#37344A' : '#DFC8AC';
   ctx.beginPath();
   ctx.ellipse(stageX, stageY + 10, rugR, rugR * SE, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = isNightDim ? '#454057' : '#FFF9F0';
+
+  // Middle warm oatmeal ring
+  ctx.fillStyle = isNightDim ? '#423E56' : '#EFE0CB';
   ctx.beginPath();
-  ctx.ellipse(stageX, stageY + 9, rugR - 12, (rugR - 12) * SE, 0, 0, TAU);
+  ctx.ellipse(stageX, stageY + 9.5, rugR - 9, (rugR - 9) * SE, 0, 0, TAU);
   ctx.fill();
-  ctx.strokeStyle = isNightDim ? 'rgba(255, 238, 210, 0.14)' : 'rgba(190, 155, 118, 0.42)';
-  ctx.lineWidth = 1.3;
-  ctx.setLineDash([4, 4]);
+
+  // Soft cream inner rug field
+  ctx.fillStyle = isNightDim ? '#4A4660' : '#FFFBF3';
   ctx.beginPath();
-  ctx.ellipse(stageX, stageY + 9, rugR - 6, (rugR - 6) * SE, 0, 0, TAU);
+  ctx.ellipse(stageX, stageY + 9, rugR - 18, (rugR - 18) * SE, 0, 0, TAU);
+  ctx.fill();
+
+  // Delicate stitched trim
+  ctx.strokeStyle = isNightDim ? 'rgba(255, 238, 210, 0.16)' : 'rgba(182, 145, 108, 0.44)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.ellipse(stageX, stageY + 9.2, rugR - 13, (rugR - 13) * SE, 0, 0, TAU);
   ctx.stroke();
   ctx.setLineDash([]);
 }

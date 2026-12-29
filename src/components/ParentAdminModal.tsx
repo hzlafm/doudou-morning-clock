@@ -32,7 +32,7 @@ import {
 } from '../storage/localDb';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { soundPlayer } from '../audio/soundPlayer';
-import { PlumpStarIcon, SoftEventIcon, SoftMusicNoteIcon } from './SoftIcons';
+import { AlertCircleIcon, PlumpStarIcon, SoftEventIcon, SoftMusicNoteIcon } from './SoftIcons';
 
 interface ParentAdminModalProps {
   bundle: AppPersistedBundle;
@@ -711,11 +711,17 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     : null;
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal-box modal-frame admin-modal">
+    <div className="modal-backdrop" onClick={handleCloseClean}>
+      <div
+        className="modal-box modal-frame admin-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="家长设置后台"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-top-fixed">
           <div className="modal-header">
-            <h3 style={{ margin: 0 }}>家长设置后台（纯本机离线存储）</h3>
+            <h3 className="modal-title">家长设置后台（纯本机离线存储）</h3>
             <button type="button" className="btn-secondary" onClick={handleCloseClean}>
               关闭返回
             </button>
@@ -789,25 +795,24 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
             {timeError && (
               <div className="inline-error-banner" style={{ marginBottom: 12 }}>
-                {timeError}
+                <AlertCircleIcon size={16} />
+                <span>{timeError}</span>
               </div>
             )}
 
             <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: 14,
-                marginBottom: 14,
-                fontSize: 13,
-                fontWeight: 800,
-                background: bufferCheck.hasEnoughBuffer ? '#eff9f2' : '#fff2e6',
-                border: `1px solid ${bufferCheck.hasEnoughBuffer ? '#b7e2c4' : '#f2c094'}`,
-                color: bufferCheck.hasEnoughBuffer ? '#317347' : '#a85716',
-              }}
+              className={`ui-section-card ${bufferCheck.hasEnoughBuffer ? 'is-sage' : 'is-amber'}`}
+              style={{ marginBottom: 14, padding: '11px 14px', gap: 4 }}
             >
-              总窗口 {bufferCheck.windowMinutes} 分钟 · 已启用必消事件合计 {bufferCheck.requiredPlannedMinutes} 分钟 · 天然机动余量{' '}
-              {bufferCheck.bufferMinutes} 分钟（优先吸收走动与如厕耗时）
-              {bufferCheck.warningMessage && <div style={{ marginTop: 4 }}>提示：{bufferCheck.warningMessage}</div>}
+              <div style={{ fontSize: 13, fontWeight: 700, color: bufferCheck.hasEnoughBuffer ? 'var(--sage-700)' : 'var(--orange-700)' }}>
+                总窗口 {bufferCheck.windowMinutes} 分钟 · 已启用必消事件合计 {bufferCheck.requiredPlannedMinutes} 分钟 · 天然机动余量{' '}
+                {bufferCheck.bufferMinutes} 分钟（优先吸收走动与如厕耗时）
+              </div>
+              {bufferCheck.warningMessage && (
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--orange-700)' }}>
+                  提示：{bufferCheck.warningMessage}
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -827,17 +832,11 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 return (
                   <div
                     key={ev.id}
-                    style={{
-                      border: '1.5px solid #eadad0',
-                      borderRadius: 18,
-                      padding: '12px 14px',
-                      background: enabled ? '#fffaf6' : '#f4eee9',
-                      opacity: enabled ? 1 : 0.65,
-                    }}
+                    className={`admin-event-card ${enabled ? '' : 'is-disabled-item'}`}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 16, flexWrap: 'wrap' }}>
-                        <SoftEventIcon iconId={ev.iconId} size={24} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15.5, flexWrap: 'wrap' }}>
+                        <SoftEventIcon iconId={ev.iconId} size={23} />
                         <span>{ev.title}</span>
                         {ev.customAudioIds?.start && (
                           <span className="custom-audio-badge">已录爸妈原声</span>
@@ -853,7 +852,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                             </span>
                           </span>
                         )}
-                        <span style={{ fontSize: 12, color: '#8a756d', fontWeight: 700 }}>
+                        <span style={{ fontSize: 12, color: 'var(--text-soft)', fontWeight: 500 }}>
                           ({!enabled
                             ? '已隐藏 · 不参与流程'
                             : ev.role === 'on_demand'
@@ -866,12 +865,13 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <label style={{ fontSize: 13, fontWeight: 700 }}>
+                        <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
                           预计
                           <input
                             type="number"
                             min={1}
                             max={30}
+                            className="form-input-compact"
                             value={ev.plannedMin}
                             onChange={(e) => {
                               const v = Math.max(1, Number(e.target.value) || 1);
@@ -880,24 +880,25 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                                 minFloorMin: Math.min(ev.minFloorMin, v),
                               });
                             }}
-                            style={{ width: 52, margin: '0 4px', padding: 4, borderRadius: 8, border: '1px solid #d5c2b6' }}
+                            style={{ width: 52, margin: '0 4px' }}
                           />
                           分
                         </label>
                         {ev.role === 'required' && (
-                          <label style={{ fontSize: 13, fontWeight: 700 }}>
+                          <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
                             保底
                             <input
                               type="number"
                               min={1}
                               max={ev.plannedMin}
+                              className="form-input-compact"
                               value={ev.minFloorMin}
                               onChange={(e) =>
                                 handleUpdateEventField(ev.id, {
                                   minFloorMin: Math.max(1, Math.min(ev.plannedMin, Number(e.target.value) || 1)),
                                 })
                               }
-                              style={{ width: 48, margin: '0 4px', padding: 4, borderRadius: 8, border: '1px solid #d5c2b6' }}
+                              style={{ width: 48, margin: '0 4px' }}
                             />
                             分
                           </label>
@@ -1122,12 +1123,13 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
 
             {slotRecorder.errorMsg && (
               <div className="inline-error-banner" style={{ marginTop: 10 }}>
-                {slotRecorder.errorMsg}
+                <AlertCircleIcon size={16} />
+                <span>{slotRecorder.errorMsg}</span>
               </div>
             )}
 
-            <div style={{ marginTop: 16, padding: 14, borderRadius: 18, background: '#f8f1eb', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontWeight: 900, fontSize: 14 }}>新增自定义早起事件（未录音时播放柔和提示音，绝不串播其他任务语音）</div>
+            <div className="ui-section-card" style={{ marginTop: 16 }}>
+              <div className="ui-section-title">新增自定义早起事件（未录音时播放柔和提示音，绝不串播其他任务语音）</div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
                   className="form-input"
@@ -1291,7 +1293,8 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
               </div>
               {vacationError && (
                 <div className="inline-error-banner" style={{ marginTop: 10 }}>
-                  {vacationError}
+                  <AlertCircleIcon size={16} />
+                  <span>{vacationError}</span>
                 </div>
               )}
             </div>
@@ -1462,26 +1465,28 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
         {/* TAB 4: REHEARSAL & STORIES */}
         {tab === 'rehearsal' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ padding: 16, borderRadius: 18, background: '#fff7e8', border: '1.5px solid #efd39e' }}>
-              <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 6 }}>随时试跑彩排模式（不计入真实打卡与星星）</div>
-              <p style={{ margin: '0 0 12px', fontSize: 14, color: '#6e5c54', lineHeight: 1.55 }}>
+            <div className="ui-section-card is-amber">
+              <div className="ui-section-title" style={{ fontSize: 15.5 }}>随时试跑彩排模式（不计入真实打卡与星星）</div>
+              <p className="ui-section-desc">
                 平时非早起时段屏幕保持安静护眼。点下方按钮可立即开启一次完整早起演练（顶部带「+1分 / +3分」快进与「换装/早点」预览按钮，准点完成后还能直接彩排预览下午 30 秒探险故事与 2 分钟毛线球奖励）。
               </p>
-              <button
-                type="button"
-                className="btn-primary-sm"
-                onClick={() => {
-                  startingRehearsalRef.current = true;
-                  soundPlayer.stopAll();
-                  onStartRehearsal();
-                  onClose();
-                }}
-              >
-                立即开启早起试跑彩排
-              </button>
+              <div>
+                <button
+                  type="button"
+                  className="btn-primary-sm"
+                  onClick={() => {
+                    startingRehearsalRef.current = true;
+                    soundPlayer.stopAll();
+                    onStartRehearsal();
+                    onClose();
+                  }}
+                >
+                  立即开启早起试跑彩排
+                </button>
+              </div>
             </div>
 
-            <div style={{ padding: 16, borderRadius: 18, background: '#f5faf7', border: '1.5px solid #cbe4d4' }}>
+            <div className="ui-section-card is-sage">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
                 <div style={{ fontWeight: 900, fontSize: 15 }}>
                   内置 20 篇离线森林幼儿园探险故事试听

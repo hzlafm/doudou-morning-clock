@@ -64,10 +64,12 @@ import {
 import { DoudouBunnyScene } from './art/DoudouBunnyScene';
 import type { PatCommand, SpecialSceneMode } from './art/bunny/types';
 import {
+  AlertCircleIcon,
   AudioStoryIcon,
   BackBoardIcon,
   BoardDoneCheckIcon,
   BusBadgeIcon,
+  ChevronRightIcon,
   MinimalLockIcon,
   PlumpStarIcon,
   SoftCheckCircleIcon,
@@ -128,6 +130,7 @@ export const App: React.FC = () => {
   const [isHoldingLock, setIsHoldingLock] = useState(false);
   const [isEventMusicMuted, setIsEventMusicMuted] = useState(false);
   const [homeToast, setHomeToast] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [patCommand, setPatCommand] = useState<PatCommand | null>(null);
   const [alertPulseId, setAlertPulseId] = useState(0);
   const [rewardPlaySecLeft, setRewardPlaySecLeft] = useState(0);
@@ -210,43 +213,61 @@ export const App: React.FC = () => {
   // Load persisted bundle from IndexedDB on boot (defensively validates against corrupted storage)
   useEffect(() => {
     void (async () => {
-      await requestPersistentStorage();
-      const saved = await loadKv<AppPersistedBundle>('bundle');
-      const nowMs = Date.now();
-      const todayKey = formatDateKey(new Date(nowMs));
-      if (saved) {
-        let safeBundle: AppPersistedBundle;
-        try {
-          safeBundle = validateAndNormalizeBundle(saved);
-        } catch {
-          safeBundle = createSafeFallbackBundle();
+      try {
+        await requestPersistentStorage();
+        const saved = await loadKv<AppPersistedBundle>('bundle');
+        const nowMs = Date.now();
+        const todayKey = formatDateKey(new Date(nowMs));
+        if (saved) {
+          let safeBundle: AppPersistedBundle;
+          try {
+            safeBundle = validateAndNormalizeBundle(saved);
+          } catch {
+            safeBundle = createSafeFallbackBundle();
+            setStorageWarning('检测到本机档案异常，已使用安全默认配置启动，可在家长后台重新导入备份。');
+          }
+          setProfile(safeBundle.profile);
+          setEvents(safeBundle.events);
+          setFlow(safeBundle.flow);
+          setSchedule(safeBundle.schedule);
+          setLedger(safeBundle.ledger);
+          setWishes(safeBundle.wishes);
+          if (safeBundle.dailySession && safeBundle.dailySession.dateKey === todayKey) {
+            const map = Object.fromEntries(safeBundle.events.map((e) => [e.id, e]));
+            const flowReconciled = reconcileSessionWithFlow(
+              safeBundle.dailySession,
+              safeBundle.flow,
+              map,
+              nowMs
+            );
+            const scheduleReconciled = reconcileSessionWithSchedule(
+              flowReconciled,
+              safeBundle.schedule
+            );
+            setSession(scheduleReconciled);
+          } else {
+            setSession(createInitialDailySession(todayKey));
+          }
         }
-        setProfile(safeBundle.profile);
-        setEvents(safeBundle.events);
-        setFlow(safeBundle.flow);
-        setSchedule(safeBundle.schedule);
-        setLedger(safeBundle.ledger);
-        setWishes(safeBundle.wishes);
-        if (safeBundle.dailySession && safeBundle.dailySession.dateKey === todayKey) {
-          const map = Object.fromEntries(safeBundle.events.map((e) => [e.id, e]));
-          const flowReconciled = reconcileSessionWithFlow(
-            safeBundle.dailySession,
-            safeBundle.flow,
-            map,
-            nowMs
-          );
-          const scheduleReconciled = reconcileSessionWithSchedule(
-            flowReconciled,
-            safeBundle.schedule
-          );
-          setSession(scheduleReconciled);
-        } else {
-          setSession(createInitialDailySession(todayKey));
-        }
+      } catch {
+        setStorageWarning('本机存储暂时不可用，已以默认早起模式运行，请检查浏览器隐私或空间设置。');
+      } finally {
+        setLoaded(true);
       }
-      setLoaded(true);
     })();
   }, []);
+
+  // Keyboard Escape support for secondary popups
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showWishProgress) setShowWishProgress(false);
+      else if (showEmergencyBar) setShowEmergencyBar(false);
+      else if (mathGatePurpose) setMathGatePurpose(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showWishProgress, showEmergencyBar, mathGatePurpose]);
 
   // Persist real state immediately on every change
   useEffect(() => {
@@ -459,7 +480,20 @@ export const App: React.FC = () => {
   }, [loaded, showAdminModal, runningEventRunKey, runningEventMusic, runningEventPaused]);
 
   if (!loaded) {
-    return null;
+    return (
+      <div className="boot-splash-shell" role="status" aria-live="polite">
+        <div className="boot-splash-card">
+          <div className="hero-icon-badge">
+            <SoftEventIcon iconId="sun_wake" size={38} />
+          </div>
+          <h1 className="boot-splash-title">正在准备豆豆兔的小房间</h1>
+          <p className="boot-splash-sub">正在读取本机离线作息与语音配置…</p>
+          <div className="boot-splash-bar" aria-hidden="true">
+            <div className="boot-splash-bar-fill" />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const handleStartMorning = (e?: React.MouseEvent<HTMLElement>) => {
@@ -739,20 +773,44 @@ export const App: React.FC = () => {
       )}
 
       {/* Subtle Floating Home Toast */}
-      {homeToast && <div className="floating-home-toast">{homeToast}</div>}
+      {homeToast && <div className="floating-home-toast" role="status" aria-live="polite">{homeToast}</div>}
 
-      {/* Floating Minimal Glass Top HUD */}
+      {/* Non-Destructive Local Storage Warning Banner */}
+      {storageWarning && (
+        <div className="storage-warning-banner" role="alert">
+          <AlertCircleIcon size={17} />
+          <span style={{ flex: 1 }}>{storageWarning}</span>
+          <button
+            type="button"
+            className="btn-mini"
+            onClick={() => setStorageWarning(null)}
+          >
+            知道了
+          </button>
+        </div>
+      )}
+
+      {/* Floating Minimal Warm-Paper Top HUD */}
       <header className="floating-top-hud">
         <div className="hud-left-cluster">
           <div className="hud-capsule">
-            <BusBadgeIcon size={19} />
+            <BusBadgeIcon size={18} />
             <span className="hud-clock-num">{clockStr}</span>
+            <span className="hud-divider" aria-hidden="true" />
             {screenPhase === 'morning_active' ? (
               <>
                 <span className="hud-deadline-label">
-                  {remainToDeadlineMin > 0
-                    ? `${flow.deadlineClock} 出发 · 剩 ${remainToDeadlineMin} 分`
-                    : `已过 ${flow.deadlineClock} · 做完出发`}
+                  {remainToDeadlineMin > 0 ? (
+                    <>
+                      <span className="hud-deadline-extra">{flow.deadlineClock} 出发 · </span>
+                      <span>剩 {remainToDeadlineMin} 分</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>已过 {flow.deadlineClock}</span>
+                      <span className="hud-deadline-extra"> · 做完出发</span>
+                    </>
+                  )}
                 </span>
                 <div className="hud-bus-track" aria-hidden="true">
                   <div
@@ -769,7 +827,10 @@ export const App: React.FC = () => {
                   />
                 </div>
                 {tightWarningForParent && (
-                  <span className="hud-tight-tag">时间紧 · 长按锁</span>
+                  <span className="hud-tight-tag">
+                    <span>时间紧</span>
+                    <span className="hud-tight-detail"> · 长按锁</span>
+                  </span>
                 )}
               </>
             ) : (
@@ -779,7 +840,10 @@ export const App: React.FC = () => {
 
           {isRehearsalActive && (
             <div className="rehearsal-capsule">
-              <span className="rehearsal-title">彩排</span>
+              <span className="rehearsal-title">
+                <span className="rehearsal-dot" aria-hidden="true" />
+                彩排
+              </span>
               {activeSession.status !== 'finished' && (
                 <>
                   <button
@@ -857,142 +921,207 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Right Frosted Cream Floating Island */}
+      {/* Right Warm-Paper Floating Operation Island */}
       <main className="frosted-island">
         {/* CASE 1: Morning Wake Ready */}
         {screenPhase === 'morning_wake_ready' && (
-          <>
+          <div className="island-phase-stage" key="phase-wake">
             <div className="quilted-dial-center">
               <div className="hero-icon-badge">
-                <SoftEventIcon iconId="sun_wake" size={40} />
+                <SoftEventIcon iconId="sun_wake" size={38} />
               </div>
               <h1 className="island-hero-title">早上好，{displayNickname}</h1>
-              <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+              <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                 豆豆兔还在小被窝里揉眼睛呢，走过来拍拍大按钮叫醒它，一起赶 {flow.deadlineClock} 的幼儿园校车吧。
               </p>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               <button
                 type="button"
                 className="tactile-silicone-btn rose-btn"
                 onClick={(e) => handleStartMorning(e)}
               >
-                <SoftEventIcon iconId="sun_wake" size={26} />
+                <SoftEventIcon iconId="sun_wake" size={25} />
                 <span>叫醒豆豆兔开局</span>
               </button>
-              <div style={{ fontSize: 12, color: 'var(--text-soft)', textAlign: 'center', fontWeight: 700 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-soft)', textAlign: 'center', fontWeight: 500 }}>
                 若未听到声音，请检查平板侧边静音键并调大音量
               </div>
             </div>
-          </>
+          </div>
         )}
 
         {/* CASE 2A: Active Morning -> Board Page */}
-        {showBoardPanel && (
-          <>
-            <div style={{ marginBottom: 8 }}>
-              <h1 className="board-heading">接下来先做哪一件？</h1>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 700 }}>
-                点卡片陪豆豆兔一起做，顺手做完的点右边「已做好」
-              </div>
-            </div>
+        {showBoardPanel && (() => {
+          const requiredFlowItems = enabledFlowItems.filter(
+            (item) => eventsMap[item.eventId]?.role === 'required'
+          );
+          const doneRequiredCount = requiredFlowItems.filter(
+            (item) =>
+              activeSession.completedRequiredIds.includes(item.eventId) ||
+              activeSession.parentSkippedRequiredIds.includes(item.eventId)
+          ).length;
+          const boardProgressPct =
+            requiredFlowItems.length > 0
+              ? Math.round((doneRequiredCount / requiredFlowItems.length) * 100)
+              : 0;
 
-            {undoAvailable && (
-              <div className="undo-cushion" style={{ marginBottom: 8 }}>
-                <span>刚刚消掉了一项，点错了吗？</span>
-                <button type="button" className="undo-pill-btn" onClick={handleUndo}>
-                  点错了撤回
-                </button>
-              </div>
-            )}
-
-            <div className="soft-board-list" style={{ flex: 1 }}>
-              {enabledFlowItems.map((item) => {
-                const ev = eventsMap[item.eventId];
-                if (!ev) return null;
-                const isCompleted =
-                  ev.role === 'required' && activeSession.completedRequiredIds.includes(ev.id);
-                const isSkipped =
-                  ev.role === 'required' && activeSession.parentSkippedRequiredIds.includes(ev.id);
-                const isDone = isCompleted || isSkipped;
-                const isLockedLast = item.position === 'fixed_last' && !allNonLastRequiredDone;
-                const pausedInfo = activeSession.pausedProgressMap[ev.id];
-                const onDemandCount = activeSession.onDemandRunCount[ev.id] ?? 0;
-
-                return (
-                  <div
-                    key={ev.id}
-                    className={`soft-task-pillow ${isCompleted ? 'is-done' : ''} ${
-                      isSkipped ? 'is-skipped' : ''
-                    } ${isLockedLast ? 'is-locked' : ''}`}
-                  >
-                    <button
-                      type="button"
-                      className="pillow-main-btn"
-                      disabled={isDone || isLockedLast}
-                      onClick={(e) => handleSelectEvent(ev.id, e)}
-                    >
-                      <div className="pillow-icon-well">
-                        <SoftEventIcon iconId={ev.iconId} size={25} />
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="pillow-title">{ev.title}</div>
-                        <div className="pillow-sub">
-                          {isCompleted
-                            ? '做完啦'
-                            : isSkipped
-                            ? '今天已由家长跳过'
-                            : isLockedLast
-                            ? '前面做完后解锁出发'
-                            : pausedInfo
-                            ? '进行了一半 · 点此继续'
-                            : ev.role === 'on_demand'
-                            ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
-                            : `预计 ${ev.plannedMin} 分钟`}
-                        </div>
-                      </div>
-                    </button>
-
-                    {isCompleted && (
-                      <div className="board-status-badge done-badge" aria-label="已完成">
-                        <BoardDoneCheckIcon size={20} />
-                        <span>已完成</span>
-                      </div>
-                    )}
-
-                    {isSkipped && (
-                      <div className="board-status-badge skipped-badge" aria-label="已跳过">
-                        <span>已跳过</span>
-                      </div>
-                    )}
-
-                    {!isDone && isLockedLast && (
-                      <div className="board-status-badge locked-badge" aria-label="未解锁">
-                        <MinimalLockIcon size={14} />
-                        <span>未解锁</span>
-                      </div>
-                    )}
-
-                    {!isDone && !isLockedLast && ev.role === 'required' && (
-                      <button
-                        type="button"
-                        className="pillow-quick-done-btn"
-                        onClick={(e) => handleCompleteEvent(ev.id, 'quick_swipe', e)}
-                      >
-                        已做好
-                      </button>
-                    )}
+          return (
+            <div className="island-phase-stage" key="phase-board">
+              <div className="board-header-block">
+                <div className="board-header-top">
+                  <h1 className="board-heading">接下来先做哪一件？</h1>
+                  {requiredFlowItems.length > 0 && (
+                    <span className="board-progress-count">
+                      已完成 {doneRequiredCount} / {requiredFlowItems.length}
+                    </span>
+                  )}
+                </div>
+                <div className="board-subheading">
+                  点卡片陪豆豆兔一起做，顺手做完的点右边「已做好」
+                </div>
+                {requiredFlowItems.length > 0 && (
+                  <div className="board-progress-bar" aria-hidden="true">
+                    <div
+                      className="board-progress-bar-fill"
+                      style={{ width: `${boardProgressPct}%` }}
+                    />
                   </div>
-                );
-              })}
+                )}
+              </div>
+
+              {undoAvailable && (
+                <div className="undo-cushion">
+                  <span>刚刚消掉了一项，点错了吗？</span>
+                  <button type="button" className="undo-pill-btn" onClick={handleUndo}>
+                    点错了撤回
+                  </button>
+                </div>
+              )}
+
+              {enabledFlowItems.length === 0 ? (
+                <div className="empty-board-state">
+                  <div className="hero-icon-badge" style={{ width: 52, height: 52, borderRadius: 16 }}>
+                    <SoftEventIcon iconId="sparkle_custom" size={28} />
+                  </div>
+                  <div className="empty-board-title">当前没有启用的早起任务</div>
+                  <div className="empty-board-desc">
+                    请长按右上角家长锁 2 秒进入家长后台，在「早起流程与事件库」中启用至少一项早起任务。
+                  </div>
+                </div>
+              ) : (
+                <div className="soft-board-list" style={{ flex: 1 }}>
+                  {enabledFlowItems.map((item) => {
+                    const ev = eventsMap[item.eventId];
+                    if (!ev) return null;
+                    const isCompleted =
+                      ev.role === 'required' && activeSession.completedRequiredIds.includes(ev.id);
+                    const isSkipped =
+                      ev.role === 'required' && activeSession.parentSkippedRequiredIds.includes(ev.id);
+                    const isDone = isCompleted || isSkipped;
+                    const isLockedLast = item.position === 'fixed_last' && !allNonLastRequiredDone;
+                    const pausedInfo = activeSession.pausedProgressMap[ev.id];
+                    const onDemandCount = activeSession.onDemandRunCount[ev.id] ?? 0;
+
+                    return (
+                      <div
+                        key={ev.id}
+                        className={`soft-task-pillow ${isCompleted ? 'is-done' : ''} ${
+                          isSkipped ? 'is-skipped' : ''
+                        } ${isLockedLast ? 'is-locked' : ''} ${
+                          !isDone && !isLockedLast && pausedInfo ? 'is-paused-task' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          className="pillow-main-btn"
+                          disabled={isDone || isLockedLast}
+                          onClick={(e) => handleSelectEvent(ev.id, e)}
+                        >
+                          <div className={`pillow-icon-well tone-${ev.iconId}`}>
+                            <SoftEventIcon iconId={ev.iconId} size={24} />
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="pillow-title">{ev.title}</div>
+                            <div
+                              className={`pillow-sub ${
+                                !isDone && !isLockedLast && pausedInfo ? 'is-paused-sub' : ''
+                              }`}
+                            >
+                              {isCompleted
+                                ? '做完啦'
+                                : isSkipped
+                                ? '今天已由家长跳过'
+                                : isLockedLast
+                                ? '前面做完后解锁出发'
+                                : pausedInfo
+                                ? '进行了一半 · 点此继续'
+                                : ev.role === 'on_demand'
+                                ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
+                                : `预计 ${ev.plannedMin} 分钟`}
+                            </div>
+                          </div>
+                        </button>
+
+                        {isCompleted && (
+                          <div className="board-status-badge done-badge" aria-label="已完成">
+                            <BoardDoneCheckIcon size={18} />
+                            <span>已完成</span>
+                          </div>
+                        )}
+
+                        {isSkipped && (
+                          <div className="board-status-badge skipped-badge" aria-label="已跳过">
+                            <span>已跳过</span>
+                          </div>
+                        )}
+
+                        {!isDone && isLockedLast && (
+                          <div className="board-status-badge locked-badge" aria-label="未解锁">
+                            <MinimalLockIcon size={13} />
+                            <span>未解锁</span>
+                          </div>
+                        )}
+
+                        {!isDone && !isLockedLast && ev.role === 'required' && (
+                          <button
+                            type="button"
+                            className="pillow-quick-done-btn"
+                            onClick={(e) => handleCompleteEvent(ev.id, 'quick_swipe', e)}
+                          >
+                            已做好
+                          </button>
+                        )}
+
+                        {!isDone && !isLockedLast && ev.role === 'on_demand' && (
+                          <span className="pillow-chevron-hint" aria-hidden="true">
+                            <ChevronRightIcon size={16} />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {enabledFlowItems.length > 0 && (
+                <div className="board-footer-strip">
+                  <PlumpStarIcon size={15} />
+                  <span>
+                    {remainToDeadlineMin > 0
+                      ? `${flow.deadlineClock} 前完成全部必做项，解锁 2 颗星与下午故事`
+                      : `继续把剩下几件做完出发，今天一样能拿到完成鼓励星`}
+                  </span>
+                </div>
+              )}
             </div>
-          </>
-        )}
+          );
+        })()}
 
         {/* CASE 2B: Active Morning -> Running Circle or Celebrating */}
         {hasValidRunningEvent && currentEventDef && runningSnap && (() => {
-          const radius = 88;
+          const radius = 84;
           const circumference = 2 * Math.PI * radius;
           const remainRatio = isCelebrating ? 0 : Math.max(0, 1 - runningSnap.progressRatio);
           const strokeDashoffset = circumference * (1 - remainRatio);
@@ -1015,6 +1144,24 @@ export const App: React.FC = () => {
             ? '可以准备收尾啦'
             : `预计还剩 ${remainMinsCeil} 分钟`;
 
+          const statusChipLabel = isCelebrating
+            ? '这一步完成啦'
+            : activeSession.activeEvent?.isPausedByParent
+            ? '已暂停计时'
+            : isGentleNoRush
+            ? '安静陪伴中'
+            : runningSnap.isOvertime
+            ? '准备收尾'
+            : '正在一起做';
+
+          const statusDotClass = activeSession.activeEvent?.isPausedByParent
+            ? 'is-paused'
+            : runningSnap.colorState === 'gentle_orange'
+            ? 'is-orange'
+            : runningSnap.colorState === 'warm_yellow'
+            ? 'is-warm'
+            : '';
+
           const activeStageText = resolveEventStageCaption(
             currentEventDef,
             runningSnap.stageIndex,
@@ -1033,36 +1180,42 @@ export const App: React.FC = () => {
             : activeStageText;
 
           return (
-            <>
-              {/* Calm Top Action Row: Hidden on wakeup; at most "去上厕所" + subtle "换别的做" on other tasks */}
-              {!isCelebrating && (canQuickToilet || canReturnToBoard) ? (
-                <div className="soft-switch-row">
-                  {canQuickToilet && (
-                    <button
-                      type="button"
-                      className="soft-fabric-tag toilet-tag"
-                      onClick={(e) => handleSelectEvent('toilet', e)}
-                    >
-                      <SoftEventIcon iconId="waterdrop_toilet" size={16} />
-                      <span>去上厕所</span>
-                    </button>
-                  )}
-                  {canReturnToBoard && (
-                    <button
-                      type="button"
-                      className="soft-fabric-tag back-board-tag"
-                      onClick={(e) => handleReturnToBoard(e)}
-                    >
-                      <BackBoardIcon size={15} />
-                      <span>换别的做</span>
-                    </button>
-                  )}
+            <div className="island-phase-stage" key={`phase-running-${currentEventDef.id}`}>
+              {/* Calm Top Action Row: Live status chip + at most "去上厕所" + "换别的做" */}
+              <div className="running-top-bar">
+                <div className="running-status-chip">
+                  <span className={`running-status-dot ${statusDotClass}`} aria-hidden="true" />
+                  <span>{statusChipLabel}</span>
                 </div>
-              ) : (
-                <div className="soft-switch-spacer" />
-              )}
+                {!isCelebrating && (canQuickToilet || canReturnToBoard) ? (
+                  <div className="soft-switch-row">
+                    {canQuickToilet && (
+                      <button
+                        type="button"
+                        className="soft-fabric-tag toilet-tag"
+                        onClick={(e) => handleSelectEvent('toilet', e)}
+                      >
+                        <SoftEventIcon iconId="waterdrop_toilet" size={15} />
+                        <span>去上厕所</span>
+                      </button>
+                    )}
+                    {canReturnToBoard && (
+                      <button
+                        type="button"
+                        className="soft-fabric-tag back-board-tag"
+                        onClick={(e) => handleReturnToBoard(e)}
+                      >
+                        <BackBoardIcon size={14} />
+                        <span>换别的做</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="soft-switch-spacer" />
+                )}
+              </div>
 
-              {/* Quilted Silicone Progress Dial & Stage Caption */}
+              {/* Quilted Tactile Desk-Clock Progress Dial & Stage Caption */}
               <div className="quilted-dial-center">
                 <div className="quilted-dial-svg-wrap">
                   <svg
@@ -1070,13 +1223,28 @@ export const App: React.FC = () => {
                     style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}
                     aria-hidden="true"
                   >
+                    {/* Subtle 12-hour nursery clock bezel dots */}
+                    {Array.from({ length: 12 }, (_, idx) => {
+                      const rad = (idx / 12) * Math.PI * 2;
+                      const tx = 104 + Math.cos(rad) * 98;
+                      const ty = 104 + Math.sin(rad) * 98;
+                      return (
+                        <circle
+                          key={idx}
+                          cx={tx}
+                          cy={ty}
+                          r={idx % 3 === 0 ? 2.1 : 1.3}
+                          fill="rgba(164, 134, 104, 0.34)"
+                        />
+                      );
+                    })}
                     <circle
                       cx="104"
                       cy="104"
                       r={radius}
                       fill="none"
-                      stroke="rgba(206, 186, 166, 0.34)"
-                      strokeWidth="15"
+                      stroke="rgba(196, 174, 152, 0.3)"
+                      strokeWidth="13"
                     />
                     {!isCelebrating && (
                       <circle
@@ -1085,7 +1253,7 @@ export const App: React.FC = () => {
                         r={radius}
                         fill="none"
                         stroke={ringColor}
-                        strokeWidth="15"
+                        strokeWidth="13"
                         strokeLinecap="round"
                         strokeDasharray={circumference}
                         strokeDashoffset={strokeDashoffset}
@@ -1112,6 +1280,13 @@ export const App: React.FC = () => {
                         ? '本次音乐已静音'
                         : `伴奏音乐：${currentEventMusicTitle}`}
                     </span>
+                    {!isEventMusicMuted && !activeSession.activeEvent?.isPausedByParent && (
+                      <span className="music-eq-bars" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    )}
                   </div>
                 )}
 
@@ -1137,23 +1312,23 @@ export const App: React.FC = () => {
                     className="tactile-silicone-btn"
                     onClick={(e) => handleCompleteEvent(currentEventDef.id, 'from_circle', e)}
                   >
-                    <SoftCheckCircleIcon size={26} />
+                    <SoftCheckCircleIcon size={25} />
                     <span>{currentEventDef.actionButtonLabel}</span>
                   </button>
                 ) : (
                   <div className="celebrate-pill-banner">
-                    <PlumpStarIcon size={24} />
+                    <PlumpStarIcon size={23} />
                     <span>做得真棒！</span>
                   </div>
                 )}
               </div>
-            </>
+            </div>
           );
         })()}
 
         {/* CASE 3: Daytime Dormant OR Rehearsal Result Preview OR Parent Aborted */}
         {screenPhase === 'daytime_dormant' && (
-          <>
+          <div className="island-phase-stage" key="phase-daytime">
             <div className="quilted-dial-center">
               {activeSession.isRehearsal ? (
                 <>
@@ -1173,14 +1348,14 @@ export const App: React.FC = () => {
                 activeSession.isRehearsal ? (
                   <>
                     <h1 className="island-hero-title">本次彩排已提前结束</h1>
-                    <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                       已结束这次试跑演练，不会影响今天的真实早起计划和星星，随时可以退出返回主屏。
                     </p>
                   </>
                 ) : (
                   <>
                     <h1 className="island-hero-title">今天早起流程已提前结束</h1>
-                    <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                       家长已提前结束今天的早起任务（本次未计入星星），明天我们再轻松出发吧。
                     </p>
                   </>
@@ -1189,14 +1364,14 @@ export const App: React.FC = () => {
                 activeSession.storyUnlocked ? (
                   <>
                     <h1 className="island-hero-title">彩排准时出发成功！</h1>
-                    <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                       正式早起准时出门会拿到 2 颗星星，并解锁下午《{currentStory.title}》探险故事。现在就可以直接试听彩排预览：
                     </p>
                   </>
                 ) : (
                   <>
                     <h1 className="island-hero-title">彩排完成 · 晚了一点点</h1>
-                    <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                       正式早起若超过 {flow.deadlineClock} 或有跳过步骤，会获得 1 颗完成鼓励星，豆豆兔在家安静看书休息。
                     </p>
                   </>
@@ -1204,7 +1379,7 @@ export const App: React.FC = () => {
               ) : activeSession.storyUnlocked ? (
                 <>
                   <h1 className="island-hero-title">豆豆兔也去上幼儿园啦</h1>
-                  <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                  <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                     {activeSession.storyPlayCount >= 2
                       ? '今天的森林幼儿园探险故事听完啦，明天早上准时出发还有新故事哦！'
                       : `今天早上准时出发拿到了 2 颗星星！下午放学后（${flow.storyWindowStartClock}～${flow.storyWindowEndClock}）回来听豆豆兔讲今天的探险见闻吧。`}
@@ -1213,7 +1388,7 @@ export const App: React.FC = () => {
               ) : (
                 <>
                   <h1 className="island-hero-title">豆豆兔今天在家安静看书</h1>
-                  <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+                  <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                     今天早上已经完成早起任务拿到 1 颗鼓励星，明天我们早一点一起赶校车去探险！
                   </p>
                 </>
@@ -1230,7 +1405,7 @@ export const App: React.FC = () => {
                       onClick={() => void handleToggleAfternoonStory()}
                     >
                       <AudioStoryIcon size={24} />
-                      <span style={{ fontSize: 19 }}>
+                      <span style={{ fontSize: 18 }}>
                         {isPlayingCurrentStory ? '停止试听彩排故事' : '试听 30 秒探险故事（彩排预览）'}
                       </span>
                     </button>
@@ -1266,19 +1441,19 @@ export const App: React.FC = () => {
             ) : (
               <div className="dormant-footer-note">白天休息时段，屏幕保持安静护眼</div>
             )}
-          </>
+          </div>
         )}
 
         {/* CASE 4: Afternoon Story Reward Window (16:30–19:30, max 2 plays) */}
         {screenPhase === 'afternoon_story_ready' && (
-          <>
+          <div className="island-phase-stage" key="phase-afternoon">
             <div className="quilted-dial-center">
               <div className="story-reward-badge">
                 <PlumpStarIcon size={16} />
                 <span>今日准时出发奖励 · 森林幼儿园来信</span>
               </div>
               <h1 className="island-hero-title">《{currentStory.title}》</h1>
-              <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+              <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                 只用小耳朵听就好啦（还可听 {2 - activeSession.storyPlayCount} 次，听完自动休眠护眼）。
               </p>
             </div>
@@ -1289,7 +1464,7 @@ export const App: React.FC = () => {
                 className="tactile-silicone-btn rose-btn"
                 onClick={() => void handleToggleAfternoonStory()}
               >
-                <AudioStoryIcon size={26} />
+                <AudioStoryIcon size={25} />
                 <span>{isPlayingCurrentStory ? '正在讲探险故事…（点此停止）' : '听今天 30 秒探险故事'}</span>
               </button>
 
@@ -1315,12 +1490,12 @@ export const App: React.FC = () => {
                 )
               )}
             </div>
-          </>
+          </div>
         )}
 
         {/* CASE 5: Evening / Holiday / Weekend Dormant (True Desk & Bedside Clock Day and Night!) */}
         {screenPhase === 'evening_or_rest_dormant' && (
-          <>
+          <div className="island-phase-stage" key="phase-evening">
             <div className="quilted-dial-center">
               <div className="bedside-clock-block" aria-label={`当前时间 ${clockStr}`}>
                 <div className="bedside-clock-digits">{clockStr}</div>
@@ -1329,7 +1504,7 @@ export const App: React.FC = () => {
               <h1 className="island-hero-title">
                 {isNightHours ? '嘘，豆豆兔安心睡着啦' : '今天休息不上学'}
               </h1>
-              <p className="companion-caption" style={{ margin: 0, color: 'var(--text-secondary)', fontWeight: 700 }}>
+              <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                 明天（{tomorrowKey}）：
                 {tomorrowStatus.isSchoolDay
                   ? `上学日 · ${flow.startClock} 早安开局（${tomorrowStatus.reason}）`
@@ -1354,7 +1529,7 @@ export const App: React.FC = () => {
                 家长设置与试跑彩排
               </button>
             </div>
-          </>
+          </div>
         )}
       </main>
 
@@ -1424,6 +1599,17 @@ export const App: React.FC = () => {
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {enabledFlowItems.length > 0 && (
+                <div className="board-footer-strip">
+                  <PlumpStarIcon size={15} />
+                  <span>
+                    {remainToDeadlineMin > 0
+                      ? `${flow.deadlineClock} 前完成全部必做项，解锁 2 颗星与下午故事`
+                      : `继续把剩下几件做完出发，今天一样能拿到完成鼓励星`}
+                  </span>
                 </div>
               )}
             </div>
@@ -1594,8 +1780,9 @@ export const App: React.FC = () => {
                 {mathChallenge.a} + {mathChallenge.b} = ?
               </div>
               {mathError && (
-                <div className="inline-error-banner" style={{ marginBottom: 12 }}>
-                  {mathError}
+                <div className="inline-error-banner" style={{ marginBottom: 12, justifyContent: 'center' }}>
+                  <AlertCircleIcon size={16} />
+                  <span>{mathError}</span>
                 </div>
               )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
@@ -1603,8 +1790,7 @@ export const App: React.FC = () => {
                   <button
                     key={opt}
                     type="button"
-                    className="btn-secondary"
-                    style={{ fontSize: 20, padding: '12px 0' }}
+                    className="math-option-btn"
                     onClick={() => {
                       if (opt === mathChallenge.answer) {
                         const purpose = mathGatePurpose;

@@ -70,22 +70,22 @@ function computeStageMetrics(w: number, h: number): StageMetrics {
   const isPortrait = h > w;
   const isShortLandscape = !isPortrait && h <= 500;
   if (isPortrait) {
-    const islandH = h <= 720 ? h * 0.61 : h * 0.55;
+    const islandH = h <= 720 ? h * 0.61 : h * 0.56;
     const visibleH = Math.max(210, h - islandH);
     const visibleW = w;
     const homeX = w * 0.5;
-    const homeY = visibleH * 0.78;
-    const baseScale = clamp(Math.min(visibleW / 248, visibleH / 235), 0.9, 1.85);
+    const homeY = visibleH * 0.8;
+    const baseScale = clamp(Math.min(visibleW / 236, visibleH / 220), 0.96, 1.98);
     return { w, h, isPortrait, isShortLandscape, visibleW, visibleH, homeX, homeY, baseScale };
   }
   const islandW = isShortLandscape
-    ? Math.min(w * 0.48, 380) + 14
-    : Math.min(w * 0.42, 470) + 24;
-  const visibleW = Math.max(250, w - islandW);
+    ? Math.min(w * 0.47, 380) + 18
+    : Math.min(w * 0.41, 456) + 28;
+  const visibleW = Math.max(260, w - islandW);
   const visibleH = h;
   const homeX = visibleW * 0.5;
-  const homeY = isShortLandscape ? h * 0.74 : h * 0.69;
-  const baseScale = clamp(Math.min(visibleW / 245, visibleH / 248), 0.98, 2.15);
+  const homeY = isShortLandscape ? h * 0.75 : h * 0.705;
+  const baseScale = clamp(Math.min(visibleW / 216, visibleH / 224), 1.05, 2.34);
   return { w, h, isPortrait, isShortLandscape, visibleW, visibleH, homeX, homeY, baseScale };
 }
 
@@ -477,7 +477,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         metrics.homeY,
         isNightDim,
         isBusScene,
-        metrics.isPortrait
+        metrics.isPortrait,
+        metrics.visibleW,
+        activePlan.propKind
       );
 
       // Compute pose, bunny world position, held food, and props

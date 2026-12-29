@@ -5,6 +5,7 @@ import { computeSuggestedAlarmClock } from '../core/timeEngine';
 import { soundPlayer } from '../audio/soundPlayer';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { deleteAudioBlob, saveAudioBlob } from '../storage/localDb';
+import { AlertCircleIcon } from './SoftIcons';
 
 interface OnboardingModalProps {
   profile: ChildProfile;
@@ -52,6 +53,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const windowMinutes = toMinutes(deadlineClock) - toMinutes(startClock);
   const isTimeValid = Number.isFinite(windowMinutes) && windowMinutes > 0;
   const suggestedAlarm = computeSuggestedAlarmClock(startClock, 3);
+  const canFinish = soundTested && isTimeValid && !isTestingSound;
 
   const saveRecordedNickname = async (blob: Blob | null, autoStopped: boolean) => {
     if (blob) {
@@ -122,7 +124,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   const handleFinish = () => {
-    if (!soundTested || !isTimeValid || isTestingSound) return;
+    if (!canFinish) return;
     soundPlayer.stopCurrent();
     onComplete(
       {
@@ -141,18 +143,34 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     );
   };
 
+  const disabledHint = !isTimeValid
+    ? '请先调整为有效的起止时间'
+    : isTestingSound
+    ? '正在试听音量，请稍候…'
+    : !soundTested
+    ? '请先点一次试听确认设备有声音'
+    : '配置已完成，随时可以进入';
+
   return (
     <div className="modal-backdrop">
-      <div className="modal-box modal-frame">
-        <div className="modal-scroll-body">
-          <h2 style={{ margin: '0 0 6px' }}>1 分钟设好早安座钟</h2>
-          <p style={{ margin: '0 0 16px', color: '#7c6a63', fontSize: 14 }}>
-            所有录音、照片与作息全部保存在这台设备本机，断网也能完整使用。陪伴玩偶为「豆豆兔」，内置 4 套离线自然人声语音包，随时可换。
+      <div className="modal-box modal-frame" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+        <div className="modal-top-fixed" style={{ paddingBottom: 14 }}>
+          <h2 id="onboarding-title" className="modal-title">
+            1 分钟设好早安座钟
+          </h2>
+          <p className="modal-subtitle">
+            所有录音、照片与作息均保存在本机，断网也能完整使用。陪伴玩偶为「豆豆兔」，内置 4 套离线自然人声语音包，随时可换。
           </p>
+        </div>
 
-          <div className="form-row">
-            <label style={{ fontWeight: 800, fontSize: 14 }}>1. 女儿的小名</label>
+        <div className="modal-scroll-body">
+          <div className="step-section">
+            <label htmlFor="onboard-nickname" className="step-label-row">
+              <span className="step-num-badge">1</span>
+              <span>女儿的小名</span>
+            </label>
             <input
+              id="onboard-nickname"
               className="form-input"
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
@@ -160,38 +178,51 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             />
           </div>
 
-          <div className="modal-grid-2">
-            <div className="form-row">
-              <label style={{ fontWeight: 800, fontSize: 14 }}>2. 计划起床开局时间</label>
-              <input
-                type="time"
-                className="form-input"
-                value={startClock}
-                onChange={(e) => setStartClock(e.target.value)}
-              />
+          <div className="step-section">
+            <div className="step-label-row">
+              <span className="step-num-badge">2</span>
+              <span>早上开局与最晚出门死线</span>
             </div>
+            <div className="modal-grid-2">
+              <div className="form-row" style={{ marginBottom: 0 }}>
+                <label htmlFor="onboard-start" className="form-label">
+                  计划起床开局时间
+                </label>
+                <input
+                  id="onboard-start"
+                  type="time"
+                  className="form-input"
+                  value={startClock}
+                  onChange={(e) => setStartClock(e.target.value)}
+                />
+              </div>
 
-            <div className="form-row">
-              <label style={{ fontWeight: 800, fontSize: 14 }}>最晚出门死线（建议留足 30 分钟）</label>
-              <input
-                type="time"
-                className="form-input"
-                value={deadlineClock}
-                onChange={(e) => setDeadlineClock(e.target.value)}
-              />
+              <div className="form-row" style={{ marginBottom: 0 }}>
+                <label htmlFor="onboard-deadline" className="form-label">
+                  最晚出门死线（建议留足 30 分钟）
+                </label>
+                <input
+                  id="onboard-deadline"
+                  type="time"
+                  className="form-input"
+                  value={deadlineClock}
+                  onChange={(e) => setDeadlineClock(e.target.value)}
+                />
+              </div>
             </div>
+            {!isTimeValid && (
+              <div className="inline-error-banner">
+                <AlertCircleIcon size={16} />
+                <span>开局时间必须早于最晚出门死线，请重新选择时间。</span>
+              </div>
+            )}
           </div>
 
-          {!isTimeValid && (
-            <div className="inline-error-banner" style={{ marginBottom: 14 }}>
-              开局时间必须早于最晚出门死线，请重新选择时间。
+          <div className="step-section">
+            <div className="step-label-row">
+              <span className="step-num-badge">3</span>
+              <span>选一套孩子喜欢的豆豆兔语音（点一下立刻试听）</span>
             </div>
-          )}
-
-          <div className="form-row">
-            <label style={{ fontWeight: 800, fontSize: 14 }}>
-              3. 选一套孩子喜欢的豆豆兔语音（点一下立刻试听）
-            </label>
             <div className="voice-pack-grid">
               {VOICE_PACKS.map((vp) => {
                 const isSelected = voicePackId === vp.id;
@@ -218,11 +249,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           </div>
 
-          <div className="form-row">
-            <label style={{ fontWeight: 800, fontSize: 14 }}>
-              可选：录约 3 秒你平时喊她小名的声音（每次提醒前亲切呼唤，到点自动保存）
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className="step-section">
+            <div className="step-label-row">
+              <span className="step-optional-tag">可选</span>
+              <span>录约 3 秒平时喊她小名的声音（每次提醒前亲切呼唤）</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className={`btn-secondary ${recorder.isRecording ? 'is-recording-btn' : ''}`}
@@ -239,7 +271,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </button>
               {nicknameAudioId && !recorder.isRecording && !recorder.isRequestingPermission && (
                 <>
-                  <button type="button" className="btn-secondary" onClick={() => void handlePreviewNickname()}>
+                  <button type="button" className="btn-secondary has-custom-audio" onClick={() => void handlePreviewNickname()}>
                     试听小名
                   </button>
                   <button type="button" className="btn-secondary" onClick={() => void handleClearNicknameAudio()}>
@@ -248,41 +280,39 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </>
               )}
               {recorder.isRequestingPermission && (
-                <span style={{ fontSize: 13, color: '#9c6e2f', fontWeight: 800 }}>
+                <span style={{ fontSize: 12.5, color: 'var(--amber-700)', fontWeight: 600 }}>
                   请在浏览器弹出的提示中允许使用麦克风…
                 </span>
               )}
               {!recorder.isRequestingPermission &&
                 (recordNotice || (nicknameAudioId && !recorder.isRecording)) && (
-                  <span style={{ fontSize: 13, color: '#3e8e5a', fontWeight: 800 }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--sage-700)', fontWeight: 600 }}>
                     {recordNotice || '已录好专属呼唤'}
                   </span>
                 )}
-              {recorder.errorMsg && <span style={{ color: '#c95252', fontSize: 13 }}>{recorder.errorMsg}</span>}
             </div>
+            {recorder.errorMsg && (
+              <div className="inline-error-banner">
+                <AlertCircleIcon size={16} />
+                <span>{recorder.errorMsg}</span>
+              </div>
+            )}
           </div>
 
-          <div
-            style={{
-              background: '#fff7ea',
-              border: '1.5px solid #f0d7ac',
-              borderRadius: 18,
-              padding: '13px 16px',
-              marginBottom: 18,
-              fontSize: 14,
-              lineHeight: 1.58,
-            }}
-          >
-            <div style={{ fontWeight: 900, marginBottom: 4 }}>4. 音量确认与平板系统闹钟兜底提醒</div>
-            <div>
-              • 请在苹果平板自带的「时钟」里设一个固定起床闹钟（建议比开局早 2～3 分钟，如{' '}
-              <strong>{suggestedAlarm}</strong>），夜间正常锁屏省电，早上闹钟响后走过来拍一下屏幕立即开局。
+          <div className="ui-section-card is-amber">
+            <div className="step-label-row">
+              <span className="step-num-badge">4</span>
+              <span>音量确认与平板系统闹钟兜底提醒</span>
             </div>
-            <div>
+            <div className="ui-section-desc">
+              • 请在平板自带的「时钟」里设一个固定起床闹钟（建议比开局早 2～3 分钟，如{' '}
+              <strong>{suggestedAlarm}</strong>），夜间正常锁屏省电，早上闹钟响后走过来拍屏立即开局。
+            </div>
+            <div className="ui-section-desc">
               • 点浏览器分享按钮选择<strong>「添加到主屏幕」</strong>即可全屏无地址栏独立运行。
-              {!wakeLockSupported && '（当前系统版本较旧，建议在平板设置→显示与亮度→自动锁定设为 15 分钟）'}
+              {!wakeLockSupported && '（当前系统版本较旧，建议在系统设置中将自动锁定调为 15 分钟）'}
             </div>
-            <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 2 }}>
               <button
                 type="button"
                 className="btn-primary-sm"
@@ -291,32 +321,42 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               >
                 {isTestingSound ? '正在播放试听…' : soundTested ? '再次试听豆豆兔声音' : '点此试听豆豆兔声音'}
               </button>
-              <span style={{ fontSize: 13, color: soundTested ? '#388352' : '#9c6e2f', fontWeight: 800 }}>
+              <span
+                style={{
+                  fontSize: 13,
+                  color: soundTested ? 'var(--sage-700)' : 'var(--amber-700)',
+                  fontWeight: 600,
+                }}
+              >
                 {isTestingSound
                   ? '正在播报试听语音，请听一下音量是否清晰…'
                   : soundTested
-                  ? '已确认平板声音正常'
-                  : '请先点上方试听，确认未开静音后再进入'}
+                  ? '已确认设备声音正常'
+                  : '请先点左侧试听，确认未开静音后再进入'}
               </span>
             </div>
           </div>
+        </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              className="btn-primary-sm"
-              disabled={!soundTested || !isTimeValid || isTestingSound}
-              style={{
-                fontSize: 17,
-                padding: '12px 28px',
-                opacity: soundTested && isTimeValid && !isTestingSound ? 1 : 0.45,
-                cursor: soundTested && isTimeValid && !isTestingSound ? 'pointer' : 'not-allowed',
-              }}
-              onClick={handleFinish}
-            >
-              完成设置，进入早安座钟
-            </button>
-          </div>
+        <div className="modal-footer-fixed">
+          <span
+            style={{
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: canFinish ? 'var(--sage-700)' : 'var(--text-secondary)',
+            }}
+          >
+            {disabledHint}
+          </span>
+          <button
+            type="button"
+            className="btn-primary-sm"
+            disabled={!canFinish}
+            style={{ height: 44, padding: '0 22px', fontSize: 15 }}
+            onClick={handleFinish}
+          >
+            完成设置，进入早安座钟
+          </button>
         </div>
       </div>
     </div>
