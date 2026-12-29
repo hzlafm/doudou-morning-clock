@@ -292,6 +292,16 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     );
     expect(sceneComponent).toContain('<canvas');
     expect(sceneComponent).toContain('bunny-stage-overlay');
+    expect(sceneComponent).toContain('createStarlightFxController');
+    expect(sceneComponent).toContain('applyInRoomStarlightReaction');
+    expect(
+      sceneComponent,
+      '3D 立体小家内禁止让乖乖兔飞出房子跨屏拍右侧卡片，请统一使用暖星传信 + 屋内分级回应'
+    ).not.toContain('PAW_REACH');
+    expect(
+      sceneComponent,
+      '3D 立体小家内禁止把乖乖兔拉到前景画布拍按钮，请保留在 3D 房间内回应'
+    ).not.toContain('drawBunnyOnOverlay');
     expect(sceneComponent).not.toContain('<img');
     expect(sceneComponent).not.toContain('<svg');
 
@@ -618,6 +628,12 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(homeClayCode).toContain('dnSetTomatoEgg');
     expect(homeClayCode).toContain('dnSetStew');
     expect(homeClayCode).toContain('dinnerSteamGroup');
+    expect(
+      homeClayCode,
+      '3D 立体小家必须提供真实的 3D 暖星回应点光源与地面光环，承接按钮传来的星光信号'
+    ).toContain('triggerReactionGlow');
+    expect(homeClayCode).toContain('reactionPointLight');
+    expect(homeClayCode).toContain('reactionHaloMesh');
 
     // Between morning tasks on board_waiting, camera zooms out to full house while Doudou stays right
     // where she just finished (only goes to living room rug for daytime rest / afternoon play).

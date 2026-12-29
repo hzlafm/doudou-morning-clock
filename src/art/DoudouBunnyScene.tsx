@@ -19,12 +19,14 @@ import {
 import {
   clamp,
   createPoseSmoother,
+  DEG,
   drawBunny,
   lerp,
   ss,
   TAU,
   wrap,
 } from './bunny/rigEngine';
+import { createStarlightFxController } from './bunny/starlightFx';
 import {
   buildSceneProps,
   computeBusCinema,
@@ -33,7 +35,7 @@ import {
   drawStageBackground,
   drawYarnBall,
 } from './bunny/stageProps';
-import type { BaseClipId, DoudouBunnySceneProps, HeldFoodSpec, Pose } from './bunny/types';
+import type { BaseClipId, DoudouBunnySceneProps, HeldFoodSpec, Pose, StarlightTier } from './bunny/types';
 
 export type { SpecialSceneMode } from './bunny/types';
 
@@ -47,14 +49,6 @@ interface StageMetrics {
   homeX: number;
   homeY: number;
   baseScale: number;
-}
-
-interface BurstEffect {
-  x: number;
-  y: number;
-  age: number;
-  dur: number;
-  isDouble: boolean;
 }
 
 type GardenSpecialClip = 'none' | 'purr360' | 'roll' | 'spinFall' | 'pawLeft' | 'pawRight';
@@ -151,12 +145,6 @@ function drawFallbackGardenBackdrop(
   };
 }
 
-const PAW_REACH: Record<'pawLeft' | 'pawRight' | 'pawBoth', { dx: number; dy: number }> = {
-  pawLeft: { dx: 33.0, dy: -15.5 },
-  pawRight: { dx: 19.5, dy: -9.5 },
-  pawBoth: { dx: 29.8, dy: -5.8 },
-};
-
 function computeStageMetrics(w: number, h: number): StageMetrics {
   const isPortrait = h > w;
   const isShortLandscape = !isPortrait && h <= 500;
@@ -184,48 +172,94 @@ function planSignature(plan: ResolvedBunnyStagePlan): string {
   return `${plan.mode}:${plan.morningActionId ?? plan.baseClipId ?? ''}:${plan.propKind}:${plan.eatStage}`;
 }
 
-function drawTapBurst(ctx: CanvasRenderingContext2D, burst: BurstEffect): void {
-  const u = clamp(burst.age / burst.dur, 0, 1);
-  if (u >= 1) return;
-  const alpha = (1 - ss(0.42, 1, u)) * 0.96;
-  const maxR = burst.isDouble ? 44 : 34;
-  const r = lerp(8, maxR, ss(0, 0.72, u));
-  ctx.save();
-  ctx.translate(burst.x, burst.y);
-  ctx.globalAlpha = alpha;
+/**
+ * Applies a warm, non-disruptive in-room reaction directly onto Guaiguai Bunny's live 3D pose
+ * when a starlight courier arrives inside her 3D room (she NEVER flies out onto the UI card!).
+ * Returns an optional world-meter vertical bounce lift.
+ */
+function applyInRoomStarlightReaction(
+  pose: Pose,
+  tier: StarlightTier,
+  u: number,
+  isTraveling: boolean,
+  isSeatedOrTucked: boolean
+): number {
+  const env = ss(0, 0.16, u) * (1 - ss(0.68, 1, u));
+  if (env <= 0.005) return 0;
 
-  ctx.strokeStyle = burst.isDouble ? '#F5B83D' : '#F3A14D';
-  ctx.lineWidth = lerp(4.2, 1.1, u);
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, TAU);
-  ctx.stroke();
-
-  const rays = burst.isDouble ? 8 : 6;
-  for (let i = 0; i < rays; i += 1) {
-    const ang = (i / rays) * TAU + 0.25;
-    const d0 = r * 0.55;
-    const d1 = r * 1.15;
-    ctx.strokeStyle = i % 2 === 0 ? '#FFE27A' : '#F58EA2';
-    ctx.lineWidth = lerp(3.2, 1.0, u);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(ang) * d0, Math.sin(ang) * d0);
-    ctx.lineTo(Math.cos(ang) * d1, Math.sin(ang) * d1);
-    ctx.stroke();
+  if (isTraveling) {
+    // While hopping along hallways, layer a bright beaming smile & perky ears without breaking stride
+    pose.eyes.happy = Math.max(pose.eyes.happy, env);
+    pose.earL.pitch = lerp(pose.earL.pitch, 0.08, env * 0.55);
+    pose.earR.pitch = lerp(pose.earR.pitch, 0.08, env * 0.55);
+    pose.tail.wave = Math.max(pose.tail.wave, 0.45 * env);
+    return 0;
   }
-  ctx.restore();
+
+  if (tier === 'complete') {
+    const doubleBounce = Math.abs(Math.sin(u * Math.PI * 2));
+    const cheerArc = Math.sin(u * Math.PI);
+    pose.eyes.happy = Math.max(pose.eyes.happy, clamp(env * 1.15, 0, 1));
+    pose.mouth.open = Math.max(pose.mouth.open, 0.24 * cheerArc);
+    pose.chest.y += 4.2 * cheerArc;
+    pose.head.y += 5.5 * cheerArc;
+    pose.head.pitch -= 8 * DEG * cheerArc;
+    pose.head.roll += Math.sin(u * TAU * 1.5) * 10 * DEG * env;
+    pose.earL.pitch = lerp(pose.earL.pitch, 0.04, env * 0.85);
+    pose.earR.pitch = lerp(pose.earR.pitch, 0.04, env * 0.85);
+    pose.earL.splay += 0.18 * cheerArc;
+    pose.earR.splay += 0.18 * cheerArc;
+    // Joyful raised two-paw cheer!
+    pose.legFL.y += 18 * cheerArc;
+    pose.legFR.y += 18 * cheerArc;
+    pose.legFL.z += 5 * cheerArc;
+    pose.legFR.z += 5 * cheerArc;
+    pose.legFL.curl = Math.max(pose.legFL.curl, 0.35 * cheerArc);
+    pose.legFR.curl = Math.max(pose.legFR.curl, 0.35 * cheerArc);
+    pose.tail.wave = Math.max(pose.tail.wave, 0.72 * env);
+    pose.tail.phase += u * TAU * 3;
+    pose.fx.hearts = Math.max(pose.fx.hearts || 0, 0.65 * env);
+    pose.fx.phase = u;
+    return doubleBounce * (isSeatedOrTucked ? 0.022 : 0.072);
+  }
+
+  if (tier === 'wake') {
+    const hop = Math.sin(u * Math.PI);
+    pose.eyes.happy = Math.max(pose.eyes.happy, env);
+    pose.mouth.open = Math.max(pose.mouth.open, 0.18 * hop);
+    pose.chest.y += 3.0 * hop;
+    pose.head.y += 4.2 * hop;
+    pose.head.pitch -= 7 * DEG * hop;
+    pose.head.roll += Math.sin(u * TAU) * 7 * DEG * env;
+    pose.earL.pitch = lerp(pose.earL.pitch, 0.05, env * 0.8);
+    pose.earR.pitch = lerp(pose.earR.pitch, 0.05, env * 0.8);
+    pose.legFL.y += 11 * hop;
+    pose.legFR.y += 11 * hop;
+    pose.tail.wave = Math.max(pose.tail.wave, 0.55 * env);
+    return hop * (isSeatedOrTucked ? 0.018 : 0.052);
+  }
+
+  // 'light': crisp, adorable head-nod + ear-perk acknowledgement without disrupting current task
+  const nodWave = Math.sin(u * Math.PI);
+  pose.eyes.happy = Math.max(pose.eyes.happy, env * 0.88);
+  pose.head.y += 2.2 * nodWave;
+  pose.head.pitch += Math.sin(u * TAU) * 8 * DEG * env;
+  pose.head.roll += 6 * DEG * nodWave;
+  pose.earL.pitch = lerp(pose.earL.pitch, 0.06, env * 0.7);
+  pose.earR.pitch = lerp(pose.earR.pitch, 0.06, env * 0.7);
+  pose.earR.splay += 0.22 * nodWave;
+  pose.tail.wave = Math.max(pose.tail.wave, 0.35 * env);
+  return nodWave * (isSeatedOrTucked ? 0.012 : 0.032);
 }
 
 /**
- * Full-bleed Soft-Clay 3D Real-Home Dollhouse + Original Volumetric Doudou Bunny Stage.
+ * Full-bleed Soft-Clay 3D Real-Home Dollhouse + Original Volumetric Guaiguai Bunny Stage.
  * - Background Canvas (z-index: 0): True 3D warm storybook soft-clay diorama of the family's real home
- *   (Master Bedroom, Master Bathroom, Living Room, Dining Room, Entryway & outdoor School Bus stop),
- *   supporting free 360° drag rotation & pinch/wheel zoom, smooth room focus glides, and the original
- *   volumetric Doudou Bunny rendered onto a live 3D depth-tested camera-synced billboard.
- *   (Automatically falls back to Canvas 2D room rendering if WebGL is unavailable.)
- * - Overlay Canvas (z-index: 5, pointer-events: none): Elevates the original Doudou Bunny cleanly above
- *   the right frosted operation island when hopping out to pat clicked cards/buttons, and hosts the
- *   2-minute afternoon yarn-ball reward playground over the 3D living room rug.
+ *   (Master Bedroom, Master Bathroom, Living Room, Dining Room, Entryway, Courtyard Garden & School Bus),
+ *   supporting free 360° drag rotation & pinch/wheel zoom, smooth room focus glides, real 3D warm reaction
+ *   lighting/halos, and the original volumetric Guaiguai Bunny rendered onto a live 3D depth-tested billboard.
+ * - Overlay Canvas (z-index: 5, pointer-events: none): Renders luminous homing starlight couriers curving
+ *   from pressed buttons right into Guaiguai Bunny's 3D room, plus soft bokeh sparkle & celebration emblems.
  */
 const REVERSED_GUEST_HOMECOMING_PATH: ReadonlyArray<readonly [number, number]> = [
   ...SCHOOL_HOMECOMING_GUEST_PATH,
@@ -352,25 +386,30 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
     let liveYarnScreenX: number | null = null;
     let liveYarnScreenY: number | null = null;
 
-    // Button-patting courier state
+    // Starlight courier & in-room volumetric bunny reaction state (bunny ALWAYS stays inside her 3D home!)
     let lastPatId = propsRef.current.patCommand?.id ?? 0;
-    let patPhase: 'idle' | 'toCard' | 'patCard' | 'toHome' = 'idle';
-    let patFrozenPlan: ResolvedBunnyStagePlan = initialPlan;
-    let patFrozenVest = wearingVest;
-    let patFrozenHat = wearingHat;
-    let patClip: 'pawLeft' | 'pawRight' | 'pawBoth' = 'pawLeft';
-    let patTargetX = metrics.homeX;
-    let patTargetY = metrics.homeY;
-    let patBtnX = metrics.homeX;
-    let patBtnY = metrics.homeY;
-    let patYaw = 1.25;
-    let patTimer = 0;
-    let patSlapBurstFired = false;
-    let bunnyX = metrics.homeX;
-    let bunnyY = metrics.homeY;
-    let bunnyYaw = initialPlan.baseYaw;
-    let runCycle = 0;
-    const bursts: BurstEffect[] = [];
+    const starlightFx = createStarlightFxController();
+    let inRoomReact: { tier: StarlightTier; age: number; dur: number } | null = null;
+    let lastReactTriggerMs = 0;
+
+    const triggerInRoomBunnyReaction = (tier: StarlightTier) => {
+      const nowMs = performance.now();
+      // Gentle anti-spam throttle while still letting a stronger tier ('complete'/'wake') upgrade a 'light' nod
+      if (
+        inRoomReact &&
+        nowMs - lastReactTriggerMs < 240 &&
+        tier === inRoomReact.tier
+      ) {
+        return;
+      }
+      lastReactTriggerMs = nowMs;
+      inRoomReact = {
+        tier,
+        age: 0,
+        dur: tier === 'complete' ? 0.72 : tier === 'wake' ? 0.62 : 0.48,
+      };
+      clayEngine?.triggerReactionGlow(tier);
+    };
 
     let speechSmooth = 0;
 
@@ -551,13 +590,13 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         gGuest.specialClock = 0;
         gGuest.mouthFlash = 0.45;
         guestSmoother.trigger(0.18);
-        bursts.push({ x: px, y: py, age: 0, dur: 0.42, isDouble: true });
+        starlightFx.emitLocalBloom(px, py, 'complete');
         cur.onGuestInteraction?.(curGuestId);
       } else if (dBunny <= 58 * clamp(liveScreenScale, 0.9, 1.5)) {
         gBunny.specialClip = 'purr360';
         gBunny.specialClock = 0;
         smoother.trigger(0.18);
-        bursts.push({ x: px, y: py, age: 0, dur: 0.42, isDouble: true });
+        starlightFx.emitLocalBloom(px, py, 'complete');
         cur.onRewardInteraction?.('pet');
       } else if (worldPt) {
         const dx = worldPt.x - yarn.x;
@@ -566,7 +605,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         const spd = clamp(dist * 2.1, 1.6, 4.4);
         yarn.vx = (dx / dist) * spd;
         yarn.vz = (dz / dist) * spd;
-        bursts.push({ x: px, y: py, age: 0, dur: 0.34, isDouble: false });
+        starlightFx.emitLocalBloom(px, py, 'light');
       }
     };
 
@@ -677,9 +716,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
       if (rewardActive !== prevRewardActive) {
         prevRewardActive = rewardActive;
         if (rewardActive) {
-          patPhase = 'idle';
           alertPulseRemaining = 0;
           wakeClipRemaining = 0;
+          inRoomReact = null;
           resetGardenActors();
           if (clayEngine) {
             gardenPhase = 'homecoming_together';
@@ -751,63 +790,47 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
       const isRoomChange =
         desiredRoomId !== settledClayRoomId || desiredSleepInMasterBed !== settledSleepInMasterBed;
 
-      // 2. Detect new pat command from user clicking any option / button
+      // 2. Detect new button interaction command -> launch luminous starlight courier to Guaiguai Bunny in her 3D room!
       if (gardenPhase === 'inactive' && cur.patCommand && cur.patCommand.id !== lastPatId) {
         lastPatId = cur.patCommand.id;
-        if (settledPlan.hideBunnyInHome || (clayEngine && isRoomChange)) {
-          bursts.push({
-            x: clamp(cur.patCommand.clientX, 24, metrics.w - 24),
-            y: clamp(cur.patCommand.clientY, 32, metrics.h - 20),
-            age: 0,
-            dur: 0.42,
-            isDouble: cur.patCommand.kind === 'both',
-          });
-          patPhase = 'idle';
-          alertPulseRemaining = 0;
-          wakeClipRemaining = 0;
+        const tier: StarlightTier =
+          cur.patCommand.tier ?? (cur.patCommand.kind === 'both' ? 'complete' : 'light');
+        const startX = clamp(cur.patCommand.clientX, 24, metrics.w - 24);
+        const startY = clamp(cur.patCommand.clientY, 32, metrics.h - 20);
+        const bunnyInHomeNow = !settledPlan.hideBunnyInHome && !desiredPlan.hideBunnyInHome;
+        if (!bunnyInHomeNow) {
+          starlightFx.emitLocalBloom(startX, startY, tier);
         } else {
-          if (patPhase === 'idle') {
-            patFrozenPlan = settledPlan;
-            patFrozenVest = wearingVest;
-            patFrozenHat = wearingHat;
-            bunnyX = clamp(liveScreenX, 40, metrics.w - 40);
-            bunnyY = clamp(liveScreenY, 64, metrics.h - 24);
-          }
-          patClip =
-            cur.patCommand.kind === 'both'
-              ? 'pawBoth'
-              : cur.patCommand.kind === 'right'
-              ? 'pawRight'
-              : 'pawLeft';
-          patBtnX = clamp(cur.patCommand.clientX, 24, metrics.w - 24);
-          patBtnY = clamp(cur.patCommand.clientY, 32, metrics.h - 20);
-          const reach = PAW_REACH[patClip];
-          const patScale = clamp(liveScreenScale, 1.05, 1.95);
-          const dir = patBtnX >= bunnyX - 24 ? 1 : -1;
-          patYaw = dir * 1.28;
-          patTargetX = clamp(patBtnX - dir * reach.dx * patScale, 46, metrics.w - 46);
-          patTargetY = clamp(patBtnY - reach.dy * patScale, 76, metrics.h - 18);
-          patPhase = 'toCard';
-          patTimer = 0;
-          patSlapBurstFired = false;
-          alertPulseRemaining = 0;
-          wakeClipRemaining = 0;
-          smoother.trigger(0.16);
+          const targetScale = clamp(liveScreenScale, 0.95, 2.2);
+          starlightFx.launchCourier({
+            startX,
+            startY,
+            tier,
+            target: {
+              x: clamp(liveScreenX, 36, metrics.w - 36),
+              y: clamp(liveScreenY - 26 * targetScale, 44, metrics.h - 40),
+              scale: targetScale,
+            },
+            onArrive: (arrivedTier) => {
+              triggerInRoomBunnyReaction(arrivedTier);
+            },
+          });
         }
+        alertPulseRemaining = 0;
       }
 
       // 3. Detect alert reminder pulse
       if (cur.alertPulseId && cur.alertPulseId !== lastAlertPulseId) {
         lastAlertPulseId = cur.alertPulseId;
-        if (gardenPhase === 'inactive' && patPhase === 'idle' && desiredPlan.allowAlertThump) {
+        if (gardenPhase === 'inactive' && desiredPlan.allowAlertThump) {
           alertPulseRemaining = BASE_CLIPS.meow.duration;
           alertPulseClock = 0;
           smoother.trigger(0.18);
         }
       }
 
-      // 4. Sync settled plan when not mid-pat
-      if (patPhase === 'idle' && (desiredKey !== settledKey || isRoomChange)) {
+      // 4. Sync settled plan immediately (no blocking out-of-house card-pat phase!)
+      if (desiredKey !== settledKey || isRoomChange) {
         const wasAwayAtSchool = Boolean(settledPlan.hideBunnyInHome);
         const wasSleeping = settledPlan.baseClipId === 'sleep';
         const nowAwakeMorning =
@@ -842,10 +865,15 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         smoother.trigger(0.24);
       }
 
-      for (let i = bursts.length - 1; i >= 0; i -= 1) {
-        bursts[i].age += dt;
-        if (bursts[i].age >= bursts[i].dur) bursts.splice(i, 1);
-      }
+      const getLiveStarlightTarget = () => {
+        if (gardenPhase !== 'inactive' || settledPlan.hideBunnyInHome) return null;
+        const sc = clamp(liveScreenScale, 0.95, 2.2);
+        return {
+          x: clamp(liveScreenX, 36, metrics.w - 36),
+          y: clamp(liveScreenY - 26 * sc, 44, metrics.h - 40),
+          scale: sc,
+        };
+      };
 
       ovCtx.clearRect(0, 0, metrics.w, metrics.h);
       if (fallbackBgCtx) fallbackBgCtx.clearRect(0, 0, metrics.w, metrics.h);
@@ -940,7 +968,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           guestSmoother.trigger(0.18);
           cur.onGardenArrived?.();
         }
-        for (const b of bursts) drawTapBurst(ovCtx, b);
+        starlightFx.stepAndRender(ovCtx, dt, null);
         return;
       }
 
@@ -1256,7 +1284,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             drawOrder.sort((a, b) => a.y - b.y);
             drawOrder.forEach((item) => item.draw());
           }
-          for (const b of bursts) drawTapBurst(ovCtx, b);
+          starlightFx.stepAndRender(ovCtx, dt, null);
           return;
         }
 
@@ -1316,24 +1344,20 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           }
           smoother.trigger(0.2);
         }
-        for (const b of bursts) drawTapBurst(ovCtx, b);
+        starlightFx.stepAndRender(ovCtx, dt, null);
         return;
       }
 
       // ============================================================
-      // NORMAL / MORNING / PAT-COURIER / CORRIDOR-HOPPING / GARDEN TRANSIT / BUS
+      // NORMAL / MORNING / DINNER / CORRIDOR-HOPPING / GARDEN TRANSIT / BUS
       // ============================================================
-      const activePlan = patPhase !== 'idle' ? patFrozenPlan : settledPlan;
-      const isBusScene =
-        gardenPhase === 'inactive' && patPhase === 'idle' && activePlan.propKind === 'bus_cinema';
+      const activePlan = settledPlan;
+      const isBusScene = gardenPhase === 'inactive' && activePlan.propKind === 'bus_cinema';
 
       let pose: Pose;
       let heldFood: HeldFoodSpec | null = null;
-      let renderVest =
-        gardenPhase !== 'inactive' ? true : patPhase !== 'idle' ? patFrozenVest : wearingVest;
-      let renderHat =
-        gardenPhase !== 'inactive' ? false : patPhase !== 'idle' ? patFrozenHat : wearingHat;
-      let drawBunnyOnOverlay = false;
+      let renderVest = gardenPhase !== 'inactive' ? true : wearingVest;
+      let renderHat = gardenPhase !== 'inactive' ? false : wearingHat;
       let isSleepingNow = false;
       let busProgress = 0;
 
@@ -1343,7 +1367,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             dt,
             roomId: desiredRoomId,
             isSleepInMasterBed: desiredSleepInMasterBed,
-            holdPosition: patPhase !== 'idle' || gardenPhase === 'lieDown',
+            holdPosition: gardenPhase === 'lieDown',
             stayInCurrentRoom: gardenPhase === 'inactive' && shouldStayInCurrentRoomOnBoard(cur.specialMode),
           })
         : null;
@@ -1372,97 +1396,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
 
       let hopLiftY = 0;
 
-      if (patPhase !== 'idle') {
-        drawBunnyOnOverlay = true;
-        if (patPhase === 'toCard') {
-          const dx = patTargetX - bunnyX;
-          const dy = patTargetY - bunnyY;
-          const dist = Math.hypot(dx, dy);
-          const speed = clamp(dist * 9.5, 760, 1950);
-          const step = speed * dt;
-          if (dist <= step + 8) {
-            bunnyX = patTargetX;
-            bunnyY = patTargetY;
-            bunnyYaw = patYaw;
-            patPhase = 'patCard';
-            patTimer = 0;
-            smoother.trigger(0.08);
-            pose = BASE_CLIPS[patClip].pose(0);
-            pose.root.yaw += patYaw;
-          } else {
-            bunnyX += (dx / dist) * step;
-            bunnyY += (dy / dist) * step;
-            const moveYaw = Math.atan2(dx, Math.max(18, dy * 0.9));
-            bunnyYaw = wrap(bunnyYaw + wrap(moveYaw - bunnyYaw) * (1 - Math.exp(-dt * 20)));
-            runCycle = (runCycle + dt / (BASE_CLIPS.run.duration * 0.65)) % 1;
-            pose = BASE_CLIPS.run.pose(runCycle);
-            pose.root.yaw += bunnyYaw;
-          }
-        } else if (patPhase === 'patCard') {
-          patTimer += dt;
-          const patDur = 0.28;
-          const tNorm = clamp(patTimer / patDur, 0, 1);
-          pose = BASE_CLIPS[patClip].pose(tNorm);
-          pose.root.yaw += patYaw;
-          if (!patSlapBurstFired && tNorm >= 0.35) {
-            patSlapBurstFired = true;
-            bursts.push({
-              x: patBtnX,
-              y: patBtnY,
-              age: 0,
-              dur: 0.42,
-              isDouble: patClip === 'pawBoth',
-            });
-          }
-          if (patTimer >= patDur) {
-            if (desiredPlan.propKind === 'bus_cinema' || desiredPlan.propKind === 'walk_to_school') {
-              patPhase = 'idle';
-              settledPlan = desiredPlan;
-              settledKey = desiredKey;
-              actionClock = 0;
-              wearingVest = desiredPlan.targetVest;
-              wearingHat = desiredPlan.targetHat;
-              smoother.reset();
-            } else {
-              patPhase = 'toHome';
-              patTimer = 0;
-              smoother.trigger(0.12);
-            }
-          }
-        } else {
-          const homeTargetX = clamp(liveScreenX, 40, metrics.w - 40);
-          const homeTargetY = clamp(liveScreenY, 64, metrics.h - 24);
-          const dx = homeTargetX - bunnyX;
-          const dy = homeTargetY - bunnyY;
-          const dist = Math.hypot(dx, dy);
-          const speed = clamp(dist * 9.5, 760, 1950);
-          const step = speed * dt;
-          if (dist <= step + 8) {
-            bunnyX = homeTargetX;
-            bunnyY = homeTargetY;
-            patPhase = 'idle';
-            settledPlan = desiredPlan;
-            settledKey = desiredKey;
-            actionClock = 0;
-            alreadyDressedInRun = false;
-            alreadyHattedInRun = false;
-            wearingVest = settledPlan.morningActionId === 'dress_1' ? false : settledPlan.targetVest;
-            wearingHat = settledPlan.morningActionId === 'shoes_1' ? false : settledPlan.targetHat;
-            bunnyYaw = settledPlan.baseYaw;
-            smoother.trigger(0.18);
-            pose = BASE_CLIPS.sit.pose(0);
-            pose.root.yaw += bunnyYaw;
-          } else {
-            bunnyX += (dx / dist) * step;
-            bunnyY += (dy / dist) * step;
-            const moveYaw = Math.atan2(dx, Math.max(18, dy * 0.9));
-            bunnyYaw = wrap(bunnyYaw + wrap(moveYaw - bunnyYaw) * (1 - Math.exp(-dt * 20)));
-            runCycle = (runCycle + dt / (BASE_CLIPS.run.duration * 0.65)) % 1;
-            pose = BASE_CLIPS.run.pose(runCycle);
-            pose.root.yaw += bunnyYaw;
-          }
-        }
-      } else if (gardenPhase === 'lieDown') {
+      if (gardenPhase === 'lieDown') {
         gardenPhaseClock += dt;
         const ld = BASE_CLIPS.lieDown;
         const tNorm = clamp(gardenPhaseClock / ld.duration, 0, 1);
@@ -1555,6 +1489,28 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         isSleepingNow = clipId === 'sleep';
       }
 
+      // Layer authentic in-room volumetric reaction when starlight arrives (never jolts sleep!)
+      if (inRoomReact) {
+        inRoomReact.age += dt;
+        const ru = clamp(inRoomReact.age / inRoomReact.dur, 0, 1);
+        if (ru >= 1) {
+          inRoomReact = null;
+        } else if (!isSleepingNow && gardenPhase === 'inactive') {
+          const isSeatedOrTucked =
+            activePlan.propKind === 'breakfast_table' ||
+            activePlan.propKind === 'dinner_table' ||
+            activePlan.propKind === 'toilet_potty' ||
+            activePlan.propKind === 'wakeup_bed';
+          hopLiftY += applyInRoomStarlightReaction(
+            pose,
+            inRoomReact.tier,
+            ru,
+            Boolean(clayNav?.isTraveling),
+            isSeatedOrTucked
+          );
+        }
+      }
+
       // Real-time RMS voice lip-sync (never opens mouth during sleep!)
       const rawSpeech = isSleepingNow ? 0 : soundPlayer.getSpeechLevel();
       speechSmooth = lerp(speechSmooth, rawSpeech, 1 - Math.exp(-dt * 24));
@@ -1602,7 +1558,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
       const isBunnyVisibleNow = gardenPhase !== 'inactive' ? true : !activePlan.hideBunnyInHome;
 
       // ============================================================
-      // RENDER TRUE 3D SOFT-CLAY HOME + COURTYARD GARDEN + DOUDOU BUNNY!
+      // RENDER TRUE 3D SOFT-CLAY HOME + COURTYARD GARDEN + GUAIGUAI BUNNY!
       // ============================================================
       if (clayEngine) {
         const frameInfo = clayEngine.renderFrame({
@@ -1614,7 +1570,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           dinnerVariantId,
           isNightDim,
           isSleepInMasterBed: desiredSleepInMasterBed,
-          hideInSceneBunny: drawBunnyOnOverlay,
+          hideInSceneBunny: false,
           bunnyVisible: isBunnyVisibleNow,
           hopLiftY,
           pose,
@@ -1622,7 +1578,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           outfitId,
           wearsVest: renderVest,
           wearsHat: renderHat,
-          heldFood: drawBunnyOnOverlay || clayNav?.isTraveling || gardenPhase !== 'inactive' ? null : heldFood,
+          heldFood: clayNav?.isTraveling || gardenPhase !== 'inactive' ? null : heldFood,
           busProgress,
           guest: transitGuest,
           yarnBall: null,
@@ -1636,22 +1592,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         liveYarnScreenX = frameInfo.yarnScreenX;
         liveYarnScreenY = frameInfo.yarnScreenY;
 
-        if (drawBunnyOnOverlay) {
-          drawBunny(ovCtx, pose, {
-            x: bunnyX,
-            y: bunnyY,
-            scale: clamp(liveScreenScale, 1.05, 1.95),
-            coatId,
-            outfitId,
-            wearsVest: renderVest,
-            wearsHat: renderHat,
-            heldFood: null,
-            outline: false,
-            shadow: true,
-            fx: true,
-          });
-        }
-        for (const b of bursts) drawTapBurst(ovCtx, b);
+        starlightFx.stepAndRender(ovCtx, dt, getLiveStarlightTarget());
         return;
       }
 
@@ -1690,7 +1631,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             fx: true,
           });
         }
-        for (const b of bursts) drawTapBurst(ovCtx, b);
+        starlightFx.stepAndRender(ovCtx, dt, null);
         return;
       }
 
@@ -1724,43 +1665,28 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         bgCtx.restore();
       };
 
-      if (drawBunnyOnOverlay) {
-        drawPropsScaled(backProps);
-        drawPropsScaled(frontProps);
-        drawBunny(ovCtx, pose, {
-          x: bunnyX,
-          y: bunnyY,
+      liveScreenX = metrics.homeX;
+      liveScreenY = metrics.homeY;
+      liveScreenScale = metrics.baseScale;
+
+      drawPropsScaled(backProps);
+      if (isBunnyVisibleNow) {
+        drawBunny(bgCtx, pose, {
+          x: metrics.homeX,
+          y: metrics.homeY - hopLiftY * 140,
           scale: metrics.baseScale,
           coatId,
           outfitId,
           wearsVest: renderVest,
           wearsHat: renderHat,
-          heldFood: null,
+          heldFood,
           outline: false,
           shadow: true,
           fx: true,
         });
-        for (const b of bursts) drawTapBurst(ovCtx, b);
-      } else {
-        drawPropsScaled(backProps);
-        if (isBunnyVisibleNow) {
-          drawBunny(bgCtx, pose, {
-            x: metrics.homeX,
-            y: metrics.homeY,
-            scale: metrics.baseScale,
-            coatId,
-            outfitId,
-            wearsVest: renderVest,
-            wearsHat: renderHat,
-            heldFood,
-            outline: false,
-            shadow: true,
-            fx: true,
-          });
-        }
-        drawPropsScaled(frontProps);
-        for (const b of bursts) drawTapBurst(bgCtx, b);
       }
+      drawPropsScaled(frontProps);
+      starlightFx.stepAndRender(ovCtx, dt, getLiveStarlightTarget());
     };
 
     rafId = window.requestAnimationFrame(stepFrame);

@@ -42,15 +42,14 @@ interface StarlightWisp {
   age: number;
   dur: number;
   tier: StarlightTier;
-  arcSign: number;
-  arcLift: number;
+  arcSide: number;
+  arcBend: number;
   weaveAmp: number;
   weavePhase: number;
   headRadius: number;
   coreColor: string;
   glowColor: string;
   ribbonColor: string;
-  trail: Array<{ x: number; y: number }>;
   dustAccum: number;
   isLead: boolean;
   arrived: boolean;
@@ -279,6 +278,115 @@ function drawPlushHeart(
   ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.19, r * 0.11, -0.5, 0, TAU);
   ctx.fill();
 
+  ctx.restore();
+}
+
+/** Evaluates a silky S-curved flight point at normalized progress t in [0..1] (smooth in BOTH landscape & portrait!) */
+function sampleWispArc(
+  w: StarlightWisp,
+  tx: number,
+  ty: number,
+  uRaw: number
+): { x: number; y: number } {
+  const u = clamp(uRaw, 0, 1);
+  // Smooth ease-in-out with magnetic arrival acceleration
+  const t = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2.15) * 0.5;
+  const dx = tx - w.x0;
+  const dy = ty - w.y0;
+  const len = Math.hypot(dx, dy) || 1;
+  // Perpendicular unit vector oriented upward in landscape, or gracefully sideways in portrait!
+  let nx = -dy / len;
+  let ny = dx / len;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    // Landscape flight (right -> left): always bow gracefully UPWARD (ny < 0)
+    if (ny > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+  } else {
+    // Portrait flight (bottom -> top): bow gracefully left/right per wisp arcSide
+    if (nx * w.arcSide < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+  }
+
+  const c1x = lerp(w.x0, tx, 0.30) + nx * w.arcBend;
+  const c1y = lerp(w.y0, ty, 0.30) + ny * w.arcBend;
+  const c2x = lerp(w.x0, tx, 0.72) + nx * w.arcBend * 0.68;
+  const c2y = lerp(w.y0, ty, 0.72) + ny * w.arcBend * 0.68;
+
+  const inv = 1 - t;
+  const bx =
+    inv * inv * inv * w.x0 +
+    3 * inv * inv * t * c1x +
+    3 * inv * t * t * c2x +
+    t * t * t * tx;
+  const by =
+    inv * inv * inv * w.y0 +
+    3 * inv * inv * t * c1y +
+    3 * inv * t * t * c2y +
+    t * t * t * ty;
+
+  const env = Math.sin(t * Math.PI);
+  const wave = Math.sin(t * Math.PI * 2.0 + w.weavePhase) * w.weaveAmp * env;
+  return {
+    x: bx + nx * wave,
+    y: by + ny * wave,
+  };
+}
+
+/** Draws a single continuous, silky tapered ribbon polygon (ZERO kinks, ZERO joint overlap dots!) */
+function drawTaperedRibbon(
+  ctx: CanvasRenderingContext2D,
+  pts: ReadonlyArray<{ x: number; y: number }>,
+  maxHalfWidth: number,
+  tailColor: string,
+  headColor: string,
+  alpha: number
+): void {
+  const n = pts.length;
+  if (n < 2 || alpha <= 0.01) return;
+
+  const left: Array<{ x: number; y: number }> = [];
+  const right: Array<{ x: number; y: number }> = [];
+
+  for (let i = 0; i < n; i += 1) {
+    const frac = i / (n - 1); // 0 = tip of tail, 1 = head
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(n - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const ty = next.y - prev.y;
+    const tl = Math.hypot(tx, ty) || 1;
+    const nx = -ty / tl;
+    const ny = tx / tl;
+    // Calligraphic teardrop taper: thin hairline tail -> plush swelling just behind head -> rounded tip
+    const taper = Math.pow(frac, 1.55) * (1 - 0.18 * Math.pow(frac, 6));
+    const hw = maxHalfWidth * taper;
+    left.push({ x: pts[i].x + nx * hw, y: pts[i].y + ny * hw });
+    right.push({ x: pts[i].x - nx * hw, y: pts[i].y - ny * hw });
+  }
+
+  const tailPt = pts[0];
+  const headPt = pts[n - 1];
+  const grad = ctx.createLinearGradient(tailPt.x, tailPt.y, headPt.x, headPt.y);
+  grad.addColorStop(0, 'rgba(255, 240, 195, 0)');
+  grad.addColorStop(0.32, tailColor);
+  grad.addColorStop(1, headColor);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(left[0].x, left[0].y);
+  for (let i = 1; i < n; i += 1) {
+    ctx.lineTo(left[i].x, left[i].y);
+  }
+  for (let i = n - 1; i >= 0; i -= 1) {
+    ctx.lineTo(right[i].x, right[i].y);
+  }
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 
@@ -623,7 +731,8 @@ export function createStarlightFxController(): StarlightFxController {
               },
             ];
 
-      const baseLift = clamp(dist * 0.22, 48, 138);
+      const baseBend = clamp(dist * 0.24, 58, 152);
+      const sideSigns = [1, -1, 0.72];
       for (let i = 0; i < configs.length; i += 1) {
         if (wisps.length >= MAX_WISPS) wisps.shift();
         const cfg = configs[i];
@@ -633,15 +742,14 @@ export function createStarlightFxController(): StarlightFxController {
           age: -cfg.delay,
           dur: cfg.dur,
           tier,
-          arcSign: -1,
-          arcLift: baseLift * cfg.liftMul,
+          arcSide: sideSigns[i % sideSigns.length],
+          arcBend: baseBend * cfg.liftMul,
           weaveAmp: cfg.weaveAmp,
           weavePhase: cfg.weavePhase,
           headRadius: cfg.radius,
           coreColor: cfg.core,
           glowColor: cfg.glow,
           ribbonColor: cfg.ribbon,
-          trail: [],
           dustAccum: 0,
           isLead: i === 0,
           arrived: false,
@@ -749,111 +857,63 @@ export function createStarlightFxController(): StarlightFxController {
         ctx.restore();
       }
 
-      // 3. Silky Homing Starlight Wisps (Right Button -> Live 3D Guaiguai Bunny!)
+      // 3. Silky Analytical Homing Starlight Wisps (Right Button -> Live 3D Guaiguai Bunny!)
+      // Evaluated analytically at 24 sub-steps per frame so curves stay 100% smooth silk at ANY framerate!
       for (let i = wisps.length - 1; i >= 0; i -= 1) {
         const w = wisps[i];
         w.age += dt;
         if (w.age < 0) continue;
 
         const u = clamp(w.age / w.dur, 0, 1);
-        // Smooth cubic S-ease-in-out acceleration so launch feels effortless and landing feels magnetic
-        const ease = u < 0.5 ? 2.2 * u * u : 1 - Math.pow(-2 * u + 2, 2.2) * 0.48;
-        const t = clamp(ease, 0, 1);
-
         const tx = liveTarget ? liveTarget.x : w.x0 - 200;
         const ty = liveTarget ? liveTarget.y : w.y0 - 40;
-        const dx = tx - w.x0;
-        const dy = ty - w.y0;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len;
-        const ny = dx / len;
 
-        // Graceful overhead arc control points (lifted upward cleanly above the frosted card!)
-        const c1x = lerp(w.x0, tx, 0.34);
-        const c1y = Math.min(w.y0, ty) - w.arcLift;
-        const c2x = lerp(w.x0, tx, 0.74);
-        const c2y = Math.min(w.y0, ty) - w.arcLift * 0.72;
+        const tailSpan = w.tier === 'complete' ? 0.44 : w.tier === 'wake' ? 0.38 : 0.32;
+        const uStart = Math.max(0, u - tailSpan);
+        const SAMPLES = 24;
+        const curvePts: Array<{ x: number; y: number }> = [];
+        for (let s = 0; s <= SAMPLES; s += 1) {
+          const su = lerp(uStart, u, s / SAMPLES);
+          curvePts.push(sampleWispArc(w, tx, ty, su));
+        }
+        const headPt = curvePts[curvePts.length - 1];
+        const px = headPt.x;
+        const py = headPt.y;
 
-        const inv = 1 - t;
-        const bx =
-          inv * inv * inv * w.x0 +
-          3 * inv * inv * t * c1x +
-          3 * inv * t * t * c2x +
-          t * t * t * tx;
-        const by =
-          inv * inv * inv * w.y0 +
-          3 * inv * inv * t * c1y +
-          3 * inv * t * t * c2y +
-          t * t * t * ty;
-
-        // Delicate braided wave perpendicular to arc, smoothly vanishing at both endpoints
-        const env = Math.sin(t * Math.PI);
-        const wave = Math.sin(t * Math.PI * 2.2 + w.weavePhase) * w.weaveAmp * env;
-        const px = bx + nx * wave;
-        const py = by + ny * wave;
-
-        w.trail.push({ x: px, y: py });
-        const maxTrail = w.tier === 'complete' ? 18 : 14;
-        while (w.trail.length > maxTrail) w.trail.shift();
-
-        // Shed shimmering golden bokeh dust along the ribbon wake
+        // Shed shimmering golden bokeh fairy-dust along the smooth curve wake
         w.dustAccum += dt;
-        const dustInterval = w.tier === 'complete' ? 0.022 : 0.036;
-        if (w.dustAccum >= dustInterval && u < 0.92) {
-          w.dustAccum = 0;
+        const dustInterval = w.tier === 'complete' ? 0.018 : 0.030;
+        while (w.dustAccum >= dustInterval && u < 0.94) {
+          w.dustAccum -= dustInterval;
           if (motes.length >= MAX_MOTES) motes.shift();
+          const sp = sampleWispArc(w, tx, ty, clamp(u - Math.random() * 0.14, 0, u));
           motes.push({
-            x: px + (Math.random() - 0.5) * 6,
-            y: py + (Math.random() - 0.5) * 6,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -14 - Math.random() * 18,
+            x: sp.x + (Math.random() - 0.5) * 9,
+            y: sp.y + (Math.random() - 0.5) * 9,
+            vx: (Math.random() - 0.5) * 22,
+            vy: -14 - Math.random() * 20,
             age: 0,
-            dur: 0.42 + Math.random() * 0.28,
-            radius: 1.5 + Math.random() * 2.1,
-            color: Math.random() < 0.35 ? '#F9A6BC' : '#FFE38A',
+            dur: 0.46 + Math.random() * 0.30,
+            radius: 1.6 + Math.random() * 2.2,
+            color: Math.random() < 0.36 ? '#F9A6BC' : '#FFE38A',
             twinklePhase: Math.random() * TAU,
           });
         }
 
-        // Render silky glowing tapered ribbon trail
-        if (w.trail.length >= 2) {
-          ctx.save();
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          for (let k = 1; k < w.trail.length; k += 1) {
-            const frac = k / (w.trail.length - 1);
-            const p0 = w.trail[k - 1];
-            const p1 = w.trail[k];
-            // Soft outer luminous ribbon glow
-            ctx.strokeStyle = w.glowColor;
-            ctx.globalAlpha = frac * frac * 0.34;
-            ctx.lineWidth = w.headRadius * (0.4 + frac * 1.45);
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.stroke();
+        // Render two-layer silky calligraphic ribbon (soft warm outer aura + bright ivory core)
+        const ribbonAlpha = u < 0.08 ? u / 0.08 : 1 - ss(0.9, 1, u) * 0.35;
+        drawTaperedRibbon(ctx, curvePts, w.headRadius * 1.15, w.ribbonColor, w.glowColor, ribbonAlpha * 0.48);
+        drawTaperedRibbon(ctx, curvePts, w.headRadius * 0.44, w.glowColor, w.coreColor, ribbonAlpha * 0.88);
 
-            // Crisp warm pearl ribbon core
-            ctx.strokeStyle = w.coreColor;
-            ctx.globalAlpha = frac * frac * 0.78;
-            ctx.lineWidth = w.headRadius * (0.14 + frac * 0.56);
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-
-        // Render luminous wisp head (soft bokeh halo + warm core + rotating 4-point glint)
+        // Render luminous wisp head (soft bokeh halo + warm core + rotating 4-point diamond star)
         const headAlpha = u < 0.08 ? u / 0.08 : 1;
         ctx.save();
-        const glowR = w.headRadius * 3.1;
+        const glowR = w.headRadius * 3.2;
         const hg = ctx.createRadialGradient(px, py, 0, px, py, glowR);
         hg.addColorStop(0, w.coreColor);
         hg.addColorStop(0.32, w.glowColor);
         hg.addColorStop(1, 'rgba(255, 220, 128, 0)');
-        ctx.globalAlpha = headAlpha * 0.85;
+        ctx.globalAlpha = headAlpha * 0.88;
         ctx.fillStyle = hg;
         ctx.beginPath();
         ctx.arc(px, py, glowR, 0, TAU);
@@ -864,11 +924,11 @@ export function createStarlightFxController(): StarlightFxController {
           ctx,
           px,
           py,
-          w.headRadius * 1.65,
+          w.headRadius * 1.75,
           w.age * 5.4 + w.weavePhase,
           w.glowColor,
           w.coreColor,
-          headAlpha * 0.96
+          headAlpha * 0.98
         );
 
         if (u >= 1) {

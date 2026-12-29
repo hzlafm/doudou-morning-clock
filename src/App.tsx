@@ -243,20 +243,46 @@ export const App: React.FC = () => {
 
   const triggerButtonPat = (
     e: React.MouseEvent<HTMLElement>,
-    mode: 'alternate' | 'both' = 'alternate'
+    tier: 'light' | 'wake' | 'complete' = 'light'
   ) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const clientX = rect.width > 0 ? rect.left + rect.width * 0.5 : e.clientX;
-    const clientY = rect.height > 0 ? rect.top + rect.height * 0.5 : e.clientY;
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const clientX =
+      e.clientX > 0 && rect.width > 0
+        ? Math.max(rect.left + 12, Math.min(rect.right - 12, e.clientX))
+        : rect.width > 0
+        ? rect.left + rect.width * 0.5
+        : e.clientX;
+    const clientY =
+      e.clientY > 0 && rect.height > 0
+        ? Math.max(rect.top + 8, Math.min(rect.bottom - 8, e.clientY))
+        : rect.height > 0
+        ? rect.top + rect.height * 0.5
+        : e.clientY;
+
+    // Tactile spring-sheen pulse directly on the pressed button (GPU-composited, zero React re-render)
+    if (el) {
+      el.classList.remove('is-starlight-tap-light', 'is-starlight-tap-wake', 'is-starlight-tap-complete');
+      void el.offsetWidth;
+      const cls =
+        tier === 'complete'
+          ? 'is-starlight-tap-complete'
+          : tier === 'wake'
+          ? 'is-starlight-tap-wake'
+          : 'is-starlight-tap-light';
+      el.classList.add(cls);
+      window.setTimeout(() => el.classList.remove(cls), 460);
+    }
+
     let kind: 'left' | 'right' | 'both';
-    if (mode === 'both') {
+    if (tier === 'complete' || tier === 'wake') {
       kind = 'both';
     } else {
       patHandToggleRef.current = !patHandToggleRef.current;
       kind = patHandToggleRef.current ? 'left' : 'right';
     }
     patSeqRef.current += 1;
-    setPatCommand({ id: patSeqRef.current, clientX, clientY, kind });
+    setPatCommand({ id: patSeqRef.current, clientX, clientY, kind, tier });
   };
 
   const maybePulseAlertForCues = (cues: Transition['cues'], activeEventId?: string) => {
@@ -667,14 +693,14 @@ export const App: React.FC = () => {
   }
 
   const handleStartMorning = (e?: React.MouseEvent<HTMLElement>) => {
-    if (e) triggerButtonPat(e, 'both');
+    if (e) triggerButtonPat(e, 'wake');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = startMorningSession(activeSession, flow, eventsMap, effectiveNowMs);
     applyTransition(tr, isRehearsalActive, true);
   };
 
   const handleSelectEvent = (eventId: string, e?: React.MouseEvent<HTMLElement>) => {
-    if (e) triggerButtonPat(e, 'alternate');
+    if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
     const tr = selectEventFromBoard(activeSession, eventId, flow, eventsMap, effectiveNowMs);
@@ -682,7 +708,7 @@ export const App: React.FC = () => {
   };
 
   const handleReturnToBoard = (e?: React.MouseEvent<HTMLElement>) => {
-    if (e) triggerButtonPat(e, 'alternate');
+    if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
     const next = returnToBoard(activeSession, effectiveNowMs);
@@ -701,7 +727,7 @@ export const App: React.FC = () => {
     mode: 'from_circle' | 'quick_swipe',
     e?: React.MouseEvent<HTMLElement>
   ) => {
-    if (e) triggerButtonPat(e, 'both');
+    if (e) triggerButtonPat(e, 'complete');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
     const tr = completeEvent(activeSession, eventId, mode, flow, eventsMap, effectiveNowMs);
@@ -741,7 +767,7 @@ export const App: React.FC = () => {
   };
 
   const handleStartDinner = (e?: React.MouseEvent<HTMLElement>) => {
-    if (e) triggerButtonPat(e, 'both');
+    if (e) triggerButtonPat(e, 'wake');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopAll();
     const tr = startDinnerSession(activeDinnerSession, dinnerFlow, effectiveNowMs, events);
@@ -749,14 +775,14 @@ export const App: React.FC = () => {
   };
 
   const handleSelectDinnerEvent = (eventId: string, e?: React.MouseEvent<HTMLElement>) => {
-    if (e) triggerButtonPat(e, 'alternate');
+    if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = selectDinnerEvent(activeDinnerSession, eventId, dinnerFlow, effectiveNowMs, events);
     applyDinnerTransition(tr, isDinnerRehearsalActive, true);
   };
 
   const handleReturnToDinnerBoard = (e?: React.MouseEvent<HTMLElement>) => {
-    if (e) triggerButtonPat(e, 'alternate');
+    if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     const next = returnToDinnerBoard(activeDinnerSession, effectiveNowMs);
     if (isDinnerRehearsalActive) setRehearsalDinnerSession(next);
@@ -774,7 +800,7 @@ export const App: React.FC = () => {
     mode: 'from_circle' | 'quick_swipe',
     e?: React.MouseEvent<HTMLElement>
   ) => {
-    if (e) triggerButtonPat(e, 'both');
+    if (e) triggerButtonPat(e, 'complete');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = completeDinnerEvent(
       activeDinnerSession,
@@ -817,7 +843,8 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleMealFocusNudge = () => {
+  const handleMealFocusNudge = (e?: React.MouseEvent<HTMLElement>) => {
+    if (e) triggerButtonPat(e, 'light');
     const ok = soundPlayer.playMealFocusNudge(profile.voicePackId);
     if (ok) {
       setMealNudgeCooldownUntilMs(Date.now() + MEAL_FOCUS_NUDGE_COOLDOWN_MS);

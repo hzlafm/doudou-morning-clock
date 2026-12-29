@@ -278,7 +278,7 @@ body,
   cursor: grabbing;
 }
 
-/* Foreground overlay lets Doudou Bunny hop directly onto clicked buttons above the frosted island */
+/* Foreground overlay renders luminous starlight couriers & storybook celebration emblems cleanly above the frosted island */
 .bunny-stage-overlay {
   position: fixed;
   inset: 0;
@@ -2832,4 +2832,124 @@ body,
   background: rgba(255, 244, 224, 0.14);
   border-color: rgba(244, 196, 134, 0.36);
   color: #ffe3b8;
+}
+
+/* =========================================================
+   TACTILE SPRING-SHEEN BUTTON FEEDBACK (Pairs with Starlight Courier)
+   ========================================================= */
+.is-starlight-tap-light,
+.is-starlight-tap-wake,
+.is-starlight-tap-complete {
+  position: relative;
+  overflow: hidden;
+}
+
+.is-starlight-tap-light {
+  animation: starlightSpringLight 340ms cubic-bezier(0.22, 1.48, 0.36, 1) both;
+}
+
+.is-starlight-tap-wake {
+  animation: starlightSpringWake 400ms cubic-bezier(0.2, 1.56, 0.34, 1) both;
+}
+
+.is-starlight-tap-complete {
+  animation: starlightSpringComplete 440ms cubic-bezier(0.18, 1.62, 0.32, 1) both;
+}
+
+.is-starlight-tap-light::after,
+.is-starlight-tap-wake::after,
+.is-starlight-tap-complete::after {
+  content: '';
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  border-radius: inherit;
+  transform: translateX(-65%) skewX(-22deg);
+}
+
+.is-starlight-tap-light::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 248, 225, 0) 15%,
+    rgba(255, 242, 196, 0.42) 50%,
+    rgba(255, 248, 225, 0) 85%
+  );
+  animation: starlightSheenSweep 380ms cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+.is-starlight-tap-wake::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 244, 200, 0) 12%,
+    rgba(255, 232, 152, 0.58) 50%,
+    rgba(255, 244, 200, 0) 88%
+  );
+  animation: starlightSheenSweep 420ms cubic-bezier(0.22, 0.84, 0.28, 1) both;
+}
+
+.is-starlight-tap-complete::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 250, 220, 0) 10%,
+    rgba(255, 244, 186, 0.68) 46%,
+    rgba(255, 208, 222, 0.36) 62%,
+    rgba(255, 250, 220, 0) 90%
+  );
+  animation: starlightSheenSweep 440ms cubic-bezier(0.2, 0.86, 0.26, 1) both;
+}
+
+@keyframes starlightSpringLight {
+  0% {
+    transform: scale(0.96);
+  }
+  48% {
+    transform: scale(1.018);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes starlightSpringWake {
+  0% {
+    transform: scale(0.94);
+    filter: brightness(1.06);
+  }
+  46% {
+    transform: scale(1.028);
+    filter: brightness(1.04);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes starlightSpringComplete {
+  0% {
+    transform: scale(0.935);
+    filter: brightness(1.08);
+  }
+  44% {
+    transform: scale(1.034);
+    filter: brightness(1.05);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes starlightSheenSweep {
+  0% {
+    transform: translateX(-75%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(85%) skewX(-22deg);
+    opacity: 0;
+  }
 }
