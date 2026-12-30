@@ -1,4 +1,8 @@
 import type {
+  BedtimeActivityId,
+  BedtimeFlowConfig,
+  BedtimeModeId,
+  BedtimeModeOption,
   BreakfastVariantId,
   BreakfastVariantOption,
   BunnyCoatId,
@@ -435,6 +439,260 @@ export const DEFAULT_DINNER_EVENTS: EventDefinition[] = [
   },
 ];
 
+export const DEFAULT_BEDTIME_MODE_ID: BedtimeModeId = 'no_bath';
+
+export const BEDTIME_ACTIVITY_IDS: readonly BedtimeActivityId[] = [
+  'bed_story',
+  'bed_pretend',
+] as const;
+
+export const BEDTIME_ACTIVITY_MIN_FLOOR_MIN = 6;
+
+export const BEDTIME_AUTO_GOODNIGHT_GRACE_MS = 180_000;
+
+export const DEFAULT_BEDTIME_FLOW: BedtimeFlowConfig = {
+  enabled: true,
+  scheduleMode: 'every_day',
+  windowStartClock: '19:30',
+  windowEndClock: '22:30',
+  targetSleepClock: '21:30',
+  brushMin: 4,
+  footbathMin: 6,
+  washBumMin: 3,
+  bathMin: 12,
+  bathHairMin: 15,
+  blowdryMin: 4,
+  lotionMin: 3,
+  activityMin: 10,
+};
+
+export const BEDTIME_MODES: readonly BedtimeModeOption[] = [
+  {
+    id: 'no_bath',
+    label: '今晚不洗澡 · 泡脚洗漱',
+    shortLabel: '不洗澡 · 泡脚',
+    summary: '刷牙洗脸 · 暖暖泡脚 · 洗小屁股 · 涂香香穿睡衣',
+    iconId: 'footbath_tub',
+    stepIds: ['bed_brush', 'bed_footbath', 'bed_wash_bum', 'bed_lotion'],
+  },
+  {
+    id: 'bath_only',
+    label: '今晚洗澡 · 不洗头',
+    shortLabel: '洗澡不洗头',
+    summary: '刷牙洗脸 · 温水洗澡 · 涂香香穿睡衣',
+    iconId: 'bathtub_duck',
+    stepIds: ['bed_brush', 'bed_bath', 'bed_lotion'],
+  },
+  {
+    id: 'bath_and_hair',
+    label: '今晚洗澡又洗头',
+    shortLabel: '洗澡又洗头',
+    summary: '刷牙洗脸 · 洗澡洗头 · 吹干头发 · 涂香香穿睡衣',
+    iconId: 'shampoo_bath',
+    stepIds: ['bed_brush', 'bed_bath_hair', 'bed_blowdry', 'bed_lotion'],
+  },
+] as const;
+
+export const BEDTIME_MODE_BY_ID: Record<BedtimeModeId, BedtimeModeOption> = Object.fromEntries(
+  BEDTIME_MODES.map((m) => [m.id, m])
+) as Record<BedtimeModeId, BedtimeModeOption>;
+
+export const DEFAULT_BEDTIME_EVENTS: EventDefinition[] = [
+  {
+    id: 'bed_brush',
+    title: '刷牙洗脸',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.brushMin,
+    minFloorMin: DEFAULT_BEDTIME_FLOW.brushMin,
+    stageCount: 2,
+    actionButtonLabel: '我洗好啦',
+    sceneId: 'bed_brush',
+    iconId: 'toothbrush_wash',
+    stageCaptions: [
+      '乖乖兔踩上小脚凳捧好小牙刷，认认真真刷出柔和白泡沫…',
+      '端起黄色漱口杯咕噜噜漱口，再用温水揉揉小脸擦干爽～',
+    ],
+    prompts: {
+      hasMidCue: true,
+      startText: '我们去洗漱台刷牙洗脸吧，把小牙齿刷得干干净净准备睡觉哦。',
+      doneText: '小牙齿白白净净、脸蛋清清爽爽，睡前刷牙洗脸完成咯！',
+    },
+  },
+  {
+    id: 'bed_footbath',
+    title: '暖暖泡脚',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.footbathMin,
+    minFloorMin: DEFAULT_BEDTIME_FLOW.footbathMin,
+    stageCount: 2,
+    actionButtonLabel: '泡好擦干啦',
+    sceneId: 'bed_footbath',
+    iconId: 'footbath_tub',
+    stageCaptions: [
+      '乖乖兔坐稳矮木凳，把两只后脚丫放进冒热气的小木桶里轻轻晃水…',
+      '抬起小脚踩上干爽软垫，拿擦脚小毛巾把脚背脚趾擦得干干爽爽～',
+    ],
+    prompts: {
+      hasMidCue: true,
+      hasLastMinCue: true,
+      startText: '先等爸爸妈妈试好水温，我们把小脚丫放进温水桶里暖一暖吧。',
+      doneText: '小脚丫泡得暖烘烘又干爽，今晚一定睡得特别香！',
+    },
+  },
+  {
+    id: 'bed_wash_bum',
+    title: '洗小屁股',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.washBumMin,
+    minFloorMin: DEFAULT_BEDTIME_FLOW.washBumMin,
+    stageCount: 2,
+    actionButtonLabel: '洗干净啦',
+    sceneId: 'bed_wash_bum',
+    iconId: 'bubbles_bum',
+    stageCaptions: [
+      '暖水盆冒着绵密云朵泡泡，乖乖兔站在防滑垫上轻轻温水洗清爽…',
+      '拿专用小毛巾拍干小尾巴根部，清清爽爽抖一抖蓬松圆尾巴～',
+    ],
+    prompts: {
+      hasMidCue: true,
+      startText: '让爸爸妈妈调好温温的水，把小屁股洗得干干净净吧。',
+      doneText: '洗得干干净净、清清爽爽啦！',
+    },
+  },
+  {
+    id: 'bed_bath',
+    title: '温水洗澡',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.bathMin,
+    minFloorMin: DEFAULT_BEDTIME_FLOW.bathMin,
+    stageCount: 2,
+    actionButtonLabel: '我洗好澡啦',
+    sceneId: 'bed_bath',
+    iconId: 'bathtub_duck',
+    stageCaptions: [
+      '淋浴房飘起柔和温水雾，乖乖兔坐在满是白泡泡和小黄鸭的浴盆里洗澡…',
+      '关掉花洒披上暖奶油大浴巾，把小身子擦得干干爽爽不着凉～',
+    ],
+    prompts: {
+      hasMidCue: true,
+      hasLastMinCue: true,
+      startText: '等爸爸妈妈试好水温再进浴室，注意脚下防滑，冲个暖暖的温水澡吧。',
+      doneText: '温水澡洗得真舒坦，干干净净暖乎乎的！',
+    },
+  },
+  {
+    id: 'bed_bath_hair',
+    title: '洗澡洗头',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.bathHairMin,
+    minFloorMin: DEFAULT_BEDTIME_FLOW.bathHairMin,
+    stageCount: 3,
+    actionButtonLabel: '洗好澡和头啦',
+    sceneId: 'bed_bath_hair',
+    iconId: 'shampoo_bath',
+    stageCaptions: [
+      '乖乖兔紧闭双眼微微仰头，揉出高高的冰淇淋尖尖洗发泡泡帽…',
+      '柔和温水冲净头顶和身子上的泡泡，轻轻拍拍水上漂着的小黄鸭～',
+      '水雾停下，先拿干毛巾包好两只湿长耳朵，再裹紧暖暖的大浴巾！',
+    ],
+    prompts: {
+      hasMidCue: true,
+      hasLastMinCue: true,
+      startText: '等大人试好水温，揉洗发泡泡时闭紧小眼睛微微仰头，把头发和身子都洗香香吧！',
+      doneText: '从头到脚都洗得清清爽爽，真勇敢！',
+    },
+  },
+  {
+    id: 'bed_blowdry',
+    title: '吹干头发',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.blowdryMin,
+    minFloorMin: DEFAULT_BEDTIME_FLOW.blowdryMin,
+    stageCount: 2,
+    actionButtonLabel: '头发吹干啦',
+    sceneId: 'bed_blowdry',
+    iconId: 'hair_dryer',
+    stageCaptions: [
+      '圆镜前飘起柔和暖风气流，乖乖兔的两只湿长耳朵随风轻轻摆动…',
+      '收起吹风机拿起原木小木梳，把长耳朵绒毛梳得蓬松又顺滑～',
+    ],
+    prompts: {
+      hasMidCue: true,
+      startText: '请爸爸妈妈拿吹风机帮柚柚把头发根根吹干，小朋友不自己碰插电的吹风机哦。',
+      doneText: '小头发蓬松干爽、暖烘烘的像棉花糖一样！',
+    },
+  },
+  {
+    id: 'bed_lotion',
+    title: '涂香香穿睡衣',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.lotionMin,
+    minFloorMin: DEFAULT_BEDTIME_FLOW.lotionMin,
+    stageCount: 2,
+    actionButtonLabel: '涂好穿好啦',
+    sceneId: 'bed_lotion',
+    iconId: 'lotion_jar',
+    stageCaptions: [
+      '床边小凳打开了软陶香香罐，乖乖兔避开眼睛在脸颊轻轻画圈揉面霜…',
+      '拍拍小胳膊把一身蓬松绒毛理得柔顺发亮，等柚柚穿好软乎乎的小睡衣～',
+    ],
+    prompts: {
+      hasMidCue: true,
+      startText: '避开小眼睛边把面霜轻轻揉开，涂完换上软乎乎的小睡衣吧！',
+      doneText: '皮肤滑滑嫩嫩、香喷喷的，睡衣也穿暖和咯！',
+    },
+  },
+  {
+    id: 'bed_story',
+    title: '听睡前故事',
+    role: 'required',
+    audioMode: 'gentle_no_rush',
+    plannedMin: DEFAULT_BEDTIME_FLOW.activityMin,
+    minFloorMin: BEDTIME_ACTIVITY_MIN_FLOOR_MIN,
+    stageCount: 2,
+    actionButtonLabel: '讲完啦，盖被子睡觉',
+    sceneId: 'bed_story',
+    iconId: 'storybook_night',
+    stageCaptions: [
+      '床头暖灯轻轻亮着，乖乖兔趴在云朵窝枕边捧着软陶小绘本安静听故事…',
+      '书页轻轻合上，乖乖兔静静陪着柚柚准备钻进暖暖的被窝咯～',
+    ],
+    prompts: {
+      startText: '灯光调柔咯，柚柚靠好枕头安静听爸爸妈妈讲睡前故事吧，我不再插嘴啦。',
+      doneText: '盖好小被子，晚安小星星放进罐子里，乖乖兔也闭眼关灯咯，晚安……',
+    },
+  },
+  {
+    id: 'bed_pretend',
+    title: '床上过家家',
+    role: 'required',
+    audioMode: 'companion',
+    plannedMin: DEFAULT_BEDTIME_FLOW.activityMin,
+    minFloorMin: BEDTIME_ACTIVITY_MIN_FLOOR_MIN,
+    stageCount: 2,
+    actionButtonLabel: '玩好啦，盖被子睡觉',
+    sceneId: 'bed_pretend',
+    iconId: 'plush_bear_play',
+    stageCaptions: [
+      '暖暖的床头灯下，乖乖兔抱着软陶小熊布偶轻轻摇晃说着睡前悄悄话…',
+      '夜深啦，乖乖兔把小熊布偶放平在枕边，帮它盖好迷你小方毯轻轻拍睡～',
+    ],
+    prompts: {
+      hasMidCue: true,
+      hasLastMinCue: true,
+      startText: '抱上心爱的小玩偶坐上床，轻声细语玩温和的过家家，不在床上蹦跳哦。',
+      doneText: '玩具小伙伴都乖乖睡着啦，送你一颗晚安小星星，我也闭眼关灯咯，晚安……',
+    },
+  },
+];
+
 export const DEFAULT_PROFILE: ChildProfile = {
   childNickname: DEFAULT_CHILD_NICKNAME,
   bunnyCoatId: DEFAULT_BUNNY_COAT_ID,
@@ -458,9 +716,9 @@ export const DEFAULT_STAR_LEDGER: StarLedger = {
 };
 
 export const DEFAULT_WISHES: WishItem[] = [
-  { id: 'park', title: '周末一起去公园玩滑梯野餐', targetStars: 10, redeemedCount: 0 },
-  { id: 'breakfast', title: '周末早晨自己选爱吃的早点', targetStars: 8, redeemedCount: 0 },
-  { id: 'storytime', title: '睡前爸爸妈妈多讲一本绘本故事', targetStars: 6, redeemedCount: 0 },
+  { id: 'park', title: '周末一起去公园玩滑梯野餐', targetStars: 20, redeemedCount: 0 },
+  { id: 'breakfast', title: '周末早晨自己选爱吃的早点', targetStars: 16, redeemedCount: 0 },
+  { id: 'storytime', title: '睡前爸爸妈妈多讲一本绘本故事', targetStars: 12, redeemedCount: 0 },
 ];
 
 const STORY_DATA: Array<[string, string]> = [

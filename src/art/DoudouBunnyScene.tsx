@@ -786,7 +786,10 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         gardenPhase === 'inactive' &&
         (cur.specialMode === 'night_sleep' ||
           cur.specialMode === 'wake_ready' ||
-          desiredPlan.propKind === 'wakeup_bed');
+          desiredPlan.propKind === 'wakeup_bed' ||
+          desiredPlan.propKind === 'bed_lotion' ||
+          desiredPlan.propKind === 'bed_story' ||
+          desiredPlan.propKind === 'bed_pretend');
       const isRoomChange =
         desiredRoomId !== settledClayRoomId || desiredSleepInMasterBed !== settledSleepInMasterBed;
 
@@ -1489,6 +1492,43 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         isSleepingNow = clipId === 'sleep';
       }
 
+      // Gentle, calm bedtime pose nuances when settled in room (never jolts sleep or travel!)
+      if (!clayNav?.isTraveling && !isSleepingNow && gardenPhase === 'inactive') {
+        const stIdx = cur.stageIndex ?? 0;
+        if (activePlan.propKind === 'bed_footbath' && stIdx === 0) {
+          // Warm happy crescent eyes & relaxed gentle ear sway while soaking feet
+          pose.eyes.happy = Math.max(pose.eyes.happy, 0.85);
+          pose.earL.splay += 0.14 * Math.sin(actionClock * 1.8);
+          pose.earR.splay -= 0.14 * Math.sin(actionClock * 1.8);
+          pose.head.roll += 4 * DEG * Math.sin(actionClock * 1.3);
+        } else if (activePlan.propKind === 'bed_bath_hair' && stIdx === 0) {
+          // Tightly closed eyes & slightly tilted-back head so shampoo bubbles never get in eyes!
+          pose.eyes.open = 0;
+          pose.eyes.happy = 1;
+          pose.head.pitch -= 12 * DEG;
+        } else if (activePlan.propKind === 'bed_blowdry' && stIdx === 0) {
+          // Soft warm airflow gently fluttering long ears before the mirror
+          const flutter = Math.sin(actionClock * 7.2);
+          pose.earL.pitch += 0.22 + 0.16 * flutter;
+          pose.earR.pitch += 0.18 - 0.14 * flutter;
+          pose.earL.splay += 0.18 + 0.12 * flutter;
+          pose.earR.splay += 0.18 - 0.12 * flutter;
+        } else if (activePlan.propKind === 'bed_story') {
+          // Ultra-calm slow-breathing book listening posture (zero distracting hops or ear flips)
+          pose.head.pitch += 8 * DEG;
+          pose.earL.pitch = 0.22;
+          pose.earR.pitch = 0.22;
+          pose.earL.splay = 0.04;
+          pose.earR.splay = 0.04;
+          pose.eyes.happy = 0.35;
+        } else if (activePlan.propKind === 'bed_pretend') {
+          // Soft lullaby rocking sway beside plush bear
+          pose.head.roll += 6 * DEG * Math.sin(actionClock * 1.5);
+          pose.chest.roll += 0.04 * Math.sin(actionClock * 1.5);
+          pose.eyes.happy = 0.72;
+        }
+      }
+
       // Layer authentic in-room volumetric reaction when starlight arrives (never jolts sleep!)
       if (inRoomReact) {
         inRoomReact.age += dt;
@@ -1500,7 +1540,12 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             activePlan.propKind === 'breakfast_table' ||
             activePlan.propKind === 'dinner_table' ||
             activePlan.propKind === 'toilet_potty' ||
-            activePlan.propKind === 'wakeup_bed';
+            activePlan.propKind === 'wakeup_bed' ||
+            activePlan.propKind === 'bed_footbath' ||
+            activePlan.propKind === 'bed_bath' ||
+            activePlan.propKind === 'bed_bath_hair' ||
+            activePlan.propKind === 'bed_story' ||
+            activePlan.propKind === 'bed_pretend';
           hopLiftY += applyInRoomStarlightReaction(
             pose,
             inRoomReact.tier,
@@ -1565,6 +1610,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           dt,
           roomId: desiredRoomId,
           propKind: gardenPhase === 'inactive' ? desiredPlan.propKind : 'none',
+          stageIndex: cur.stageIndex ?? 0,
           eatStage: desiredPlan.eatStage,
           foodKind,
           dinnerVariantId,

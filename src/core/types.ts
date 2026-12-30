@@ -11,7 +11,16 @@ export type SceneId =
   | 'door_shoes'
   | 'dinner_handwash'
   | 'table_dinner'
-  | 'dinner_rinse';
+  | 'dinner_rinse'
+  | 'bed_brush'
+  | 'bed_footbath'
+  | 'bed_wash_bum'
+  | 'bed_bath'
+  | 'bed_bath_hair'
+  | 'bed_blowdry'
+  | 'bed_lotion'
+  | 'bed_story'
+  | 'bed_pretend';
 
 export type OutfitVariantId = 'sunny_cardigan' | 'mint_cardigan' | 'sky_cardigan';
 
@@ -72,7 +81,16 @@ export type EventIconId =
   | 'backpack_shoes'
   | 'soap_handwash'
   | 'bowl_dinner'
-  | 'cup_rinse';
+  | 'cup_rinse'
+  | 'footbath_tub'
+  | 'bubbles_bum'
+  | 'bathtub_duck'
+  | 'shampoo_bath'
+  | 'hair_dryer'
+  | 'lotion_jar'
+  | 'storybook_night'
+  | 'plush_bear_play'
+  | 'moon_sleep';
 
 export type PromptSlot = 'start' | 'mid' | 'lastMin' | 'done';
 
@@ -154,6 +172,64 @@ export interface DinnerSessionState {
   wasAbortedByParent?: boolean;
   earnedDinnerStar: boolean;
   assignedDinnerId?: DinnerVariantId;
+}
+
+export type BedtimeModeId = 'no_bath' | 'bath_only' | 'bath_and_hair';
+
+export type BedtimeActivityId = 'bed_story' | 'bed_pretend';
+
+export type BedtimeScheduleMode = 'every_day' | 'school_days_only';
+
+export interface BedtimeModeOption {
+  id: BedtimeModeId;
+  label: string;
+  shortLabel: string;
+  summary: string;
+  iconId: EventIconId;
+  stepIds: readonly string[];
+}
+
+export interface BedtimeFlowConfig {
+  enabled: boolean;
+  scheduleMode: BedtimeScheduleMode;
+  windowStartClock: string;
+  windowEndClock: string;
+  targetSleepClock: string;
+  brushMin: number;
+  footbathMin: number;
+  washBumMin: number;
+  bathMin: number;
+  bathHairMin: number;
+  blowdryMin: number;
+  lotionMin: number;
+  activityMin: number;
+}
+
+export interface BedtimeSessionState {
+  dateKey: string;
+  isRehearsal: boolean;
+  status: SessionStatus;
+  modeId: BedtimeModeId | null;
+  openedAtMs: number | null;
+  completedRequiredIds: string[];
+  parentSkippedRequiredIds: string[];
+  selectedActivityId: BedtimeActivityId | null;
+  onDemandRunCount: Record<string, number>;
+  activeEvent: ActiveRunningEvent | null;
+  interruptedEventId: string | null;
+  pausedProgressMap: Record<string, PausedEventProgress>;
+  boardEnteredAtMs: number | null;
+  boardIdlePromptCount: number;
+  lastBoardIdlePromptAtMs: number | null;
+  celebratingEventId: string | null;
+  celebratingDurationMs: number;
+  celebratingEndsAtMs: number | null;
+  awaitingAutoGoodnightSinceMs: number | null;
+  completedViaAutoGoodnight?: boolean;
+  undoSnapshot: UndoSnapshot | null;
+  completedAtMs: number | null;
+  wasAbortedByParent?: boolean;
+  earnedBedtimeStar: boolean;
 }
 
 export interface PausedEventProgress {
@@ -270,7 +346,7 @@ export interface ChildProfile {
   voicePackId: VoicePackId;
 }
 
-export type StarHistorySource = 'morning' | 'dinner';
+export type StarHistorySource = 'morning' | 'dinner' | 'bedtime';
 
 export interface StarLedgerHistoryEntry {
   dateKey: string;
@@ -292,6 +368,7 @@ export type ScreenPhase =
   | 'morning_wake_ready'
   | 'morning_active'
   | 'dinner_active'
+  | 'bedtime_active'
   | 'daytime_dormant'
   | 'afternoon_story_ready'
   | 'evening_or_rest_dormant';
@@ -331,7 +408,21 @@ export type SystemVoiceCueKey =
   | 'dinner_eat_mutter_early'
   | 'dinner_eat_mutter_late'
   | 'dinner_complete_star'
-  | 'dinner_board_ask';
+  | 'dinner_board_ask'
+  | 'bed_mode_nobath'
+  | 'bed_mode_bath'
+  | 'bed_mode_washhair'
+  | 'bed_board_ask'
+  | 'bed_quick_done'
+  | 'bed_all_washed'
+  | 'bed_brush_mutter'
+  | 'bed_footbath_mutter'
+  | 'bed_bath_mutter'
+  | 'bed_bath_hair_mutter'
+  | 'bed_story_start_short'
+  | 'bed_pretend_start_short'
+  | 'bed_goodnight_star'
+  | 'bed_goodnight_auto';
 
 export type VoiceCue =
   | {

@@ -350,4 +350,97 @@ describe('SoundPlayer 起床歌与语音协同播放', () => {
     expect(starAudio).toBeDefined();
     starAudio!.finish();
   });
+
+  it('晚间洗漱睡觉语音路由准确（含三模式、快消、短时合并开场与静默晚安），且全程不播清脆响铃', async () => {
+    const chimeSpy = vi.spyOn(soundPlayer, 'playGentleChime');
+    const bedEvents = {
+      ...eventsMap,
+      bed_footbath: {
+        id: 'bed_footbath',
+        title: '暖暖泡脚',
+        role: 'required' as const,
+        audioMode: 'companion' as const,
+        plannedMin: 6,
+        minFloorMin: 6,
+        stageCount: 2 as const,
+        actionButtonLabel: '泡好擦干啦',
+        sceneId: 'bed_footbath' as const,
+        iconId: 'footbath_tub' as const,
+        stageCaptions: ['a', 'b'],
+        prompts: { startText: 's', doneText: 'd', hasMidCue: true, hasLastMinCue: true },
+      },
+      bed_pretend: {
+        id: 'bed_pretend',
+        title: '床上过家家',
+        role: 'required' as const,
+        audioMode: 'companion' as const,
+        plannedMin: 10,
+        minFloorMin: 6,
+        stageCount: 2 as const,
+        actionButtonLabel: '玩好啦，盖被子睡觉',
+        sceneId: 'bed_pretend' as const,
+        iconId: 'plush_bear_play' as const,
+        stageCaptions: ['a', 'b'],
+        prompts: { startText: 's', doneText: 'd', hasMidCue: true, hasLastMinCue: true },
+      },
+    };
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'bed_mode_nobath' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const modeAudio = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_mode_nobath_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(modeAudio).toBeDefined();
+    modeAudio!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'bed_footbath', slot: 'done', mode: 'from_circle' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const footDone = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_footbath_done_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(footDone).toBeDefined();
+    footDone!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'bed_pretend', slot: 'lastMin' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const pretendLast = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_pretend_last2m_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(pretendLast).toBeDefined();
+    pretendLast!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'bed_goodnight_auto' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const autoGoodnight = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_goodnight_auto_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(autoGoodnight).toBeDefined();
+    autoGoodnight!.finish();
+
+    expect(chimeSpy, '晚间洗漱睡觉全程绝不播放清脆响铃').not.toHaveBeenCalled();
+  });
 });

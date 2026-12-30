@@ -58,7 +58,25 @@ const SYSTEM_CUE_TO_POOL: Record<SystemVoiceCueKey, VoicePoolId> = {
   dinner_eat_mutter_late: 'dinner_eat_mutter_late',
   dinner_complete_star: 'dinner_complete_star',
   dinner_board_ask: 'dinner_board_ask',
+  bed_mode_nobath: 'bed_mode_nobath',
+  bed_mode_bath: 'bed_mode_bath',
+  bed_mode_washhair: 'bed_mode_washhair',
+  bed_board_ask: 'bed_board_ask',
+  bed_quick_done: 'bed_quick_done',
+  bed_all_washed: 'bed_all_washed',
+  bed_brush_mutter: 'bed_brush_mutter',
+  bed_footbath_mutter: 'bed_footbath_mutter',
+  bed_bath_mutter: 'bed_bath_mutter',
+  bed_bath_hair_mutter: 'bed_bath_hair_mutter',
+  bed_story_start_short: 'bed_story_start_short',
+  bed_pretend_start_short: 'bed_pretend_start_short',
+  bed_goodnight_star: 'bed_goodnight_star',
+  bed_goodnight_auto: 'bed_goodnight_auto',
 };
+
+function isBedtimeEventId(eventId: string): boolean {
+  return eventId.startsWith('bed_');
+}
 
 function resolveEventPoolId(
   ev: EventDefinition,
@@ -66,6 +84,61 @@ function resolveEventPoolId(
   mode: 'from_circle' | 'quick_swipe' | undefined,
   context?: VoiceCueContext
 ): VoicePoolId | null {
+  if (ev.id === 'bed_brush') {
+    if (slot === 'start') return 'bed_brush_start';
+    if (slot === 'mid') return 'bed_brush_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_brush_done';
+    return null;
+  }
+  if (ev.id === 'bed_footbath') {
+    if (slot === 'start') return 'bed_footbath_start';
+    if (slot === 'mid') return 'bed_footbath_mid';
+    if (slot === 'lastMin') return 'bed_footbath_last';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_footbath_done';
+    return null;
+  }
+  if (ev.id === 'bed_wash_bum') {
+    if (slot === 'start') return 'bed_wash_bum_start';
+    if (slot === 'mid') return 'bed_wash_bum_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_wash_bum_done';
+    return null;
+  }
+  if (ev.id === 'bed_bath') {
+    if (slot === 'start') return 'bed_bath_start';
+    if (slot === 'mid') return 'bed_bath_mid';
+    if (slot === 'lastMin') return 'bed_bath_last';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_bath_done';
+    return null;
+  }
+  if (ev.id === 'bed_bath_hair') {
+    if (slot === 'start') return 'bed_bath_hair_start';
+    if (slot === 'mid') return 'bed_bath_hair_mid';
+    if (slot === 'lastMin') return 'bed_bath_hair_last';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_bath_hair_done';
+    return null;
+  }
+  if (ev.id === 'bed_blowdry') {
+    if (slot === 'start') return 'bed_blowdry_start';
+    if (slot === 'mid') return 'bed_blowdry_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_blowdry_done';
+    return null;
+  }
+  if (ev.id === 'bed_lotion') {
+    if (slot === 'start') return 'bed_lotion_start';
+    if (slot === 'mid') return 'bed_lotion_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_lotion_done';
+    return null;
+  }
+  if (ev.id === 'bed_story') {
+    if (slot === 'start') return 'bed_story_start';
+    return null;
+  }
+  if (ev.id === 'bed_pretend') {
+    if (slot === 'start') return 'bed_pretend_start';
+    if (slot === 'mid') return 'bed_pretend_mid';
+    if (slot === 'lastMin') return 'bed_pretend_last2m';
+    return null;
+  }
   if (ev.id === 'dinner_wash') {
     if (slot === 'start') return 'dinner_wash_start';
     if (slot === 'mid') return 'dinner_wash_mid';
@@ -663,7 +736,7 @@ class SoundPlayer {
             const ev = eventsMap[cue.eventId];
             if (!ev) return;
 
-            if (cue.slot === 'done') {
+            if (cue.slot === 'done' && !isBedtimeEventId(ev.id)) {
               this.playGentleChime('celebrate');
             }
 
@@ -673,7 +746,7 @@ class SoundPlayer {
             if (prepackagedKey) {
               await this.playPrepackagedFile(prepackagedKey, voicePackId, token);
             } else {
-              if (cue.slot !== 'done') {
+              if (cue.slot !== 'done' && !isBedtimeEventId(ev.id)) {
                 this.playGentleChime('chime');
               }
               await this.waitCancellable(480, token);

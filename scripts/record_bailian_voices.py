@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Batch-record all 184 voice lines from 乖乖兔语音脚本.md using Aliyun Bailian TTS:
+Batch-record all 317 voice lines from 乖乖兔语音脚本.md using Aliyun Bailian TTS:
   - zhiying:    sambert-zhiying-v1 (WebSocket, free tier 30k chars/month)
   - longpaopao: qwen-audio-3.0-tts-flash / longpaopao_v3.6 (HTTP TTS, ~1 RMB / 10k chars)
 

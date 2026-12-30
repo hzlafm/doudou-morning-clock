@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  BedtimeFlowConfig,
+  BedtimeModeId,
+  BedtimeSessionState,
   ChildProfile,
   DailySessionState,
   DinnerFlowConfig,
@@ -14,7 +17,12 @@ import type {
 } from './core/types';
 import {
   ADVENTURE_STORIES,
+  BEDTIME_ACTIVITY_IDS,
+  BEDTIME_AUTO_GOODNIGHT_GRACE_MS,
+  BEDTIME_MODE_BY_ID,
+  BEDTIME_MODES,
   BREAKFAST_VARIANTS,
+  DEFAULT_BEDTIME_FLOW,
   DEFAULT_CHILD_NICKNAME,
   DEFAULT_DINNER_FLOW,
   DEFAULT_EVENTS,
@@ -31,6 +39,32 @@ import {
   resolveEventStageCaption,
   WAKEUP_MUSIC_TRACK,
 } from './core/defaults';
+import {
+  areBedtimeWashStepsCleared,
+  buildBedtimeEventsMap,
+  canStartBedtimeNow,
+  completeBedtimeEvent,
+  computeBedtimeActivityDurationMs,
+  createInitialBedtimeSession,
+  cycleRehearsalBedtimeMode,
+  getBedtimeWashStepIds,
+  isBedtimeActivityId,
+  isBedtimeBunnyUndressed,
+  isBedtimeSessionActive,
+  parentAbortBedtimeSession,
+  parentAddTwoMinutesBedtime,
+  parentRestoreBedtimeEvent,
+  parentSkipBedtimeEvent,
+  parentSwitchBedtimeMode,
+  parentTogglePauseBedtime,
+  returnToBedtimeBoard,
+  selectBedtimeEvent,
+  shouldBunnyBeAwakeForBedtime,
+  startBedtimeSession,
+  tickBedtimeSession,
+  undoLastBedtimeCompletion,
+  type BedtimeTransition,
+} from './core/bedtimeEngine';
 import {
   buildDinnerEventsMap,
   canStartDinnerNow,
@@ -142,6 +176,7 @@ export const App: React.FC = () => {
   const [events, setEvents] = useState<EventDefinition[]>(DEFAULT_EVENTS);
   const [flow, setFlow] = useState<FlowDefinition>(DEFAULT_MORNING_FLOW);
   const [dinnerFlow, setDinnerFlow] = useState<DinnerFlowConfig>(DEFAULT_DINNER_FLOW);
+  const [bedtimeFlow, setBedtimeFlow] = useState<BedtimeFlowConfig>(DEFAULT_BEDTIME_FLOW);
   const [schedule, setSchedule] = useState<ScheduleOverrideConfig>(DEFAULT_SCHEDULE_OVERRIDE);
   const [ledger, setLedger] = useState<StarLedger>(DEFAULT_STAR_LEDGER);
   const [wishes, setWishes] = useState<WishItem[]>(DEFAULT_WISHES);
@@ -151,15 +186,20 @@ export const App: React.FC = () => {
   const [dinnerSession, setDinnerSession] = useState<DinnerSessionState>(() =>
     createInitialDinnerSession(formatDateKey(new Date()))
   );
+  const [bedtimeSession, setBedtimeSession] = useState<BedtimeSessionState>(() =>
+    createInitialBedtimeSession(formatDateKey(new Date()))
+  );
 
-  // Rehearsal time simulation state (supports morning OR dinner rehearsal)
+  // Rehearsal time simulation state (supports morning, dinner, OR bedtime rehearsal)
   const [rehearsalSession, setRehearsalSession] = useState<DailySessionState | null>(null);
   const [rehearsalDinnerSession, setRehearsalDinnerSession] = useState<DinnerSessionState | null>(null);
+  const [rehearsalBedtimeSession, setRehearsalBedtimeSession] = useState<BedtimeSessionState | null>(null);
   const [rehearsalVirtualNowMs, setRehearsalVirtualNowMs] = useState<number | null>(null);
 
   const [wallNowMs, setWallNowMs] = useState<number>(() => Date.now());
   const [mealNudgeCooldownUntilMs, setMealNudgeCooldownUntilMs] = useState<number>(0);
   const [showEmergencyBar, setShowEmergencyBar] = useState(false);
+  const [showBedtimeModePicker, setShowBedtimeModePicker] = useState(false);
   const [showWishProgress, setShowWishProgress] = useState(false);
   const [mathGatePurpose, setMathGatePurpose] = useState<'admin' | 'tomorrow_toggle' | 'rehearsal' | null>(null);
   const [mathChallenge, setMathChallenge] = useState<MathChallenge>(() => createMathChallenge());
@@ -184,11 +224,13 @@ export const App: React.FC = () => {
 
   const isMorningRehearsalActive = rehearsalSession !== null && rehearsalVirtualNowMs !== null;
   const isDinnerRehearsalActive = rehearsalDinnerSession !== null && rehearsalVirtualNowMs !== null;
-  const isRehearsalActive = isMorningRehearsalActive || isDinnerRehearsalActive;
+  const isBedtimeRehearsalActive = rehearsalBedtimeSession !== null && rehearsalVirtualNowMs !== null;
+  const isRehearsalActive = isMorningRehearsalActive || isDinnerRehearsalActive || isBedtimeRehearsalActive;
   const effectiveNowMs = isRehearsalActive ? rehearsalVirtualNowMs! : wallNowMs;
   const effectiveNowDate = useMemo(() => new Date(effectiveNowMs), [effectiveNowMs]);
   const activeSession = isMorningRehearsalActive ? rehearsalSession! : session;
   const activeDinnerSession = isDinnerRehearsalActive ? rehearsalDinnerSession! : dinnerSession;
+  const activeBedtimeSession = isBedtimeRehearsalActive ? rehearsalBedtimeSession! : bedtimeSession;
 
   const eventsMap = useMemo(
     () => Object.fromEntries(events.map((e) => [e.id, e])),
@@ -200,9 +242,14 @@ export const App: React.FC = () => {
     [dinnerFlow, events]
   );
 
+  const bedtimeEventsMap = useMemo(
+    () => buildBedtimeEventsMap(bedtimeFlow, events),
+    [bedtimeFlow, events]
+  );
+
   const allEventsMap = useMemo(
-    () => ({ ...eventsMap, ...dinnerEventsMap }),
-    [eventsMap, dinnerEventsMap]
+    () => ({ ...eventsMap, ...dinnerEventsMap, ...bedtimeEventsMap }),
+    [eventsMap, dinnerEventsMap, bedtimeEventsMap]
   );
 
   const enabledFlowItems = useMemo(
@@ -211,15 +258,24 @@ export const App: React.FC = () => {
   );
 
   const baseScreenPhase = resolveScreenPhase(effectiveNowDate, activeSession, flow, schedule);
-  const screenPhase: ScreenPhase = isDinnerRehearsalActive
+  const screenPhase: ScreenPhase = isBedtimeRehearsalActive
+    ? rehearsalBedtimeSession!.status === 'finished'
+      ? 'daytime_dormant'
+      : 'bedtime_active'
+    : isDinnerRehearsalActive
     ? rehearsalDinnerSession!.status === 'finished'
       ? 'daytime_dormant'
       : 'dinner_active'
+    : !isMorningRehearsalActive && isBedtimeSessionActive(bedtimeSession)
+    ? 'bedtime_active'
     : !isMorningRehearsalActive && isDinnerSessionActive(dinnerSession)
     ? 'dinner_active'
     : baseScreenPhase;
 
-  const isActiveFlowPhase = screenPhase === 'morning_active' || screenPhase === 'dinner_active';
+  const isActiveFlowPhase =
+    screenPhase === 'morning_active' ||
+    screenPhase === 'dinner_active' ||
+    screenPhase === 'bedtime_active';
   const wakeLock = useScreenWakeLock(isActiveFlowPhase);
   const displayNickname = profile.childNickname.trim() || DEFAULT_CHILD_NICKNAME;
   const mealNudgeCooldownSec = Math.max(0, Math.ceil((mealNudgeCooldownUntilMs - wallNowMs) / 1000));
@@ -234,6 +290,26 @@ export const App: React.FC = () => {
     });
   const dinnerCompletedToday =
     !isRehearsalActive && dinnerSession.status === 'finished' && !dinnerSession.wasAbortedByParent;
+  const canStartBedtime =
+    !isRehearsalActive &&
+    canStartBedtimeNow({
+      now: effectiveNowDate,
+      morningSession: session,
+      dinnerSession,
+      bedtimeSession,
+      bedtimeFlow,
+      schedule,
+    });
+  const bedtimeCompletedToday =
+    !isRehearsalActive && bedtimeSession.status === 'finished' && !bedtimeSession.wasAbortedByParent;
+  const isBunnyAwakeForBedtime =
+    !isRehearsalActive &&
+    shouldBunnyBeAwakeForBedtime({
+      now: effectiveNowDate,
+      bedtimeSession,
+      bedtimeFlow,
+      schedule,
+    });
 
   const flashHome = (msg: string) => {
     setHomeToast(msg);
@@ -332,6 +408,7 @@ export const App: React.FC = () => {
           setEvents(safeBundle.events);
           setFlow(safeBundle.flow);
           setDinnerFlow(safeBundle.dinnerFlow ?? DEFAULT_DINNER_FLOW);
+          setBedtimeFlow(safeBundle.bedtimeFlow ?? DEFAULT_BEDTIME_FLOW);
           setSchedule(safeBundle.schedule);
           setLedger(safeBundle.ledger);
           setWishes(safeBundle.wishes);
@@ -356,6 +433,11 @@ export const App: React.FC = () => {
           } else {
             setDinnerSession(createInitialDinnerSession(todayKey));
           }
+          if (safeBundle.bedtimeSession && safeBundle.bedtimeSession.dateKey === todayKey) {
+            setBedtimeSession(safeBundle.bedtimeSession);
+          } else {
+            setBedtimeSession(createInitialBedtimeSession(todayKey));
+          }
         }
       } catch {
         setStorageWarning('本机存储暂时不可用，已以默认早起模式运行，请检查浏览器隐私或空间设置。');
@@ -369,13 +451,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (showWishProgress) setShowWishProgress(false);
+      if (showBedtimeModePicker) setShowBedtimeModePicker(false);
+      else if (showWishProgress) setShowWishProgress(false);
       else if (showEmergencyBar) setShowEmergencyBar(false);
       else if (mathGatePurpose) setMathGatePurpose(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showWishProgress, showEmergencyBar, mathGatePurpose]);
+  }, [showBedtimeModePicker, showWishProgress, showEmergencyBar, mathGatePurpose]);
 
   // Persist real state immediately on every change
   useEffect(() => {
@@ -385,14 +468,29 @@ export const App: React.FC = () => {
       events,
       flow,
       dinnerFlow,
+      bedtimeFlow,
       schedule,
       ledger,
       wishes,
       dailySession: session,
       dinnerSession,
+      bedtimeSession,
     };
     void saveKv('bundle', bundle);
-  }, [loaded, profile, events, flow, dinnerFlow, schedule, ledger, wishes, session, dinnerSession]);
+  }, [
+    loaded,
+    profile,
+    events,
+    flow,
+    dinnerFlow,
+    bedtimeFlow,
+    schedule,
+    ledger,
+    wishes,
+    session,
+    dinnerSession,
+    bedtimeSession,
+  ]);
 
   const applyTransition = (tr: Transition, rehearsal: boolean, interruptPrevious = false) => {
     if (tr.cues.length > 0) {
@@ -476,11 +574,56 @@ export const App: React.FC = () => {
     }
   };
 
+  const creditBedtimeStar = (dateKey: string, completedAtMs: number | null) => {
+    const completedClock = new Date(completedAtMs ?? Date.now()).toTimeString().slice(0, 5);
+    setLedger((prev) => {
+      if (prev.history.some((h) => h.dateKey === dateKey && h.source === 'bedtime')) {
+        return prev;
+      }
+      return {
+        ...prev,
+        totalEarnedStars: prev.totalEarnedStars + 1,
+        availableStars: prev.availableStars + 1,
+        history: [
+          {
+            dateKey,
+            source: 'bedtime',
+            completionStar: true,
+            onTimeStar: false,
+            departedClock: completedClock,
+          },
+          ...prev.history.slice(0, 60),
+        ],
+      };
+    });
+  };
+
+  const applyBedtimeTransition = (
+    tr: BedtimeTransition,
+    rehearsal: boolean,
+    interruptPrevious = false
+  ) => {
+    if (tr.cues.length > 0) {
+      soundPlayer.enqueueCues(tr.cues, profile, allEventsMap, {
+        interruptPrevious,
+      });
+    }
+    if (rehearsal) {
+      setRehearsalBedtimeSession(tr.state);
+      return;
+    }
+    setBedtimeSession(tr.state);
+    if (tr.bedtimeStarDelta) {
+      creditBedtimeStar(tr.state.dateKey, tr.state.completedAtMs);
+    }
+  };
+
   const isRehearsalFinished =
     (isMorningRehearsalActive && rehearsalSession?.status === 'finished') ||
-    (isDinnerRehearsalActive && rehearsalDinnerSession?.status === 'finished');
+    (isDinnerRehearsalActive && rehearsalDinnerSession?.status === 'finished') ||
+    (isBedtimeRehearsalActive && rehearsalBedtimeSession?.status === 'finished');
 
-  // 1-second real-time ticker (handles midnight rollover + session cues)
+  // 1-second real-time ticker (handles midnight rollover + session cues + 3-min auto-goodnight!)
   useEffect(() => {
     if (!loaded) return;
     const id = window.setInterval(() => {
@@ -510,6 +653,15 @@ export const App: React.FC = () => {
               setRehearsalDinnerSession((cur) => {
                 if (!cur || cur.status === 'finished') return cur;
                 const tr = tickDinnerSession(cur, dinnerFlow, nextNow, events);
+                if (tr.cues.length > 0) {
+                  soundPlayer.enqueueCues(tr.cues, profile, allEventsMap);
+                }
+                return tr.state;
+              });
+            } else if (isBedtimeRehearsalActive) {
+              setRehearsalBedtimeSession((cur) => {
+                if (!cur || cur.status === 'finished') return cur;
+                const tr = tickBedtimeSession(cur, bedtimeFlow, nextNow, events);
                 if (tr.cues.length > 0) {
                   soundPlayer.enqueueCues(tr.cues, profile, allEventsMap);
                 }
@@ -547,6 +699,19 @@ export const App: React.FC = () => {
           }
           return tr.state;
         });
+        setBedtimeSession((cur) => {
+          if (cur.dateKey !== todayKey) {
+            return createInitialBedtimeSession(todayKey);
+          }
+          const tr = tickBedtimeSession(cur, bedtimeFlow, realNow, events);
+          if (tr.cues.length > 0) {
+            soundPlayer.enqueueCues(tr.cues, profile, allEventsMap);
+          }
+          if (tr.bedtimeStarDelta) {
+            creditBedtimeStar(tr.state.dateKey, tr.state.completedAtMs);
+          }
+          return tr.state;
+        });
       }
     }, 1000);
     return () => clearInterval(id);
@@ -555,9 +720,11 @@ export const App: React.FC = () => {
     isRehearsalActive,
     isMorningRehearsalActive,
     isDinnerRehearsalActive,
+    isBedtimeRehearsalActive,
     isRehearsalFinished,
     flow,
     dinnerFlow,
+    bedtimeFlow,
     events,
     eventsMap,
     allEventsMap,
@@ -595,7 +762,8 @@ export const App: React.FC = () => {
     effectiveNowDate.getMinutes()
   ).padStart(2, '0')}`;
   const isNightHours = effectiveNowDate.getHours() >= 20 || effectiveNowDate.getHours() < 5;
-  const isNightShell = screenPhase === 'evening_or_rest_dormant' && isNightHours;
+  const isNightShell =
+    (screenPhase === 'evening_or_rest_dormant' || screenPhase === 'bedtime_active') && isNightHours;
 
   const startMs = parseClockOnDate(activeSession.dateKey, flow.startClock);
   const deadlineMs = parseClockOnDate(activeSession.dateKey, flow.deadlineClock);
@@ -843,6 +1011,84 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleStartBedtime = (modeId: BedtimeModeId, e?: React.MouseEvent<HTMLElement>) => {
+    if (e) triggerButtonPat(e, 'wake');
+    soundPlayer.unlockAudioOnUserGesture();
+    soundPlayer.stopAll();
+    setShowBedtimeModePicker(false);
+    const tr = startBedtimeSession(activeBedtimeSession, modeId, bedtimeFlow, effectiveNowMs);
+    applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
+  };
+
+  const handleSelectBedtimeEvent = (eventId: string, e?: React.MouseEvent<HTMLElement>) => {
+    if (e) triggerButtonPat(e, 'light');
+    soundPlayer.unlockAudioOnUserGesture();
+    const tr = selectBedtimeEvent(activeBedtimeSession, eventId, bedtimeFlow, effectiveNowMs, events);
+    applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
+  };
+
+  const handleReturnToBedtimeBoard = (e?: React.MouseEvent<HTMLElement>) => {
+    if (e) triggerButtonPat(e, 'light');
+    soundPlayer.unlockAudioOnUserGesture();
+    const next = returnToBedtimeBoard(activeBedtimeSession, effectiveNowMs);
+    if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
+    else setBedtimeSession(next);
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'action_switch_board' }],
+      profile,
+      allEventsMap,
+      { interruptPrevious: true }
+    );
+  };
+
+  const handleCompleteBedtimeEvent = (
+    eventId: string,
+    mode: 'from_circle' | 'quick_swipe',
+    e?: React.MouseEvent<HTMLElement>
+  ) => {
+    if (e) triggerButtonPat(e, 'complete');
+    soundPlayer.unlockAudioOnUserGesture();
+    const tr = completeBedtimeEvent(
+      activeBedtimeSession,
+      eventId,
+      mode,
+      bedtimeFlow,
+      effectiveNowMs,
+      events
+    );
+    applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
+  };
+
+  const handleUndoBedtime = () => {
+    soundPlayer.unlockAudioOnUserGesture();
+    const wasCompletedWithStar =
+      activeBedtimeSession.completedAtMs !== null &&
+      !isBedtimeRehearsalActive &&
+      activeBedtimeSession.earnedBedtimeStar;
+    const restored = undoLastBedtimeCompletion(activeBedtimeSession, effectiveNowMs);
+    if (isBedtimeRehearsalActive) {
+      setRehearsalBedtimeSession(restored);
+    } else {
+      setBedtimeSession(restored);
+      if (wasCompletedWithStar && restored.completedAtMs === null) {
+        setLedger((prev) => ({
+          ...prev,
+          totalEarnedStars: Math.max(0, prev.totalEarnedStars - 1),
+          availableStars: Math.max(0, prev.availableStars - 1),
+          history: prev.history.filter(
+            (h) => !(h.dateKey === activeBedtimeSession.dateKey && h.source === 'bedtime')
+          ),
+        }));
+      }
+    }
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'action_undo' }],
+      profile,
+      allEventsMap,
+      { interruptPrevious: true }
+    );
+  };
+
   const handleMealFocusNudge = (e?: React.MouseEvent<HTMLElement>) => {
     if (e) triggerButtonPat(e, 'light');
     const ok = soundPlayer.playMealFocusNudge(profile.voicePackId);
@@ -884,6 +1130,7 @@ export const App: React.FC = () => {
     const simSession = createInitialDailySession(todayKey, true);
     const tr = startMorningSession(simSession, flow, eventsMap, simStartMs);
     setRehearsalDinnerSession(null);
+    setRehearsalBedtimeSession(null);
     setRehearsalReturnedHome(false);
     setRehearsalVirtualNowMs(simStartMs);
     setRehearsalSession(tr.state);
@@ -904,12 +1151,40 @@ export const App: React.FC = () => {
     const simDinner = createInitialDinnerSession(todayKey, true);
     const tr = startDinnerSession(simDinner, dinnerFlow, simStartMs, events);
     setRehearsalSession(null);
+    setRehearsalBedtimeSession(null);
     setRehearsalReturnedHome(false);
     setRehearsalVirtualNowMs(simStartMs);
     setRehearsalDinnerSession(tr.state);
     soundPlayer.enqueueCues(tr.cues, profile, allEventsMap, {
       interruptPrevious: true,
     });
+  };
+
+  const handleStartBedtimeRehearsal = (modeId: BedtimeModeId = 'bath_and_hair') => {
+    soundPlayer.stopAll();
+    soundPlayer.unlockAudioOnUserGesture();
+    const todayKey = formatDateKey(new Date());
+    const simStartMs = parseClockOnDate(todayKey, '20:30');
+    const simBedtime = createInitialBedtimeSession(todayKey, true);
+    const tr = startBedtimeSession(simBedtime, modeId, bedtimeFlow, simStartMs);
+    setRehearsalSession(null);
+    setRehearsalDinnerSession(null);
+    setRehearsalReturnedHome(false);
+    setRehearsalVirtualNowMs(simStartMs);
+    setRehearsalBedtimeSession(tr.state);
+    soundPlayer.enqueueCues(tr.cues, profile, allEventsMap, {
+      interruptPrevious: true,
+    });
+  };
+
+  const handleCycleRehearsalBedtimeMode = () => {
+    if (!isBedtimeRehearsalActive || !rehearsalBedtimeSession || rehearsalVirtualNowMs === null) {
+      return;
+    }
+    const tr = cycleRehearsalBedtimeMode(rehearsalBedtimeSession, bedtimeFlow, rehearsalVirtualNowMs);
+    applyBedtimeTransition(tr, true, true);
+    const modeLabel = tr.state.modeId ? BEDTIME_MODE_BY_ID[tr.state.modeId].shortLabel : '';
+    flashHome(`晚间洗漱模式已切换：${modeLabel}`);
   };
 
   const handleCycleRehearsalVariants = () => {
@@ -938,6 +1213,7 @@ export const App: React.FC = () => {
     setRewardPlaySecLeft(0);
     setRehearsalSession(null);
     setRehearsalDinnerSession(null);
+    setRehearsalBedtimeSession(null);
     setRehearsalReturnedHome(false);
     setRehearsalVirtualNowMs(null);
   };
@@ -1021,6 +1297,20 @@ export const App: React.FC = () => {
       if (tr.cues.length > 0) {
         soundPlayer.enqueueCues(tr.cues, profile, allEventsMap);
       }
+      return;
+    }
+    if (
+      isBedtimeRehearsalActive &&
+      rehearsalBedtimeSession &&
+      rehearsalBedtimeSession.status !== 'finished'
+    ) {
+      const targetMs = rehearsalVirtualNowMs + minutes * 60_000;
+      const tr = tickBedtimeSession(rehearsalBedtimeSession, bedtimeFlow, targetMs, events);
+      setRehearsalVirtualNowMs(targetMs);
+      setRehearsalBedtimeSession(tr.state);
+      if (tr.cues.length > 0) {
+        soundPlayer.enqueueCues(tr.cues, profile, allEventsMap);
+      }
     }
   };
 
@@ -1051,6 +1341,9 @@ export const App: React.FC = () => {
   const dinnerUndoAvailable =
     activeDinnerSession.undoSnapshot !== null &&
     effectiveNowMs <= activeDinnerSession.undoSnapshot.expiresAtMs;
+  const bedtimeUndoAvailable =
+    activeBedtimeSession.undoSnapshot !== null &&
+    effectiveNowMs <= activeBedtimeSession.undoSnapshot.expiresAtMs;
 
   // Compute running event data once so full-bleed backdrop and right island stay perfectly synced
   const isRunningOrCelebrating =
@@ -1132,27 +1425,75 @@ export const App: React.FC = () => {
     screenPhase === 'dinner_active' &&
     (activeDinnerSession.status === 'board' || !hasValidDinnerRunning);
 
+  // Bedtime active running / celebrating / board derived state
+  const isBedtimeRunningOrCelebrating =
+    screenPhase === 'bedtime_active' &&
+    (activeBedtimeSession.status === 'running_event' || activeBedtimeSession.status === 'celebrating');
+  const isBedtimeCelebrating =
+    screenPhase === 'bedtime_active' && activeBedtimeSession.status === 'celebrating';
+  const bedtimeCurrentEventId = isBedtimeCelebrating
+    ? activeBedtimeSession.celebratingEventId
+    : activeBedtimeSession.activeEvent?.eventId;
+  const bedtimeCurrentEventDef = bedtimeCurrentEventId
+    ? bedtimeEventsMap[bedtimeCurrentEventId]
+    : undefined;
+  const bedtimeRunningSnap =
+    isBedtimeRunningOrCelebrating &&
+    !isBedtimeCelebrating &&
+    activeBedtimeSession.activeEvent &&
+    bedtimeCurrentEventDef
+      ? computeActiveCircleSnapshot(
+          activeBedtimeSession.activeEvent,
+          bedtimeCurrentEventDef,
+          effectiveNowMs
+        )
+      : bedtimeCurrentEventDef
+      ? {
+          elapsedMs: 0,
+          totalMs: 1,
+          remainingMs: 0,
+          progressRatio: 1,
+          isOvertime: false,
+          colorState: 'calm_green' as const,
+          stageIndex: bedtimeCurrentEventDef.stageCount - 1,
+        }
+      : null;
+  const hasValidBedtimeRunning = Boolean(
+    isBedtimeRunningOrCelebrating && bedtimeCurrentEventDef && bedtimeRunningSnap
+  );
+  const showBedtimeBoardPanel =
+    screenPhase === 'bedtime_active' &&
+    (activeBedtimeSession.status === 'board' || !hasValidBedtimeRunning);
+  const bedtimeWashCleared = areBedtimeWashStepsCleared(activeBedtimeSession);
+
   // Resolve full-bleed plush stage props for the current screen phase
   let specialSceneMode: SpecialSceneMode | undefined;
   if (screenPhase === 'morning_wake_ready') {
     specialSceneMode = 'wake_ready';
-  } else if (showBoardPanel || showDinnerBoardPanel) {
+  } else if (showBoardPanel || showDinnerBoardPanel || showBedtimeBoardPanel) {
     specialSceneMode = 'board_waiting';
   } else if (screenPhase === 'daytime_dormant') {
     const hasReturnedHomeFromSchool = activeSession.isRehearsal
       ? rehearsalReturnedHome
       : Boolean(activeSession.rewardPlayCompleted) || activeSession.storyPlayCount >= 1;
-    specialSceneMode = resolveDaytimeDormantSceneMode({
-      isDinnerRehearsalActive,
-      wasAbortedByParent: Boolean(activeSession.wasAbortedByParent),
-      dinnerCompletedToday,
-      isPlayingCurrentStory,
-      hasReturnedHomeFromSchool,
-    });
+    specialSceneMode = isBedtimeRehearsalActive
+      ? activeBedtimeSession.wasAbortedByParent
+        ? 'home_rest_late'
+        : 'night_sleep'
+      : resolveDaytimeDormantSceneMode({
+          isDinnerRehearsalActive,
+          wasAbortedByParent: Boolean(activeSession.wasAbortedByParent),
+          dinnerCompletedToday,
+          isPlayingCurrentStory,
+          hasReturnedHomeFromSchool,
+        });
   } else if (screenPhase === 'afternoon_story_ready') {
     specialSceneMode = 'afternoon_story';
   } else if (screenPhase === 'evening_or_rest_dormant') {
-    specialSceneMode = isNightHours ? 'night_sleep' : 'home_rest_late';
+    specialSceneMode =
+      bedtimeCompletedToday || (isNightHours && !isBunnyAwakeForBedtime)
+        ? 'night_sleep'
+        : 'home_rest_late';
   }
 
   // Keep running-task header super calm & uncluttered:
@@ -1169,13 +1510,18 @@ export const App: React.FC = () => {
   const canReturnToBoard = hasValidRunningEvent && !isCelebrating && !isFirstFixedStep;
 
   const isDressed =
-    screenPhase === 'dinner_active' ||
-    isDinnerRehearsalActive ||
-    activeSession.completedRequiredIds.includes('dress') ||
-    activeSession.parentSkippedRequiredIds.includes('dress');
+    screenPhase === 'bedtime_active'
+      ? !isBedtimeBunnyUndressed(activeBedtimeSession)
+      : isBedtimeRehearsalActive
+      ? false
+      : screenPhase === 'dinner_active' ||
+        isDinnerRehearsalActive ||
+        activeSession.completedRequiredIds.includes('dress') ||
+        activeSession.parentSkippedRequiredIds.includes('dress');
   const isTaskPaused = Boolean(
     (hasValidRunningEvent && !isCelebrating && activeSession.activeEvent?.isPausedByParent) ||
-      (hasValidDinnerRunning && !isDinnerCelebrating && activeDinnerSession.activeEvent?.isPausedByParent)
+      (hasValidDinnerRunning && !isDinnerCelebrating && activeDinnerSession.activeEvent?.isPausedByParent) ||
+      (hasValidBedtimeRunning && !isBedtimeCelebrating && activeBedtimeSession.activeEvent?.isPausedByParent)
   );
   const isBoardIdle = Boolean(
     (showBoardPanel &&
@@ -1183,17 +1529,42 @@ export const App: React.FC = () => {
       effectiveNowMs - activeSession.boardEnteredAtMs >= 10_000) ||
       (showDinnerBoardPanel &&
         activeDinnerSession.boardEnteredAtMs !== null &&
-        effectiveNowMs - activeDinnerSession.boardEnteredAtMs >= 10_000)
+        effectiveNowMs - activeDinnerSession.boardEnteredAtMs >= 10_000) ||
+      (showBedtimeBoardPanel &&
+        activeBedtimeSession.boardEnteredAtMs !== null &&
+        effectiveNowMs - activeBedtimeSession.boardEnteredAtMs >= 10_000)
   );
-  const stageSceneId = hasValidDinnerRunning
+  const isBedtimeStage2Running = Boolean(
+    hasValidBedtimeRunning && bedtimeCurrentEventDef && isBedtimeActivityId(bedtimeCurrentEventDef.id)
+  );
+  const stageSceneId = hasValidBedtimeRunning
+    ? bedtimeCurrentEventDef?.sceneId
+    : hasValidDinnerRunning
     ? dinnerCurrentEventDef?.sceneId
     : currentEventDef?.sceneId;
-  const stageIndexForScene = hasValidDinnerRunning
+  const stageIndexForScene = hasValidBedtimeRunning
+    ? isBedtimeStage2Running && activeBedtimeSession.awaitingAutoGoodnightSinceMs !== null
+      ? 2
+      : bedtimeRunningSnap?.stageIndex ?? 0
+    : hasValidDinnerRunning
     ? dinnerRunningSnap?.stageIndex ?? 0
     : runningSnap?.stageIndex ?? 0;
-  const stageCelebrating = hasValidDinnerRunning ? isDinnerCelebrating : isCelebrating;
+  const stageCelebrating = hasValidBedtimeRunning
+    ? isBedtimeCelebrating
+    : hasValidDinnerRunning
+    ? isDinnerCelebrating
+    : isCelebrating;
   const stageSpecialMode =
-    hasValidRunningEvent || hasValidDinnerRunning ? undefined : specialSceneMode;
+    hasValidRunningEvent || hasValidDinnerRunning || hasValidBedtimeRunning
+      ? undefined
+      : specialSceneMode;
+  // Dim whole house (leaving Master Bed bedside lamp glowing!) ONLY when sleeping or in Stage 2 bedtime story/pretend
+  const stageIsNightDim =
+    screenPhase === 'bedtime_active'
+      ? isBedtimeStage2Running
+      : isBedtimeRehearsalActive
+      ? !activeBedtimeSession.wasAbortedByParent
+      : stageSpecialMode === 'night_sleep';
   const rewardPlayActive = rewardPlayPhase !== 'idle';
   const rewardPlayFormatted = `${Math.floor(rewardPlaySecLeft / 60)}:${String(
     rewardPlaySecLeft % 60
@@ -1208,7 +1579,7 @@ export const App: React.FC = () => {
         isCelebrating={stageCelebrating}
         isLateDeparture={hasValidRunningEvent ? isLateDeparture : false}
         specialMode={stageSpecialMode}
-        isNightDim={isNightShell}
+        isNightDim={stageIsNightDim}
         coatId={profile.bunnyCoatId}
         outfitId={activeSession.assignedOutfitId}
         breakfastId={activeSession.assignedBreakfastId}
@@ -1247,7 +1618,11 @@ export const App: React.FC = () => {
       <header className="floating-top-hud">
         <div className="hud-left-cluster">
           <div className="hud-capsule">
-            <BusBadgeIcon size={18} />
+            {screenPhase === 'bedtime_active' ? (
+              <SoftEventIcon iconId="moon_sleep" size={18} />
+            ) : (
+              <BusBadgeIcon size={18} />
+            )}
             <span className="hud-clock-num">{clockStr}</span>
             <span className="hud-divider" aria-hidden="true" />
             {screenPhase === 'morning_active' ? (
@@ -1298,6 +1673,16 @@ export const App: React.FC = () => {
                 }{' '}
                 / 3 步
               </span>
+            ) : screenPhase === 'bedtime_active' ? (
+              <span className="hud-companion-label">
+                {bedtimeWashCleared
+                  ? `睡前时光 · 目标 ${bedtimeFlow.targetSleepClock}`
+                  : `晚间洗漱 · ${
+                      activeBedtimeSession.modeId
+                        ? BEDTIME_MODE_BY_ID[activeBedtimeSession.modeId].shortLabel
+                        : ''
+                    }`}
+              </span>
             ) : (
               <span className="hud-companion-label">乖乖兔陪{displayNickname}</span>
             )}
@@ -1307,10 +1692,15 @@ export const App: React.FC = () => {
             <div className="rehearsal-capsule">
               <span className="rehearsal-title">
                 <span className="rehearsal-dot" aria-hidden="true" />
-                {isDinnerRehearsalActive ? '晚饭彩排' : '彩排'}
+                {isBedtimeRehearsalActive
+                  ? '晚间彩排'
+                  : isDinnerRehearsalActive
+                  ? '晚饭彩排'
+                  : '彩排'}
               </span>
               {((isMorningRehearsalActive && activeSession.status !== 'finished') ||
-                (isDinnerRehearsalActive && activeDinnerSession.status !== 'finished')) && (
+                (isDinnerRehearsalActive && activeDinnerSession.status !== 'finished') ||
+                (isBedtimeRehearsalActive && activeBedtimeSession.status !== 'finished')) && (
                 <>
                   <button
                     type="button"
@@ -1344,6 +1734,16 @@ export const App: React.FC = () => {
                       title="切换预览 3 款每日轮换的家常晚饭菜色"
                     >
                       换晚饭菜色
+                    </button>
+                  )}
+                  {isBedtimeRehearsalActive && (
+                    <button
+                      type="button"
+                      className="rehearsal-chip-btn"
+                      onClick={handleCycleRehearsalBedtimeMode}
+                      title="切换预览不洗澡泡脚、洗澡不洗头、洗澡又洗头三路线"
+                    >
+                      换洗澡模式
                     </button>
                   )}
                 </>
@@ -2193,11 +2593,434 @@ export const App: React.FC = () => {
           );
         })()}
 
+        {/* CASE 2E: Active Bedtime -> Wash Board OR Stage 2 Bedtime Choice */}
+        {showBedtimeBoardPanel && (() => {
+          const modeInfo = activeBedtimeSession.modeId
+            ? BEDTIME_MODE_BY_ID[activeBedtimeSession.modeId]
+            : BEDTIME_MODES[0];
+          const washStepIds = getBedtimeWashStepIds(modeInfo.id);
+          const doneWashCount = washStepIds.filter(
+            (id) =>
+              activeBedtimeSession.completedRequiredIds.includes(id) ||
+              activeBedtimeSession.parentSkippedRequiredIds.includes(id)
+          ).length;
+          const washPct =
+            washStepIds.length > 0 ? Math.round((doneWashCount / washStepIds.length) * 100) : 0;
+
+          if (bedtimeWashCleared) {
+            const actSpec = computeBedtimeActivityDurationMs({
+              nowMs: effectiveNowMs,
+              dateKey: activeBedtimeSession.dateKey,
+              bedtimeFlow,
+            });
+            const actMins = Math.round(actSpec.durationMs / 60_000);
+            return (
+              <div className="island-phase-stage" key="phase-bedtime-choice">
+                <div className="board-header-block">
+                  <div className="board-header-top">
+                    <h1 className="board-heading">洗漱大通关！挑睡前时光</h1>
+                    <span className="board-progress-count">二选一</span>
+                  </div>
+                  <div className="board-subheading">
+                    {actSpec.wasShortened
+                      ? `已临近 ${bedtimeFlow.targetSleepClock} 睡点，温柔精简为 ${actMins} 分钟，拍开即可上床`
+                      : `参考 ${actMins} 分钟，拍开后就能直接上床啦`}
+                  </div>
+                </div>
+
+                {bedtimeUndoAvailable && (
+                  <div className="undo-cushion">
+                    <span>刚刚消掉了一项，点错了吗？</span>
+                    <button type="button" className="undo-pill-btn" onClick={handleUndoBedtime}>
+                      点错了撤回
+                    </button>
+                  </div>
+                )}
+
+                <div className="bedtime-choice-grid" style={{ margin: 'auto 0' }}>
+                  {BEDTIME_ACTIVITY_IDS.map((actId) => {
+                    const ev = bedtimeEventsMap[actId];
+                    if (!ev) return null;
+                    const subDesc =
+                      actId === 'bed_story'
+                        ? `爸妈床边读绘本 · 全程静音零插嘴（${actMins} 分钟）`
+                        : `抱玩偶温和玩 · 过半与剩 2 分收心（${actMins} 分钟）`;
+                    return (
+                      <button
+                        key={actId}
+                        type="button"
+                        className="bedtime-choice-card"
+                        onClick={(e) => handleSelectBedtimeEvent(actId, e)}
+                      >
+                        <div className={`pillow-icon-well tone-${ev.iconId}`}>
+                          <SoftEventIcon iconId={ev.iconId} size={26} />
+                        </div>
+                        <div className="bedtime-mode-btn-body">
+                          <div className="pillow-title">{ev.title}</div>
+                          <div className="pillow-sub">{subDesc}</div>
+                        </div>
+                        <ChevronRightIcon size={18} />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="bedtime-auto-sleep-note">
+                  讲完顺手拍一下晚安领星；平板放客厅没人拍，倒计时结束满 3 分钟自动熄灯发星
+                </div>
+              </div>
+            );
+          }
+
+          const boardIds: string[] = [...washStepIds, 'toilet'];
+          return (
+            <div className="island-phase-stage" key={`phase-bedtime-board-${modeInfo.id}`}>
+              <div className="board-header-block">
+                <div className="board-header-top">
+                  <h1 className="board-heading">{modeInfo.shortLabel}</h1>
+                  <span className="board-progress-count">
+                    已完成 {doneWashCount} / {washStepIds.length}
+                  </span>
+                </div>
+                <div className="board-subheading">
+                  洗漱不限先后顺序，卫生间顺手做完的点右边「已做好」
+                </div>
+                <div className="board-progress-bar" aria-hidden="true">
+                  <div className="board-progress-bar-fill" style={{ width: `${washPct}%` }} />
+                </div>
+              </div>
+
+              {bedtimeUndoAvailable && (
+                <div className="undo-cushion">
+                  <span>刚刚消掉了一项，点错了吗？</span>
+                  <button type="button" className="undo-pill-btn" onClick={handleUndoBedtime}>
+                    点错了撤回
+                  </button>
+                </div>
+              )}
+
+              <div className="soft-board-list" style={{ flex: 1 }}>
+                {boardIds.map((evId) => {
+                  const ev = bedtimeEventsMap[evId];
+                  if (!ev) return null;
+                  const isCompleted =
+                    ev.role === 'required' && activeBedtimeSession.completedRequiredIds.includes(ev.id);
+                  const isSkipped =
+                    ev.role === 'required' && activeBedtimeSession.parentSkippedRequiredIds.includes(ev.id);
+                  const isDone = isCompleted || isSkipped;
+                  const pausedInfo = activeBedtimeSession.pausedProgressMap[ev.id];
+                  const onDemandCount = activeBedtimeSession.onDemandRunCount[ev.id] ?? 0;
+
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`soft-task-pillow ${isCompleted ? 'is-done' : ''} ${
+                        isSkipped ? 'is-skipped' : ''
+                      } ${!isDone && pausedInfo ? 'is-paused-task' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="pillow-main-btn"
+                        disabled={isDone}
+                        onClick={(e) => handleSelectBedtimeEvent(ev.id, e)}
+                      >
+                        <div className={`pillow-icon-well tone-${ev.iconId}`}>
+                          <SoftEventIcon iconId={ev.iconId} size={24} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="pillow-title">{ev.title}</div>
+                          <div className={`pillow-sub ${!isDone && pausedInfo ? 'is-paused-sub' : ''}`}>
+                            {isCompleted
+                              ? '洗好啦'
+                              : isSkipped
+                              ? '今晚已由家长跳过'
+                              : pausedInfo
+                              ? '进行了一半 · 点此继续'
+                              : ev.role === 'on_demand'
+                              ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
+                              : `参考 ${ev.plannedMin} 分钟`}
+                          </div>
+                        </div>
+                      </button>
+
+                      {isCompleted && (
+                        <div className="board-status-badge done-badge" aria-label="已完成">
+                          <BoardDoneCheckIcon size={18} />
+                          <span>已完成</span>
+                        </div>
+                      )}
+
+                      {isSkipped && (
+                        <div className="board-status-badge skipped-badge" aria-label="已跳过">
+                          <span>已跳过</span>
+                        </div>
+                      )}
+
+                      {!isDone && ev.role === 'required' && (
+                        <button
+                          type="button"
+                          className="pillow-quick-done-btn"
+                          onClick={(e) => handleCompleteBedtimeEvent(ev.id, 'quick_swipe', e)}
+                        >
+                          已做好
+                        </button>
+                      )}
+
+                      {!isDone && ev.role === 'on_demand' && (
+                        <span className="pillow-chevron-hint" aria-hidden="true">
+                          <ChevronRightIcon size={16} />
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="board-footer-strip">
+                <PlumpStarIcon size={15} />
+                <span>全部洗漱划完后解锁睡前故事或过家家，上床睡觉奖 1 颗晚安星</span>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* CASE 2F: Active Bedtime -> Running Circle or Goodnight Celebration */}
+        {hasValidBedtimeRunning && bedtimeCurrentEventDef && bedtimeRunningSnap && (() => {
+          const radius = 84;
+          const circumference = 2 * Math.PI * radius;
+          const isActivity = isBedtimeActivityId(bedtimeCurrentEventDef.id);
+          const awaitingAutoMs = activeBedtimeSession.awaitingAutoGoodnightSinceMs;
+          const remainAutoSec =
+            awaitingAutoMs !== null
+              ? Math.max(
+                  0,
+                  Math.ceil(
+                    (BEDTIME_AUTO_GOODNIGHT_GRACE_MS - (effectiveNowMs - awaitingAutoMs)) / 1000
+                  )
+                )
+              : 0;
+          const remainRatio = isBedtimeCelebrating
+            ? 0
+            : Math.max(0, 1 - bedtimeRunningSnap.progressRatio);
+          const strokeDashoffset = circumference * (1 - remainRatio);
+          const isGentleNoRush = bedtimeCurrentEventDef.audioMode === 'gentle_no_rush';
+          const ringColor = isActivity
+            ? '#7c89cc'
+            : isGentleNoRush
+            ? 'var(--sage-bottom)'
+            : bedtimeRunningSnap.colorState === 'warm_yellow' ||
+              bedtimeRunningSnap.colorState === 'gentle_orange'
+            ? 'var(--amber-ring)'
+            : 'var(--sage-bottom)';
+
+          const remainMinsCeil = Math.max(1, Math.ceil(bedtimeRunningSnap.remainingMs / 60_000));
+          const dialSubText = isBedtimeCelebrating
+            ? isActivity
+              ? '晚安，好梦哦'
+              : '这一步洗好啦'
+            : activeBedtimeSession.activeEvent?.isPausedByParent
+            ? '家长已暂停'
+            : awaitingAutoMs !== null
+            ? `${remainAutoSec} 秒后自动熄灯`
+            : bedtimeCurrentEventDef.id === 'bed_story'
+            ? `安静陪伴 · 剩 ${remainMinsCeil} 分`
+            : isGentleNoRush
+            ? '慢慢来 · 不催促'
+            : bedtimeRunningSnap.isOvertime
+            ? '洗好就来拍拍我'
+            : `参考还剩 ${remainMinsCeil} 分钟`;
+
+          const statusChipLabel = isBedtimeCelebrating
+            ? isActivity
+              ? '晚安小星星到手啦'
+              : '这一步做好啦'
+            : activeBedtimeSession.activeEvent?.isPausedByParent
+            ? '已暂停计时'
+            : awaitingAutoMs !== null
+            ? '乖乖兔已钻进被窝'
+            : bedtimeCurrentEventDef.id === 'bed_story'
+            ? '全程静音陪伴读绘本'
+            : isActivity
+            ? '温馨睡前时光'
+            : '晚间洗漱陪伴中';
+
+          const statusDotClass = activeBedtimeSession.activeEvent?.isPausedByParent
+            ? 'is-paused'
+            : bedtimeRunningSnap.colorState === 'warm_yellow' ||
+              bedtimeRunningSnap.colorState === 'gentle_orange'
+            ? 'is-warm'
+            : '';
+
+          const activeStageText =
+            bedtimeCurrentEventDef.stageCaptions[bedtimeRunningSnap.stageIndex] ??
+            bedtimeCurrentEventDef.prompts.startText;
+
+          const stageCaption = isBedtimeCelebrating
+            ? bedtimeCurrentEventDef.prompts.doneText
+            : awaitingAutoMs !== null
+            ? '倒计时走完啦，乖乖兔先钻进云朵窝等你。不用下床，满 3 分钟会自动轻声道晚安发星并熄灯～'
+            : bedtimeCurrentEventDef.id === 'toilet' && bedtimeRunningSnap.elapsedMs >= 480_000
+            ? '需要爸爸妈妈帮忙吗？上完记得冲水把小手洗干净哦～'
+            : !isActivity && bedtimeRunningSnap.isOvertime
+            ? '不用着急哦，洗干净擦干爽就来拍拍大按钮吧～'
+            : activeStageText;
+
+          const canBedQuickToilet =
+            !isBedtimeCelebrating && bedtimeCurrentEventDef.id !== 'toilet';
+
+          return (
+            <div className="island-phase-stage" key={`phase-bedtime-running-${bedtimeCurrentEventDef.id}`}>
+              <div className="running-top-bar">
+                <div className="running-status-chip">
+                  <span className={`running-status-dot ${statusDotClass}`} aria-hidden="true" />
+                  <span>{statusChipLabel}</span>
+                </div>
+                {!isBedtimeCelebrating ? (
+                  <div className="soft-switch-row">
+                    {canBedQuickToilet && (
+                      <button
+                        type="button"
+                        className="soft-fabric-tag toilet-tag"
+                        onClick={(e) => handleSelectBedtimeEvent('toilet', e)}
+                      >
+                        <SoftEventIcon iconId="waterdrop_toilet" size={15} />
+                        <span>去上厕所</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="soft-fabric-tag back-board-tag"
+                      onClick={(e) => handleReturnToBedtimeBoard(e)}
+                    >
+                      <BackBoardIcon size={14} />
+                      <span>{isActivity ? '换另一个' : '回洗漱看板'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="soft-switch-spacer" />
+                )}
+              </div>
+
+              <div className="quilted-dial-center">
+                <div className="quilted-dial-svg-wrap">
+                  <svg
+                    viewBox="0 0 208 208"
+                    style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}
+                    aria-hidden="true"
+                  >
+                    {Array.from({ length: 12 }, (_, idx) => {
+                      const rad = (idx / 12) * Math.PI * 2;
+                      const tx = 104 + Math.cos(rad) * 98;
+                      const ty = 104 + Math.sin(rad) * 98;
+                      return (
+                        <circle
+                          key={idx}
+                          cx={tx}
+                          cy={ty}
+                          r={idx % 3 === 0 ? 2.1 : 1.3}
+                          fill="rgba(164, 154, 198, 0.34)"
+                        />
+                      );
+                    })}
+                    <circle
+                      cx="104"
+                      cy="104"
+                      r={radius}
+                      fill="none"
+                      stroke="rgba(176, 174, 206, 0.26)"
+                      strokeWidth="13"
+                    />
+                    {!isBedtimeCelebrating && (
+                      <circle
+                        cx="104"
+                        cy="104"
+                        r={radius}
+                        fill="none"
+                        stroke={ringColor}
+                        strokeWidth="13"
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={strokeDashoffset}
+                        style={{ transition: 'stroke-dashoffset 0.6s linear, stroke 0.6s ease' }}
+                      />
+                    )}
+                  </svg>
+                  <div className="dial-inner-content">
+                    <div className="dial-icon-holder">
+                      <SoftEventIcon iconId={bedtimeCurrentEventDef.iconId} size={30} />
+                    </div>
+                    <div className="dial-title">{bedtimeCurrentEventDef.title}</div>
+                    <div className="dial-sub">{dialSubText}</div>
+                  </div>
+                </div>
+
+                <div className="companion-caption">{stageCaption}</div>
+
+                {!isBedtimeCelebrating && isActivity && awaitingAutoMs === null && (
+                  <div className="bedtime-auto-sleep-note">
+                    {activeBedtimeSession.activeEvent?.wasCompressed
+                      ? `今晚已近 ${bedtimeFlow.targetSleepClock}，已温和精简时长 · 倒计时走完满 3 分钟自动熄灯发星`
+                      : '现在就可以上床啦 · 倒计时走完满 3 分钟没人拍也会自动熄灯发星'}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {bedtimeUndoAvailable && (
+                  <div className="undo-cushion">
+                    <span>刚刚拍完了，点错了吗？</span>
+                    <button type="button" className="undo-pill-btn" onClick={handleUndoBedtime}>
+                      点错了撤回
+                    </button>
+                  </div>
+                )}
+
+                {!isBedtimeCelebrating ? (
+                  <button
+                    type="button"
+                    className={`tactile-silicone-btn ${isActivity ? 'bedtime-btn' : ''}`}
+                    onClick={(e) =>
+                      handleCompleteBedtimeEvent(bedtimeCurrentEventDef.id, 'from_circle', e)
+                    }
+                  >
+                    {isActivity ? (
+                      <SoftEventIcon iconId="moon_sleep" size={24} />
+                    ) : (
+                      <SoftCheckCircleIcon size={25} />
+                    )}
+                    <span>{bedtimeCurrentEventDef.actionButtonLabel}</span>
+                  </button>
+                ) : (
+                  <div className="celebrate-pill-banner">
+                    <PlumpStarIcon size={23} />
+                    <span>
+                      {isActivity
+                        ? activeBedtimeSession.isRehearsal
+                          ? '晚间彩排通关啦，晚安！'
+                          : activeBedtimeSession.earnedBedtimeStar
+                          ? '晚安，晚安小星星 +1！'
+                          : '晚安，做个甜甜的好梦！'
+                        : '洗得真干净！'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* CASE 3: Daytime Dormant OR Rehearsal Result Preview OR Parent Aborted */}
         {screenPhase === 'daytime_dormant' && (
           <div className="island-phase-stage" key="phase-daytime">
             <div className="quilted-dial-center">
-              {isDinnerRehearsalActive ? (
+              {isBedtimeRehearsalActive ? (
+                <>
+                  <div className="rehearsal-result-badge">本次为晚间洗漱彩排演练 · 不计入真实星星</div>
+                  <div className="hero-icon-badge">
+                    <SoftEventIcon iconId="moon_sleep" size={36} />
+                  </div>
+                </>
+              ) : isDinnerRehearsalActive ? (
                 <>
                   <div className="rehearsal-result-badge">本次为晚饭彩排演练 · 不计入真实星星</div>
                   <div className="hero-icon-badge">
@@ -2218,7 +3041,23 @@ export const App: React.FC = () => {
                 </div>
               )}
 
-              {isDinnerRehearsalActive ? (
+              {isBedtimeRehearsalActive ? (
+                activeBedtimeSession.wasAbortedByParent ? (
+                  <>
+                    <h1 className="island-hero-title">本次彩排已提前结束</h1>
+                    <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
+                      已结束这次晚间洗漱试跑演练，不会影响今晚的真实打卡和星星，随时可以退出返回主屏。
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h1 className="island-hero-title">晚间洗漱彩排通关啦！</h1>
+                    <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
+                      正式晚间完成洗漱和睡前时光并道晚安（或倒计时走完满 3 分钟自动熄灯），就会奖励 1 颗晚安小星星并锁回夜间床头数字钟屏。
+                    </p>
+                  </>
+                )
+              ) : isDinnerRehearsalActive ? (
                 activeDinnerSession.wasAbortedByParent ? (
                   <>
                     <h1 className="island-hero-title">本次彩排已提前结束</h1>
@@ -2294,7 +3133,13 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            {isDinnerRehearsalActive ? (
+            {isBedtimeRehearsalActive ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <button type="button" className="btn-secondary" onClick={handleExitRehearsal}>
+                  结束晚间彩排，返回主屏
+                </button>
+              </div>
+            ) : isDinnerRehearsalActive ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button type="button" className="btn-secondary" onClick={handleExitRehearsal}>
                   结束晚饭彩排，返回主屏
@@ -2385,8 +3230,18 @@ export const App: React.FC = () => {
                     <SoftEventIcon iconId="bowl_dinner" size={25} />
                     <span>开饭啦 · 陪乖乖兔吃晚饭</span>
                   </button>
-                ) : (
+                ) : !canStartBedtime ? (
                   <div className="dormant-footer-note">白天休息时段，屏幕保持安静护眼</div>
+                ) : null}
+                {canStartBedtime && (
+                  <button
+                    type="button"
+                    className="btn-secondary bedtime-secondary-btn"
+                    onClick={() => setShowBedtimeModePicker(true)}
+                  >
+                    <SoftEventIcon iconId="moon_sleep" size={19} />
+                    <span>去洗漱睡觉（+1 颗晚安星）</span>
+                  </button>
                 )}
               </div>
             )}
@@ -2473,6 +3328,17 @@ export const App: React.FC = () => {
                   <span>开饭啦 · 陪乖乖兔吃晚饭（+1 颗星）</span>
                 </button>
               )}
+
+              {canStartBedtime && !rewardPlayActive && (
+                <button
+                  type="button"
+                  className="btn-secondary bedtime-secondary-btn"
+                  onClick={() => setShowBedtimeModePicker(true)}
+                >
+                  <SoftEventIcon iconId="moon_sleep" size={19} />
+                  <span>去洗漱睡觉（+1 颗晚安星）</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -2486,8 +3352,12 @@ export const App: React.FC = () => {
                 <div className="bedside-clock-date">{formatChineseDateLabel(effectiveNowDate)}</div>
               </div>
               <h1 className="island-hero-title">
-                {canStartDinner
+                {bedtimeCompletedToday
+                  ? '嘘，乖乖兔安心睡着啦'
+                  : canStartDinner
                   ? '香香晚饭时间到啦'
+                  : canStartBedtime
+                  ? '洗香香准备睡觉啦'
                   : isNightHours
                   ? '嘘，乖乖兔安心睡着啦'
                   : dinnerCompletedToday
@@ -2495,8 +3365,20 @@ export const App: React.FC = () => {
                   : '今天休息不上学'}
               </h1>
               <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
-                {canStartDinner
+                {bedtimeCompletedToday
+                  ? `${
+                      bedtimeSession.earnedBedtimeStar
+                        ? '今晚洗漱睡觉已拿到 1 颗晚安小星星！'
+                        : '今晚洗漱睡觉全部完成啦！'
+                    }明天（${tomorrowKey}）：${
+                      tomorrowToggle.effectiveIsSchoolDay
+                        ? `上学日 · ${flow.startClock} 早安开局`
+                        : `休息免打扰 · 跳过早起`
+                    }`
+                  : canStartDinner
                   ? '做好饭拍拍我开饭：先洗小手、专心吃晚饭、饭后漱口，三步全做到就能拿到 1 颗晚饭小星星！'
+                  : canStartBedtime
+                  ? '选一下今晚的洗漱方式直接开局，做完洗漱和睡前故事/过家家就能拿到 1 颗晚安小星星！'
                   : dinnerCompletedToday && dinnerSession.earnedDinnerStar
                   ? `今晚晚饭已拿到 1 颗小星星！明天（${tomorrowKey}）：${
                       tomorrowToggle.effectiveIsSchoolDay
@@ -2512,6 +3394,15 @@ export const App: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {bedtimeUndoAvailable && (
+                <div className="undo-cushion">
+                  <span>刚刚道了晚安，点错了吗？</span>
+                  <button type="button" className="undo-pill-btn" onClick={handleUndoBedtime}>
+                    点错了撤回
+                  </button>
+                </div>
+              )}
+
               {dinnerUndoAvailable && (
                 <div className="undo-cushion">
                   <span>刚刚完成晚饭，点错了吗？</span>
@@ -2530,6 +3421,39 @@ export const App: React.FC = () => {
                   <SoftEventIcon iconId="bowl_dinner" size={25} />
                   <span>开饭啦 · 陪乖乖兔吃晚饭</span>
                 </button>
+              )}
+
+              {canStartBedtime && canStartDinner && (
+                <button
+                  type="button"
+                  className="btn-secondary bedtime-secondary-btn"
+                  onClick={() => setShowBedtimeModePicker(true)}
+                >
+                  <SoftEventIcon iconId="moon_sleep" size={19} />
+                  <span>去洗漱睡觉（+1 颗晚安星）</span>
+                </button>
+              )}
+
+              {canStartBedtime && !canStartDinner && (
+                <div className="bedtime-mode-grid">
+                  {BEDTIME_MODES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className="bedtime-mode-btn"
+                      onClick={(e) => handleStartBedtime(m.id, e)}
+                    >
+                      <div className={`pillow-icon-well tone-${m.iconId}`}>
+                        <SoftEventIcon iconId={m.iconId} size={23} />
+                      </div>
+                      <div className="bedtime-mode-btn-body">
+                        <span className="bedtime-mode-btn-title">{m.label}</span>
+                        <span className="bedtime-mode-btn-sub">{m.summary}</span>
+                      </div>
+                      <ChevronRightIcon size={16} />
+                    </button>
+                  ))}
+                </div>
               )}
 
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -2632,29 +3556,69 @@ export const App: React.FC = () => {
                 </div>
               )}
 
-              {enabledFlowItems.length > 0 && (
-                <div className="board-footer-strip">
-                  <PlumpStarIcon size={15} />
-                  <span>
-                    {remainToDeadlineMin > 0
-                      ? `${flow.deadlineClock} 前完成全部必做项，解锁 2 颗星与下午故事`
-                      : `继续把剩下几件做完出发，今天一样能拿到完成鼓励星`}
-                  </span>
-                </div>
-              )}
+              <div className="board-footer-strip">
+                <PlumpStarIcon size={15} />
+                <span>每天早起最多 2 颗、晚饭 1 颗、晚间洗漱睡觉 1 颗，攒满就能兑现周末愿望啦</span>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Quick 2-Second Parent Emergency Bar during active morning or dinner */}
+      {/* Compact Bedtime Mode Picker Sheet (used during 19:30–20:30 when dinner is still pending) */}
+      {showBedtimeModePicker && (
+        <div className="modal-backdrop" onClick={() => setShowBedtimeModePicker(false)}>
+          <div className="modal-box modal-frame" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-scroll-body">
+              <div className="modal-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <SoftEventIcon iconId="moon_sleep" size={24} />
+                  <h3 style={{ margin: 0 }}>选择今晚的洗漱方式</h3>
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setShowBedtimeModePicker(false)}
+                >
+                  取消
+                </button>
+              </div>
+              <div className="bedtime-mode-grid">
+                {BEDTIME_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className="bedtime-mode-btn"
+                    onClick={(e) => handleStartBedtime(m.id, e)}
+                  >
+                    <div className={`pillow-icon-well tone-${m.iconId}`}>
+                      <SoftEventIcon iconId={m.iconId} size={23} />
+                    </div>
+                    <div className="bedtime-mode-btn-body">
+                      <span className="bedtime-mode-btn-title">{m.label}</span>
+                      <span className="bedtime-mode-btn-sub">{m.summary}</span>
+                    </div>
+                    <ChevronRightIcon size={16} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick 2-Second Parent Emergency Bar during active morning, dinner or bedtime */}
       {showEmergencyBar && (
         <div className="modal-backdrop" onClick={() => setShowEmergencyBar(false)}>
           <div className="modal-box modal-frame" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-scroll-body">
               <div className="modal-header">
                 <h3 style={{ margin: 0 }}>
-                  {screenPhase === 'dinner_active'
+                  {screenPhase === 'bedtime_active'
+                    ? isBedtimeRehearsalActive
+                      ? '家长晚间洗漱快捷应急（彩排演练中）'
+                      : '家长晚间洗漱快捷应急'
+                    : screenPhase === 'dinner_active'
                     ? isDinnerRehearsalActive
                       ? '家长晚饭快捷应急（彩排演练中）'
                       : '家长晚饭快捷应急'
@@ -2666,7 +3630,170 @@ export const App: React.FC = () => {
                   关闭
                 </button>
               </div>
-              {screenPhase === 'dinner_active' ? (
+              {screenPhase === 'bedtime_active' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div>
+                    <div className="form-label" style={{ marginBottom: 6 }}>
+                      切换今晚洗漱路线（已完成的共有步骤自动保留）
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {BEDTIME_MODES.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className={
+                            activeBedtimeSession.modeId === m.id ? 'btn-primary-sm' : 'btn-secondary'
+                          }
+                          onClick={() => {
+                            if (activeBedtimeSession.modeId === m.id) return;
+                            const tr = parentSwitchBedtimeMode(
+                              activeBedtimeSession,
+                              m.id,
+                              bedtimeFlow,
+                              effectiveNowMs
+                            );
+                            applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
+                            setShowEmergencyBar(false);
+                            flashHome(`已切换今晚洗漱模式：${m.shortLabel}`);
+                          }}
+                        >
+                          {m.shortLabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    {activeBedtimeSession.status === 'running_event' && activeBedtimeSession.activeEvent && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-primary-sm"
+                          onClick={() => {
+                            const next = parentAddTwoMinutesBedtime(activeBedtimeSession, effectiveNowMs);
+                            if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
+                            else setBedtimeSession(next);
+                            setShowEmergencyBar(false);
+                            flashHome('已为当前晚间步骤延长 2 分钟');
+                          }}
+                        >
+                          当前步骤 +2 分钟
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            const wasPaused = Boolean(activeBedtimeSession.activeEvent?.isPausedByParent);
+                            const next = parentTogglePauseBedtime(activeBedtimeSession, effectiveNowMs);
+                            if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
+                            else setBedtimeSession(next);
+                            if (wasPaused) {
+                              soundPlayer.enqueueCues(
+                                [{ kind: 'system_cue', cueKey: 'action_resume' }],
+                                profile,
+                                allEventsMap,
+                                { interruptPrevious: true }
+                              );
+                            }
+                            setShowEmergencyBar(false);
+                          }}
+                        >
+                          {activeBedtimeSession.activeEvent.isPausedByParent
+                            ? '继续当前计时'
+                            : '暂停当前计时'}
+                        </button>
+                        {activeBedtimeSession.activeEvent.eventId !== 'toilet' &&
+                          !isBedtimeActivityId(activeBedtimeSession.activeEvent.eventId) && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ borderColor: '#e8b684', color: '#9c5215' }}
+                              onClick={() => {
+                                const tr = parentSkipBedtimeEvent(
+                                  activeBedtimeSession,
+                                  activeBedtimeSession.activeEvent!.eventId,
+                                  bedtimeFlow,
+                                  effectiveNowMs
+                                );
+                                applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
+                                setShowEmergencyBar(false);
+                                flashHome('已跳过该步（本次不发晚安星，稍后仍可恢复）');
+                              }}
+                            >
+                              跳过当前步骤（本次不发晚安星）
+                            </button>
+                          )}
+                      </>
+                    )}
+
+                    {activeBedtimeSession.completedRequiredIds
+                      .filter((cid) => Boolean(bedtimeEventsMap[cid]))
+                      .map((cid) => (
+                        <button
+                          key={`bed-done-${cid}`}
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            const next = parentRestoreBedtimeEvent(activeBedtimeSession, cid, effectiveNowMs);
+                            if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
+                            else setBedtimeSession(next);
+                            setShowEmergencyBar(false);
+                            flashHome(`已恢复「${bedtimeEventsMap[cid].title}」`);
+                          }}
+                        >
+                          恢复已完成：{bedtimeEventsMap[cid].title}
+                        </button>
+                      ))}
+
+                    {activeBedtimeSession.parentSkippedRequiredIds
+                      .filter((sid) => Boolean(bedtimeEventsMap[sid]))
+                      .map((sid) => (
+                        <button
+                          key={`bed-skip-${sid}`}
+                          type="button"
+                          className="btn-secondary"
+                          style={{ borderColor: '#e8b684', color: '#9c5215' }}
+                          onClick={() => {
+                            const next = parentRestoreBedtimeEvent(activeBedtimeSession, sid, effectiveNowMs);
+                            if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
+                            else setBedtimeSession(next);
+                            setShowEmergencyBar(false);
+                            flashHome(`已撤销跳过，恢复「${bedtimeEventsMap[sid].title}」`);
+                          }}
+                        >
+                          恢复已跳过：{bedtimeEventsMap[sid].title}
+                        </button>
+                      ))}
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        soundPlayer.stopAll();
+                        const next = parentAbortBedtimeSession(activeBedtimeSession);
+                        if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
+                        else setBedtimeSession(next);
+                        setShowEmergencyBar(false);
+                      }}
+                    >
+                      {isBedtimeRehearsalActive
+                        ? '提前结束本次晚间彩排'
+                        : '提前结束今晚洗漱（本次不计星）'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        setShowEmergencyBar(false);
+                        openAdultGate('admin');
+                      }}
+                    >
+                      打开家长完整后台…
+                    </button>
+                  </div>
+                </div>
+              ) : screenPhase === 'dinner_active' ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                   {activeDinnerSession.status === 'running_event' && activeDinnerSession.activeEvent && (
                     <>
@@ -3002,11 +4129,13 @@ export const App: React.FC = () => {
             events,
             flow,
             dinnerFlow,
+            bedtimeFlow,
             schedule,
             ledger,
             wishes,
             dailySession: session,
             dinnerSession,
+            bedtimeSession,
           }}
           now={new Date(wallNowMs)}
           onSaveProfile={(p) => setProfile(p)}
@@ -3047,6 +4176,9 @@ export const App: React.FC = () => {
           onSaveDinnerFlow={(nextDinnerFlow) => {
             setDinnerFlow(nextDinnerFlow);
           }}
+          onSaveBedtimeFlow={(nextBedtimeFlow) => {
+            setBedtimeFlow(nextBedtimeFlow);
+          }}
           onSaveSchedule={(nextSchedule) => {
             setSchedule(nextSchedule);
             const nextReal = reconcileSessionWithSchedule(session, nextSchedule);
@@ -3064,6 +4196,7 @@ export const App: React.FC = () => {
           }}
           onStartRehearsal={handleStartRehearsal}
           onStartDinnerRehearsal={handleStartDinnerRehearsal}
+          onStartBedtimeRehearsal={handleStartBedtimeRehearsal}
           onClose={() => setShowAdminModal(false)}
         />
       )}

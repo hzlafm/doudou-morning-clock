@@ -178,6 +178,15 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       'dinner_handwash',
       'table_dinner',
       'dinner_rinse',
+      'bed_brush',
+      'bed_footbath',
+      'bed_wash_bum',
+      'bed_bath',
+      'bed_bath_hair',
+      'bed_blowdry',
+      'bed_lotion',
+      'bed_story',
+      'bed_pretend',
     ];
 
     for (const sceneId of sceneIds) {
@@ -200,9 +209,10 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
               sceneId === 'toilet_sit' ||
               sceneId === 'dinner_handwash' ||
               sceneId === 'table_dinner' ||
-              sceneId === 'dinner_rinse'
+              sceneId === 'dinner_rinse' ||
+              (sceneId !== 'bed_wakeup' && sceneId.startsWith('bed_'))
             ) {
-              expect(plan.allowAlertThump, '上厕所与晚饭流程绝不允许催促跺脚提醒').toBe(false);
+              expect(plan.allowAlertThump, '上厕所、晚饭与晚间洗漱流程绝不允许催促跺脚提醒').toBe(false);
             }
           }
         }
@@ -351,6 +361,30 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     );
     expect(resolveClayRoomForStage({ propKind: 'dinner_rinse', isNightDim: false, isRewardPlay: false })).toBe(
       'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_footbath', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_blowdry', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_wash_bum', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_shower'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_bath', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_shower'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_bath_hair', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_shower'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_lotion', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bed_wake'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_story', isNightDim: true, isRewardPlay: false })).toBe(
+      'master_bed_wake'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_pretend', isNightDim: true, isRewardPlay: false })).toBe(
+      'master_bed_wake'
     );
     expect(resolveClayRoomForStage({ propKind: 'shoes_entry', isNightDim: false, isRewardPlay: false })).toBe(
       'entry_shoes'
@@ -628,6 +662,17 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(homeClayCode).toContain('dnSetTomatoEgg');
     expect(homeClayCode).toContain('dnSetStew');
     expect(homeClayCode).toContain('dinnerSteamGroup');
+    // Bedtime soft-clay props & dedicated shower camera must exist
+    expect(homeClayCode).toContain('master_bath_shower');
+    expect(homeClayCode).toContain('footbathGroup');
+    expect(homeClayCode).toContain('washBumGroup');
+    expect(homeClayCode).toContain('bathtubGroup');
+    expect(homeClayCode).toContain('rubberDuck');
+    expect(homeClayCode).toContain('shampooCapGroup');
+    expect(homeClayCode).toContain('blowdryGroup');
+    expect(homeClayCode).toContain('lotionGroup');
+    expect(homeClayCode).toContain('storybookGroup');
+    expect(homeClayCode).toContain('pretendBearGroup');
     expect(
       homeClayCode,
       '3D 立体小家必须提供真实的 3D 暖星回应点光源与地面光环，承接按钮传来的星光信号'
@@ -727,6 +772,9 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       'rehearsalReturnedHome'
     );
     expect(appCode, '晚饭彩排顶栏必须支持一键切换每日三款晚饭菜色').toContain('换晚饭菜色');
+    expect(appCode, '晚间彩排顶栏必须支持一键切换三种洗澡模式').toContain('换洗澡模式');
+    expect(appCode, '主屏必须支持晚间洗漱睡觉流程与自动晚安熄灯').toContain('去洗漱睡觉');
+    expect(adminCode, '家长后台必须包含晚间洗漱配置与晚间彩排入口').toContain('试跑晚间彩排');
     expect(appCode, '主屏不再残留实拍对照图浮窗').not.toContain('floating-ref-polaroid');
     const afterLoadedReturn = appCode.split('if (!loaded) {')[1] ?? '';
     expect(
@@ -735,11 +783,11 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     ).toBe(false);
   });
 
-  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 916 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
+  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 1268 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
     const storyAudioKeys = ADVENTURE_STORIES.map((s) => s.audioKey);
     const fullRequiredKeys = [...FULL_SCRIPT_SHORT_AUDIO_KEYS, ...storyAudioKeys];
     expect(VOICE_PACKS).toHaveLength(4);
-    expect(fullRequiredKeys).toHaveLength(229);
+    expect(fullRequiredKeys).toHaveLength(317);
 
     const rootMp3s = fs
       .readdirSync(AUDIO_DIR)
@@ -830,6 +878,14 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       cssCode,
       '孩子主屏的伴奏音乐标签必须是纯展示不可点击（pointer-events: none），守住防沉迷底线'
     ).toMatch(/\.event-music-pill\s*\{[^}]*pointer-events:\s*none/s);
+    expect(
+      cssCode,
+      '夜间模式下的晚间洗漱卡片深色文字覆盖必须限定在 .frosted-island 内，防止污染浅色纸面弹窗（如 20:00 后弹出选模式弹窗变白字）'
+    ).not.toMatch(/\.theater-shell\.is-night\s+\.bedtime-mode-btn/);
+    expect(
+      cssCode,
+      '夜间模式下的 .frosted-island .bedtime-mode-btn 必须显式配置亮色高对比字色'
+    ).toContain('.theater-shell.is-night .frosted-island .bedtime-mode-btn');
 
     const adminCode = fs.readFileSync(
       path.join(ROOT_DIR, 'src/components/ParentAdminModal.tsx'),

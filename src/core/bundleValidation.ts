@@ -1,6 +1,9 @@
 import {
+  BEDTIME_ACTIVITY_IDS,
+  BEDTIME_MODES,
   BREAKFAST_VARIANTS,
   BUNNY_COAT_OPTIONS,
+  DEFAULT_BEDTIME_FLOW,
   DEFAULT_BUNNY_COAT_ID,
   DEFAULT_CHILD_NICKNAME,
   DEFAULT_DINNER_FLOW,
@@ -19,6 +22,10 @@ import {
 import { pickDailyVariantsForDate } from './sessionEngine';
 import { pickDailyDinnerVariantForDate } from './dinnerEngine';
 import type {
+  BedtimeActivityId,
+  BedtimeFlowConfig,
+  BedtimeModeId,
+  BedtimeSessionState,
   BreakfastVariantId,
   BunnyCoatId,
   ChildProfile,
@@ -46,11 +53,13 @@ export interface PersistedAppBundle {
   events: EventDefinition[];
   flow: FlowDefinition;
   dinnerFlow?: DinnerFlowConfig;
+  bedtimeFlow?: BedtimeFlowConfig;
   schedule: ScheduleOverrideConfig;
   ledger: StarLedger;
   wishes: WishItem[];
   dailySession: DailySessionState | null;
   dinnerSession?: DinnerSessionState | null;
+  bedtimeSession?: BedtimeSessionState | null;
 }
 
 const VALID_POSITIONS = new Set<FlowPosition>([
@@ -73,6 +82,8 @@ const VALID_OUTFIT_IDS = new Set<OutfitVariantId>(OUTFIT_VARIANTS.map((o) => o.i
 const VALID_BREAKFAST_IDS = new Set<BreakfastVariantId>(BREAKFAST_VARIANTS.map((b) => b.id));
 const VALID_DINNER_VARIANT_IDS = new Set<DinnerVariantId>(DINNER_VARIANTS.map((d) => d.id));
 const VALID_GARDEN_GUEST_IDS = new Set<GardenGuestId>(GARDEN_GUESTS.map((g) => g.id));
+const VALID_BEDTIME_MODE_IDS = new Set<BedtimeModeId>(BEDTIME_MODES.map((m) => m.id));
+const VALID_BEDTIME_ACTIVITY_IDS = new Set<BedtimeActivityId>(BEDTIME_ACTIVITY_IDS);
 const BUILT_IN_EVENT_BY_ID = new Map<string, EventDefinition>(
   DEFAULT_EVENTS.map((ev) => [ev.id, ev])
 );
@@ -283,6 +294,81 @@ function validateDinnerSession(raw: unknown): DinnerSessionState | null {
   };
 }
 
+export function normalizeBedtimeFlow(raw: unknown): BedtimeFlowConfig {
+  if (!isPlainObject(raw)) {
+    return DEFAULT_BEDTIME_FLOW;
+  }
+  const windowStartClock = readValidClock(raw.windowStartClock, DEFAULT_BEDTIME_FLOW.windowStartClock);
+  const windowEndClock = readValidClock(raw.windowEndClock, DEFAULT_BEDTIME_FLOW.windowEndClock);
+  const validWindow = windowStartClock < windowEndClock;
+  const finalStart = validWindow ? windowStartClock : DEFAULT_BEDTIME_FLOW.windowStartClock;
+  const finalEnd = validWindow ? windowEndClock : DEFAULT_BEDTIME_FLOW.windowEndClock;
+  const rawTarget = readValidClock(raw.targetSleepClock, DEFAULT_BEDTIME_FLOW.targetSleepClock);
+  const targetSleepClock =
+    rawTarget > finalStart && rawTarget <= finalEnd ? rawTarget : DEFAULT_BEDTIME_FLOW.targetSleepClock;
+  const clampMin = (v: unknown, fallback: number, min: number, max: number) =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? Math.max(min, Math.min(max, Math.round(v)))
+      : fallback;
+
+  return {
+    enabled: raw.enabled === false ? false : true,
+    scheduleMode: raw.scheduleMode === 'school_days_only' ? 'school_days_only' : 'every_day',
+    windowStartClock: finalStart,
+    windowEndClock: finalEnd,
+    targetSleepClock,
+    brushMin: clampMin(raw.brushMin, DEFAULT_BEDTIME_FLOW.brushMin, 1, 15),
+    footbathMin: clampMin(raw.footbathMin, DEFAULT_BEDTIME_FLOW.footbathMin, 1, 20),
+    washBumMin: clampMin(raw.washBumMin, DEFAULT_BEDTIME_FLOW.washBumMin, 1, 15),
+    bathMin: clampMin(raw.bathMin, DEFAULT_BEDTIME_FLOW.bathMin, 3, 30),
+    bathHairMin: clampMin(raw.bathHairMin, DEFAULT_BEDTIME_FLOW.bathHairMin, 5, 35),
+    blowdryMin: clampMin(raw.blowdryMin, DEFAULT_BEDTIME_FLOW.blowdryMin, 1, 15),
+    lotionMin: clampMin(raw.lotionMin, DEFAULT_BEDTIME_FLOW.lotionMin, 1, 15),
+    activityMin: clampMin(raw.activityMin, DEFAULT_BEDTIME_FLOW.activityMin, 6, 30),
+  };
+}
+
+function validateBedtimeSession(raw: unknown): BedtimeSessionState | null {
+  if (raw === null || raw === undefined) return null;
+  if (!isPlainObject(raw)) return null;
+  if (typeof raw.dateKey !== 'string' || !DATE_KEY_REGEX.test(raw.dateKey)) return null;
+  if (typeof raw.status !== 'string' || !VALID_SESSION_STATUSES.has(raw.status as SessionStatus)) {
+    return null;
+  }
+  if (
+    !Array.isArray(raw.completedRequiredIds) ||
+    !Array.isArray(raw.parentSkippedRequiredIds) ||
+    !isPlainObject(raw.onDemandRunCount) ||
+    !isPlainObject(raw.pausedProgressMap)
+  ) {
+    return null;
+  }
+  const modeId: BedtimeModeId | null =
+    typeof raw.modeId === 'string' && VALID_BEDTIME_MODE_IDS.has(raw.modeId as BedtimeModeId)
+      ? (raw.modeId as BedtimeModeId)
+      : null;
+  const selectedActivityId: BedtimeActivityId | null =
+    typeof raw.selectedActivityId === 'string' &&
+    VALID_BEDTIME_ACTIVITY_IDS.has(raw.selectedActivityId as BedtimeActivityId)
+      ? (raw.selectedActivityId as BedtimeActivityId)
+      : null;
+  const awaitingAutoGoodnightSinceMs =
+    typeof raw.awaitingAutoGoodnightSinceMs === 'number' &&
+    Number.isFinite(raw.awaitingAutoGoodnightSinceMs)
+      ? raw.awaitingAutoGoodnightSinceMs
+      : null;
+
+  return {
+    ...(raw as unknown as BedtimeSessionState),
+    modeId,
+    selectedActivityId,
+    awaitingAutoGoodnightSinceMs,
+    completedViaAutoGoodnight: Boolean(raw.completedViaAutoGoodnight),
+    earnedBedtimeStar: Boolean(raw.earnedBedtimeStar),
+    wasAbortedByParent: Boolean(raw.wasAbortedByParent),
+  };
+}
+
 function validateSchedule(raw: unknown): ScheduleOverrideConfig {
   if (!isPlainObject(raw)) {
     return DEFAULT_SCHEDULE_OVERRIDE;
@@ -336,7 +422,12 @@ function validateLedger(raw: unknown): StarLedger {
             typeof entry.departedClock === 'string'
         )
         .map((entry) => {
-          const source: StarHistorySource = entry.source === 'dinner' ? 'dinner' : 'morning';
+          const source: StarHistorySource =
+            entry.source === 'dinner'
+              ? 'dinner'
+              : entry.source === 'bedtime'
+              ? 'bedtime'
+              : 'morning';
           return {
             dateKey: entry.dateKey as string,
             source,
@@ -422,11 +513,13 @@ export function validateAndNormalizeBundle(rawBundle: unknown): PersistedAppBund
     events: normalizeEvents(rawEvents),
     flow: normalizeFlow(rawBundle.flow),
     dinnerFlow: normalizeDinnerFlow(rawBundle.dinnerFlow),
+    bedtimeFlow: normalizeBedtimeFlow(rawBundle.bedtimeFlow),
     schedule: validateSchedule(rawBundle.schedule),
     ledger: validateLedger(rawBundle.ledger),
     wishes: validateWishes(rawBundle.wishes),
     dailySession: validateDailySession(rawBundle.dailySession),
     dinnerSession: validateDinnerSession(rawBundle.dinnerSession),
+    bedtimeSession: validateBedtimeSession(rawBundle.bedtimeSession),
   };
 }
 
@@ -436,10 +529,12 @@ export function createSafeFallbackBundle(): PersistedAppBundle {
     events: DEFAULT_EVENTS,
     flow: DEFAULT_MORNING_FLOW,
     dinnerFlow: DEFAULT_DINNER_FLOW,
+    bedtimeFlow: DEFAULT_BEDTIME_FLOW,
     schedule: DEFAULT_SCHEDULE_OVERRIDE,
     ledger: DEFAULT_STAR_LEDGER,
     wishes: DEFAULT_WISHES,
     dailySession: null,
     dinnerSession: null,
+    bedtimeSession: null,
   };
 }

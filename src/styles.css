@@ -2796,7 +2796,7 @@ body,
 
 .routine-segment-bar {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   padding: 4px;
   border-radius: var(--radius-md);
@@ -2832,6 +2832,294 @@ body,
   background: rgba(255, 244, 224, 0.14);
   border-color: rgba(244, 196, 134, 0.36);
   color: #ffe3b8;
+}
+
+/* =========================================================
+   BEDTIME WASH-UP & SLEEP FLOW + EYE-FRIENDLY NIGHT SURFACES
+   ========================================================= */
+.pillow-icon-well.tone-footbath_tub {
+  background: #fef2e1;
+}
+
+.pillow-icon-well.tone-bubbles_bum {
+  background: #fdf0ec;
+}
+
+.pillow-icon-well.tone-bathtub_duck {
+  background: #eaf6fd;
+}
+
+.pillow-icon-well.tone-shampoo_bath {
+  background: #e9f5fc;
+}
+
+.pillow-icon-well.tone-hair_dryer {
+  background: #feeef3;
+}
+
+.pillow-icon-well.tone-lotion_jar {
+  background: #fff3e5;
+}
+
+.pillow-icon-well.tone-storybook_night {
+  background: #f3effc;
+}
+
+.pillow-icon-well.tone-plush_bear_play {
+  background: #fdf3e7;
+}
+
+.pillow-icon-well.tone-moon_sleep {
+  background: #f4effc;
+}
+
+.tactile-silicone-btn.bedtime-btn {
+  background: linear-gradient(180deg, #6d78b8 0%, #525d9e 100%);
+  box-shadow:
+    0 5px 0 #394278,
+    0 12px 24px rgba(52, 60, 114, 0.32),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34);
+}
+
+.tactile-silicone-btn.bedtime-btn:active:not(:disabled) {
+  box-shadow:
+    0 2px 0 #394278,
+    0 5px 12px rgba(52, 60, 114, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.bedtime-mode-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bedtime-mode-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid rgba(114, 126, 190, 0.32);
+  background: linear-gradient(180deg, #f9f8ff 0%, #f1effc 100%);
+  color: #32375a;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(64, 72, 124, 0.1);
+  transition: transform 120ms var(--ease-out), border-color 140ms ease, background 140ms ease;
+}
+
+.bedtime-mode-btn:hover {
+  border-color: rgba(114, 126, 190, 0.56);
+  transform: translateY(-1px);
+}
+
+.bedtime-mode-btn:active {
+  transform: scale(0.985);
+}
+
+.bedtime-mode-btn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.bedtime-mode-btn-title {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.bedtime-mode-btn-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bedtime-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-color: rgba(114, 126, 190, 0.42);
+  background: linear-gradient(180deg, #f9f8ff 0%, #efedfb 100%);
+  color: #444d84;
+  font-weight: 800;
+}
+
+.bedtime-done-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(114, 126, 190, 0.14);
+  border: 1px solid rgba(114, 126, 190, 0.34);
+  color: #46508a;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.bedtime-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.bedtime-choice-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid rgba(124, 136, 198, 0.36);
+  background: linear-gradient(180deg, #fbfaff 0%, #f1effc 100%);
+  color: #303658;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 130ms var(--ease-out), border-color 140ms ease;
+}
+
+.bedtime-choice-card:hover {
+  border-color: rgba(112, 126, 196, 0.65);
+  transform: translateY(-1px);
+}
+
+.bedtime-choice-card:active {
+  transform: scale(0.985);
+}
+
+.bedtime-auto-sleep-note {
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  background: rgba(124, 136, 198, 0.12);
+  border: 1px solid rgba(124, 136, 198, 0.28);
+  color: #47528d;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Eye-friendly warm dark-mode contrast for active bedtime board, dial & buttons inside frosted island (>= 20:00).
+   Scoped to .frosted-island so warm paper .modal-box popups (e.g. mode picker sheet) keep crisp dark ink at night. */
+.theater-shell.is-night .frosted-island .bedtime-mode-btn,
+.theater-shell.is-night .frosted-island .bedtime-choice-card {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(214, 212, 248, 0.22);
+  color: #f4efe8;
+  box-shadow: 0 4px 14px rgba(8, 10, 22, 0.32);
+}
+
+.theater-shell.is-night .frosted-island .bedtime-mode-btn:hover,
+.theater-shell.is-night .frosted-island .bedtime-choice-card:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(232, 218, 178, 0.45);
+}
+
+.theater-shell.is-night .frosted-island .bedtime-secondary-btn {
+  background: rgba(140, 152, 220, 0.16);
+  border-color: rgba(176, 186, 240, 0.36);
+  color: #e6e9ff;
+}
+
+.theater-shell.is-night .frosted-island .bedtime-done-banner,
+.theater-shell.is-night .frosted-island .bedtime-auto-sleep-note {
+  background: rgba(140, 152, 220, 0.16);
+  border-color: rgba(176, 186, 240, 0.3);
+  color: #dfe4ff;
+}
+
+.theater-shell.is-night .soft-task-pillow {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f4efe8;
+}
+
+.theater-shell.is-night .soft-task-pillow:hover:not(.is-done):not(.is-locked) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(242, 218, 174, 0.36);
+}
+
+.theater-shell.is-night .soft-task-pillow.is-done {
+  background: rgba(110, 186, 138, 0.14);
+  border-color: rgba(134, 206, 160, 0.28);
+}
+
+.theater-shell.is-night .pillow-quick-done-btn {
+  background: rgba(110, 186, 138, 0.2);
+  border-color: rgba(142, 214, 168, 0.38);
+  color: #cff5dc;
+}
+
+.theater-shell.is-night .pillow-quick-done-btn:hover {
+  background: rgba(110, 186, 138, 0.3);
+}
+
+.theater-shell.is-night .board-progress-count {
+  background: rgba(140, 152, 220, 0.22);
+  border-color: rgba(180, 190, 244, 0.32);
+  color: #e2e6ff;
+}
+
+.theater-shell.is-night .board-footer-strip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbc6dc;
+}
+
+.theater-shell.is-night .quilted-dial-svg-wrap {
+  background: radial-gradient(circle at 32% 28%, rgba(44, 50, 82, 0.96) 0%, rgba(28, 32, 54, 0.96) 100%);
+  box-shadow: 0 12px 28px rgba(8, 10, 24, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.12);
+}
+
+.theater-shell.is-night .dial-inner-content {
+  background: rgba(26, 30, 50, 0.94);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.theater-shell.is-night .soft-fabric-tag.toilet-tag {
+  background: rgba(108, 182, 224, 0.18);
+  border-color: rgba(140, 202, 236, 0.34);
+  color: #cdebfa;
+}
+
+.theater-shell.is-night .celebrate-pill-banner {
+  background: rgba(140, 152, 220, 0.2);
+  border-color: rgba(180, 190, 244, 0.36);
+  color: #edf0ff;
+}
+
+.theater-shell.is-night .undo-cushion {
+  background: rgba(246, 194, 108, 0.14);
+  border-color: rgba(246, 194, 108, 0.3);
+  color: #fae0b4;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .bedtime-mode-btn {
+    padding: 7px 11px;
+    gap: 8px;
+  }
+
+  .bedtime-mode-btn-title {
+    font-size: 13.5px;
+  }
+
+  .bedtime-mode-btn-sub {
+    display: none;
+  }
+
+  .bedtime-choice-card {
+    padding: 10px 12px;
+  }
 }
 
 /* =========================================================

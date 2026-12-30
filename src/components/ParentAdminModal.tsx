@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type {
+  BedtimeFlowConfig,
+  BedtimeModeId,
   BunnyCoatId,
   ChildProfile,
   DinnerFlowConfig,
@@ -14,6 +16,7 @@ import { computeAutoMinFloorMin, isFlowItemEnabled, validateFlowBuffer } from '.
 import { adjustStarLedger } from '../core/bundleValidation';
 import {
   BUNNY_COAT_OPTIONS,
+  DEFAULT_BEDTIME_FLOW,
   DEFAULT_BUNNY_COAT_ID,
   DEFAULT_CHILD_NICKNAME,
   DEFAULT_DINNER_FLOW,
@@ -40,10 +43,12 @@ interface ParentAdminModalProps {
   onSaveProfile: (p: ChildProfile) => void;
   onSaveEventsAndFlow: (events: EventDefinition[], flow: FlowDefinition) => void;
   onSaveDinnerFlow: (dinnerFlow: DinnerFlowConfig) => void;
+  onSaveBedtimeFlow: (bedtimeFlow: BedtimeFlowConfig) => void;
   onSaveSchedule: (s: ScheduleOverrideConfig) => void;
   onSaveWishesAndLedger: (wishes: WishItem[], ledger: StarLedger) => void;
   onStartRehearsal: () => void;
   onStartDinnerRehearsal: () => void;
+  onStartBedtimeRehearsal: (modeId?: BedtimeModeId) => void;
   onClose: () => void;
 }
 
@@ -61,19 +66,24 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
   onSaveProfile,
   onSaveEventsAndFlow,
   onSaveDinnerFlow,
+  onSaveBedtimeFlow,
   onSaveSchedule,
   onSaveWishesAndLedger,
   onStartRehearsal,
   onStartDinnerRehearsal,
+  onStartBedtimeRehearsal,
   onClose,
 }) => {
   const [tab, setTab] = useState<AdminTab>('morning');
-  const [routineSubTab, setRoutineSubTab] = useState<'morning' | 'dinner'>('morning');
+  const [routineSubTab, setRoutineSubTab] = useState<'morning' | 'dinner' | 'bedtime'>('morning');
   const [profile, setProfile] = useState<ChildProfile>(bundle.profile);
   const [events, setEvents] = useState<EventDefinition[]>(bundle.events);
   const [flow, setFlow] = useState<FlowDefinition>(bundle.flow);
   const [dinnerFlow, setDinnerFlow] = useState<DinnerFlowConfig>(
     bundle.dinnerFlow ?? DEFAULT_DINNER_FLOW
+  );
+  const [bedtimeFlow, setBedtimeFlow] = useState<BedtimeFlowConfig>(
+    bundle.bedtimeFlow ?? DEFAULT_BEDTIME_FLOW
   );
   const [schedule, setSchedule] = useState<ScheduleOverrideConfig>(bundle.schedule);
   const [wishes, setWishes] = useState<WishItem[]>(bundle.wishes);
@@ -90,6 +100,16 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     (bundle.dinnerFlow ?? DEFAULT_DINNER_FLOW).windowEndClock
   );
   const [dinnerTimeError, setDinnerTimeError] = useState<string | null>(null);
+  const [bedStartDraft, setBedStartDraft] = useState(
+    (bundle.bedtimeFlow ?? DEFAULT_BEDTIME_FLOW).windowStartClock
+  );
+  const [bedTargetDraft, setBedTargetDraft] = useState(
+    (bundle.bedtimeFlow ?? DEFAULT_BEDTIME_FLOW).targetSleepClock
+  );
+  const [bedEndDraft, setBedEndDraft] = useState(
+    (bundle.bedtimeFlow ?? DEFAULT_BEDTIME_FLOW).windowEndClock
+  );
+  const [bedTimeError, setBedTimeError] = useState<string | null>(null);
 
   const [vacStartDraft, setVacStartDraft] = useState(bundle.schedule.vacationRange?.startDate ?? '');
   const [vacEndDraft, setVacEndDraft] = useState(bundle.schedule.vacationRange?.endDate ?? '');
@@ -177,6 +197,46 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
     soundPlayer.stopAll();
     onStartDinnerRehearsal();
     onClose();
+  };
+
+  const handleLaunchBedtimeRehearsal = (modeId: BedtimeModeId = 'bath_and_hair') => {
+    restoreBlankDraftWishes();
+    startingRehearsalRef.current = true;
+    soundPlayer.stopAll();
+    onStartBedtimeRehearsal(modeId);
+    onClose();
+  };
+
+  const handleUpdateBedtimeField = (patch: Partial<BedtimeFlowConfig>) => {
+    const next = { ...bedtimeFlow, ...patch };
+    setBedtimeFlow(next);
+    onSaveBedtimeFlow(next);
+  };
+
+  const handleBedtimeClockChange = (kind: 'start' | 'target' | 'end', value: string) => {
+    const nextStart = kind === 'start' ? value : bedStartDraft;
+    const nextTarget = kind === 'target' ? value : bedTargetDraft;
+    const nextEnd = kind === 'end' ? value : bedEndDraft;
+    if (kind === 'start') setBedStartDraft(value);
+    else if (kind === 'target') setBedTargetDraft(value);
+    else setBedEndDraft(value);
+    const startM = clockToMins(nextStart);
+    const targetM = clockToMins(nextTarget);
+    const endM = clockToMins(nextEnd);
+    if (!Number.isFinite(startM) || !Number.isFinite(targetM) || !Number.isFinite(endM) || startM >= endM) {
+      setBedTimeError('晚间开放开始时间必须早于结束时间，请重新调整');
+      return;
+    }
+    if (targetM <= startM || targetM > endM) {
+      setBedTimeError('目标睡觉点需落在晚间开放时段内，请重新调整');
+      return;
+    }
+    setBedTimeError(null);
+    handleUpdateBedtimeField({
+      windowStartClock: nextStart,
+      targetSleepClock: nextTarget,
+      windowEndClock: nextEnd,
+    });
   };
 
   const handleUpdateDinnerField = (patch: Partial<DinnerFlowConfig>) => {
@@ -490,9 +550,267 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                   <SoftEventIcon iconId="bowl_dinner" size={18} />
                   <span>香香晚饭（+1 星）</span>
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={routineSubTab === 'bedtime'}
+                  className={`routine-segment-btn ${routineSubTab === 'bedtime' ? 'is-active' : ''}`}
+                  onClick={() => setRoutineSubTab('bedtime')}
+                >
+                  <SoftEventIcon iconId="moon_sleep" size={18} />
+                  <span>晚间洗漱（+1 星）</span>
+                </button>
               </div>
 
-              {routineSubTab === 'dinner' ? (
+              {routineSubTab === 'bedtime' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div className="ui-section-card" style={{ gap: 10 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <label className="admin-inline-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={bedtimeFlow.enabled}
+                          onChange={(e) => {
+                            const nextEnabled = e.target.checked;
+                            handleUpdateBedtimeField({ enabled: nextEnabled });
+                            flash(nextEnabled ? '已开启晚间洗漱睡觉流程' : '已暂时关闭晚间洗漱睡觉流程');
+                          }}
+                        />
+                        <span style={{ fontWeight: 700, fontSize: 14.5 }}>
+                          开启晚间洗漱睡觉流程（完成奖励 1 颗晚安星）
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => handleLaunchBedtimeRehearsal('bath_and_hair')}
+                      >
+                        试跑晚间彩排
+                      </button>
+                    </div>
+                    <div className="ui-section-desc">
+                      支持「不洗澡泡脚 / 洗澡不洗头 / 洗澡又洗头」三路线；洗漱全消完后解锁「听睡前故事 / 床上过家家」二选一，拍完晚安或倒计时结束后满 3 分钟自动熄灯发星。
+                    </div>
+                  </div>
+
+                  <div className="modal-grid-2">
+                    <div>
+                      <label htmlFor="admin-bed-start" className="form-label">
+                        晚间开放时间（最早）
+                      </label>
+                      <input
+                        id="admin-bed-start"
+                        type="time"
+                        className="form-input"
+                        style={{ width: '100%', marginTop: 4 }}
+                        value={bedStartDraft}
+                        onChange={(e) => handleBedtimeClockChange('start', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="admin-bed-target" className="form-label">
+                        目标上床睡觉点
+                      </label>
+                      <input
+                        id="admin-bed-target"
+                        type="time"
+                        className="form-input"
+                        style={{ width: '100%', marginTop: 4 }}
+                        value={bedTargetDraft}
+                        onChange={(e) => handleBedtimeClockChange('target', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="admin-bed-end" className="form-label">
+                        晚间开放时间（最晚）
+                      </label>
+                      <input
+                        id="admin-bed-end"
+                        type="time"
+                        className="form-input"
+                        style={{ width: '100%', marginTop: 4 }}
+                        value={bedEndDraft}
+                        onChange={(e) => handleBedtimeClockChange('end', e.target.value)}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
+                      <div className="ui-section-desc">
+                        洗漱绝不压缩催赶；若已近或过了目标睡觉点，只温和收短睡前故事/过家家（最少保留 6 分钟）。
+                      </div>
+                    </div>
+                  </div>
+
+                  {bedTimeError && (
+                    <div className="inline-error-banner">
+                      <AlertCircleIcon size={16} />
+                      <span>{bedTimeError}</span>
+                    </div>
+                  )}
+
+                  {dinnerFlow.enabled &&
+                    bedtimeFlow.enabled &&
+                    clockToMins(dinnerFlow.windowEndClock) > clockToMins(bedtimeFlow.targetSleepClock) && (
+                      <div className="ui-section-card is-amber" style={{ padding: '9px 14px' }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--orange-700)' }}>
+                          提醒：晚饭最晚时间（{dinnerFlow.windowEndClock}）晚于目标睡觉点（
+                          {bedtimeFlow.targetSleepClock}），可按家里真实作息微调。
+                        </div>
+                      </div>
+                    )}
+
+                  <div className="ui-section-card" style={{ gap: 8 }}>
+                    <div className="form-label">适用日期</div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={bedtimeFlow.scheduleMode === 'every_day' ? 'btn-primary-sm' : 'btn-secondary'}
+                        onClick={() => {
+                          handleUpdateBedtimeField({ scheduleMode: 'every_day' });
+                          flash('晚间洗漱已设为每天开启（含周末与节假日）');
+                        }}
+                      >
+                        每天开启（含周末节假日）
+                      </button>
+                      <button
+                        type="button"
+                        className={
+                          bedtimeFlow.scheduleMode === 'school_days_only' ? 'btn-primary-sm' : 'btn-secondary'
+                        }
+                        onClick={() => {
+                          handleUpdateBedtimeField({ scheduleMode: 'school_days_only' });
+                          flash('晚间洗漱已设为仅上学日开启');
+                        }}
+                      >
+                        仅上学日开启
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {[
+                      {
+                        key: 'brushMin' as const,
+                        iconId: 'toothbrush_wash' as const,
+                        title: '刷牙洗脸',
+                        roleNote: '三种模式共用',
+                        min: 1,
+                        max: 15,
+                        val: bedtimeFlow.brushMin,
+                      },
+                      {
+                        key: 'footbathMin' as const,
+                        iconId: 'footbath_tub' as const,
+                        title: '暖暖泡脚',
+                        roleNote: '不洗澡模式专属',
+                        min: 1,
+                        max: 20,
+                        val: bedtimeFlow.footbathMin,
+                      },
+                      {
+                        key: 'washBumMin' as const,
+                        iconId: 'bubbles_bum' as const,
+                        title: '洗小屁股',
+                        roleNote: '不洗澡模式专属',
+                        min: 1,
+                        max: 15,
+                        val: bedtimeFlow.washBumMin,
+                      },
+                      {
+                        key: 'bathMin' as const,
+                        iconId: 'bathtub_duck' as const,
+                        title: '温水洗澡',
+                        roleNote: '洗澡不洗头专属',
+                        min: 3,
+                        max: 30,
+                        val: bedtimeFlow.bathMin,
+                      },
+                      {
+                        key: 'bathHairMin' as const,
+                        iconId: 'shampoo_bath' as const,
+                        title: '洗澡洗头',
+                        roleNote: '洗澡又洗头专属',
+                        min: 5,
+                        max: 35,
+                        val: bedtimeFlow.bathHairMin,
+                      },
+                      {
+                        key: 'blowdryMin' as const,
+                        iconId: 'hair_dryer' as const,
+                        title: '吹干头发',
+                        roleNote: '洗澡又洗头专属',
+                        min: 1,
+                        max: 15,
+                        val: bedtimeFlow.blowdryMin,
+                      },
+                      {
+                        key: 'lotionMin' as const,
+                        iconId: 'lotion_jar' as const,
+                        title: '涂香香穿睡衣',
+                        roleNote: '三种模式共用',
+                        min: 1,
+                        max: 15,
+                        val: bedtimeFlow.lotionMin,
+                      },
+                      {
+                        key: 'activityMin' as const,
+                        iconId: 'storybook_night' as const,
+                        title: '听睡前故事 / 床上过家家',
+                        roleNote: '睡前二选一 · 满 3 分钟未拍自动熄灯',
+                        min: 6,
+                        max: 30,
+                        val: bedtimeFlow.activityMin,
+                      },
+                    ].map((step) => (
+                      <div key={step.key} className="admin-event-card">
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15 }}>
+                            <SoftEventIcon iconId={step.iconId} size={22} />
+                            <span>{step.title}</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-soft)', fontWeight: 500 }}>
+                              {step.roleNote}
+                            </span>
+                          </div>
+                          <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                            参考
+                            <input
+                              type="number"
+                              min={step.min}
+                              max={step.max}
+                              className="form-input-compact"
+                              value={step.val}
+                              onChange={(e) => {
+                                const safe = Math.max(
+                                  step.min,
+                                  Math.min(step.max, Math.round(Number(e.target.value) || step.min))
+                                );
+                                handleUpdateBedtimeField({ [step.key]: safe });
+                              }}
+                              style={{ width: 52, margin: '0 4px' }}
+                            />
+                            分
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : routineSubTab === 'dinner' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div className="ui-section-card" style={{ gap: 10 }}>
                     <div
@@ -1046,10 +1364,14 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 </div>
               </div>
 
-              {dinnerFlow.enabled && (
+              {(dinnerFlow.enabled || bedtimeFlow.enabled) && (
                 <div className="ui-section-card" style={{ padding: '9px 14px', gap: 2 }}>
                   <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    已开启早起与晚饭打卡，每周满勤约可得 15～17 颗星，可按需微调下方周末愿望的目标星数。
+                    {dinnerFlow.enabled && bedtimeFlow.enabled
+                      ? '已开启早起、晚饭与晚间洗漱打卡，每周满勤约可得 22～24 颗星，可按需微调下方周末愿望的目标星数。'
+                      : dinnerFlow.enabled
+                      ? '已开启早起与晚饭打卡，每周满勤约可得 15～17 颗星，可按需微调下方周末愿望的目标星数。'
+                      : '已开启早起与晚间洗漱打卡，每周满勤约可得 15～17 颗星，可按需微调下方周末愿望的目标星数。'}
                   </div>
                 </div>
               )}
@@ -1160,11 +1482,12 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 </summary>
                 <div className="admin-collapse-body">
                   {ledger.history.length === 0 ? (
-                    <div className="ui-section-desc">完成第一次早起或晚饭流程后会记录在这里。</div>
+                    <div className="ui-section-desc">完成第一次早起、晚饭或晚间洗漱后会记录在这里。</div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 160, overflowY: 'auto' }}>
                       {ledger.history.map((item, idx) => {
                         const isDinnerEntry = item.source === 'dinner';
+                        const isBedtimeEntry = item.source === 'bedtime';
                         return (
                           <div
                             key={`${item.dateKey}-${item.source ?? 'morning'}-${idx}`}
@@ -1179,18 +1502,23 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                             }}
                           >
                             <span>
-                              {item.dateKey} · {item.departedClock} {isDinnerEntry ? '晚饭' : '出发'}
+                              {item.dateKey} · {item.departedClock}{' '}
+                              {isBedtimeEntry ? '晚安' : isDinnerEntry ? '晚饭' : '出发'}
                             </span>
                             <span
                               style={{
-                                color: isDinnerEntry
+                                color: isBedtimeEntry
+                                  ? '#525d9e'
+                                  : isDinnerEntry
                                   ? '#c86a2b'
                                   : item.onTimeStar
                                   ? '#2d7d4b'
                                   : '#9c681c',
                               }}
                             >
-                              {isDinnerEntry
+                              {isBedtimeEntry
+                                ? '+1 颗星（晚间洗漱）'
+                                : isDinnerEntry
                                 ? '+1 颗星（晚饭三步）'
                                 : item.onTimeStar
                                 ? '+2 颗星（完成 + 准时）'

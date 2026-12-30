@@ -1,9 +1,9 @@
 import type { BreakfastVariantId, OutfitVariantId } from '../core/types';
 
 /**
- * Complete 229-line Guaiguai Bunny voice catalog (乖乖兔语音脚本.md):
- * 209 interactive morning/dinner/afternoon short lines + 20 adventure stories.
- * Every voice pack (longpaopao, longjielidou, zhiying, zhiqi) provides all 229 MP3 clips.
+ * Complete 317-line Guaiguai Bunny voice catalog (乖乖兔语音脚本.md):
+ * 297 interactive morning/dinner/bedtime/afternoon short lines + 20 adventure stories.
+ * Every voice pack (longpaopao, longjielidou, zhiying, zhiqi) provides all 317 MP3 clips.
  */
 export const VOICE_POOLS = {
   // 1. Sound test & wakeup
@@ -164,6 +164,59 @@ export const VOICE_POOLS = {
     'dinner_complete_star_4',
   ],
   dinner_board_ask: ['dinner_board_ask_1', 'dinner_board_ask_2'],
+
+  // 14. Bedtime wash-up & sleep flow (88 new lines)
+  bed_mode_nobath: ['bed_mode_nobath_1', 'bed_mode_nobath_2'],
+  bed_mode_bath: ['bed_mode_bath_1', 'bed_mode_bath_2'],
+  bed_mode_washhair: ['bed_mode_washhair_1', 'bed_mode_washhair_2'],
+  bed_board_ask: ['bed_board_ask_1', 'bed_board_ask_2'],
+  bed_quick_done: ['bed_quick_done_1', 'bed_quick_done_2', 'bed_quick_done_3'],
+  bed_all_washed: ['bed_all_washed_1', 'bed_all_washed_2', 'bed_all_washed_3'],
+
+  bed_brush_start: ['bed_brush_start_1', 'bed_brush_start_2', 'bed_brush_start_3'],
+  bed_brush_mutter: ['bed_brush_mutter_1', 'bed_brush_mutter_2'],
+  bed_brush_mid: ['bed_brush_mid_1', 'bed_brush_mid_2'],
+  bed_brush_done: ['bed_brush_done_1', 'bed_brush_done_2'],
+
+  bed_footbath_start: ['bed_footbath_start_1', 'bed_footbath_start_2'],
+  bed_footbath_mutter: ['bed_footbath_mutter_1', 'bed_footbath_mutter_2'],
+  bed_footbath_mid: ['bed_footbath_mid_1', 'bed_footbath_mid_2'],
+  bed_footbath_last: ['bed_footbath_last_1', 'bed_footbath_last_2'],
+  bed_footbath_done: ['bed_footbath_done_1', 'bed_footbath_done_2'],
+
+  bed_wash_bum_start: ['bed_wash_bum_start_1', 'bed_wash_bum_start_2'],
+  bed_wash_bum_mid: ['bed_wash_bum_mid_1', 'bed_wash_bum_mid_2'],
+  bed_wash_bum_done: ['bed_wash_bum_done_1', 'bed_wash_bum_done_2'],
+
+  bed_bath_start: ['bed_bath_start_1', 'bed_bath_start_2'],
+  bed_bath_mutter: ['bed_bath_mutter_1', 'bed_bath_mutter_2'],
+  bed_bath_mid: ['bed_bath_mid_1', 'bed_bath_mid_2'],
+  bed_bath_last: ['bed_bath_last_1', 'bed_bath_last_2'],
+  bed_bath_done: ['bed_bath_done_1', 'bed_bath_done_2'],
+
+  bed_bath_hair_start: ['bed_bath_hair_start_1', 'bed_bath_hair_start_2'],
+  bed_bath_hair_mutter: ['bed_bath_hair_mutter_1', 'bed_bath_hair_mutter_2'],
+  bed_bath_hair_mid: ['bed_bath_hair_mid_1', 'bed_bath_hair_mid_2'],
+  bed_bath_hair_last: ['bed_bath_hair_last_1', 'bed_bath_hair_last_2'],
+  bed_bath_hair_done: ['bed_bath_hair_done_1', 'bed_bath_hair_done_2'],
+
+  bed_blowdry_start: ['bed_blowdry_start_1', 'bed_blowdry_start_2'],
+  bed_blowdry_mid: ['bed_blowdry_mid_1', 'bed_blowdry_mid_2'],
+  bed_blowdry_done: ['bed_blowdry_done_1', 'bed_blowdry_done_2'],
+
+  bed_lotion_start: ['bed_lotion_start_1', 'bed_lotion_start_2'],
+  bed_lotion_mid: ['bed_lotion_mid_1', 'bed_lotion_mid_2'],
+  bed_lotion_done: ['bed_lotion_done_1', 'bed_lotion_done_2'],
+
+  bed_story_start: ['bed_story_start_1', 'bed_story_start_2'],
+  bed_story_start_short: ['bed_story_start_short_1', 'bed_story_start_short_2'],
+  bed_pretend_start: ['bed_pretend_start_1', 'bed_pretend_start_2'],
+  bed_pretend_start_short: ['bed_pretend_start_short_1', 'bed_pretend_start_short_2'],
+  bed_pretend_mid: ['bed_pretend_mid_1', 'bed_pretend_mid_2'],
+  bed_pretend_last2m: ['bed_pretend_last2m_1', 'bed_pretend_last2m_2'],
+
+  bed_goodnight_star: ['bed_goodnight_star_1', 'bed_goodnight_star_2', 'bed_goodnight_star_3'],
+  bed_goodnight_auto: ['bed_goodnight_auto_1', 'bed_goodnight_auto_2'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type VoicePoolId = keyof typeof VOICE_POOLS;

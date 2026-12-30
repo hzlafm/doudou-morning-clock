@@ -402,5 +402,221 @@ export function resolveBunnyStagePlan(params: {
         baseYaw: -0.25,
         allowAlertThump: false,
       };
+
+    case 'bed_brush':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'wash_stand',
+          eatStage: 0,
+          targetVest: isDressed,
+          targetHat: false,
+          baseYaw: -0.22,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'wash_0' : 'wash_1',
+        propKind: 'wash_stand',
+        eatStage: 0,
+        targetVest: isDressed,
+        targetHat: false,
+        baseYaw: -0.25,
+        allowAlertThump: false,
+      };
+
+    case 'bed_footbath':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'bed_footbath',
+          eatStage: 0,
+          targetVest: isDressed,
+          targetHat: false,
+          baseYaw: -0.22,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: stageIndex === 0 ? 'base_clip' : 'morning_action',
+        ...(stageIndex === 0 ? { baseClipId: 'sit' as const } : { morningActionId: 'wash_1' as const }),
+        propKind: 'bed_footbath',
+        eatStage: 0,
+        targetVest: isDressed,
+        targetHat: false,
+        baseYaw: -0.22,
+        allowAlertThump: false,
+      };
+
+    case 'bed_wash_bum':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'bed_wash_bum',
+          eatStage: 0,
+          targetVest: false,
+          targetHat: false,
+          baseYaw: -0.2,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'wash_0' : 'wash_1',
+        propKind: 'bed_wash_bum',
+        eatStage: 0,
+        targetVest: false,
+        targetHat: false,
+        baseYaw: -0.28,
+        allowAlertThump: false,
+      };
+
+    case 'bed_bath':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'bed_bath',
+          eatStage: 0,
+          targetVest: false,
+          targetHat: false,
+          baseYaw: -0.18,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'wash_0' : 'wash_1',
+        propKind: 'bed_bath',
+        eatStage: 0,
+        targetVest: false,
+        targetHat: false,
+        baseYaw: -0.18,
+        allowAlertThump: false,
+      };
+
+    case 'bed_bath_hair':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'bed_bath_hair',
+          eatStage: 0,
+          targetVest: false,
+          targetHat: false,
+          baseYaw: -0.18,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'wash_0' : stageIndex === 1 ? 'toilet_1' : 'wash_1',
+        propKind: 'bed_bath_hair',
+        eatStage: 0,
+        targetVest: false,
+        targetHat: false,
+        baseYaw: -0.18,
+        allowAlertThump: false,
+      };
+
+    case 'bed_blowdry':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'bed_blowdry',
+          eatStage: 0,
+          targetVest: false,
+          targetHat: false,
+          baseYaw: -0.22,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'wash_1' : 'dress_2',
+        propKind: 'bed_blowdry',
+        eatStage: 0,
+        targetVest: false,
+        targetHat: false,
+        baseYaw: -0.24,
+        allowAlertThump: false,
+      };
+
+    case 'bed_lotion':
+      if (isCelebrating) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'purr360',
+          propKind: 'bed_lotion',
+          eatStage: 0,
+          targetVest: false,
+          targetHat: false,
+          baseYaw: -0.24,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'morning_action',
+        morningActionId: stageIndex === 0 ? 'wash_0' : 'wash_1',
+        propKind: 'bed_lotion',
+        eatStage: 0,
+        targetVest: false,
+        targetHat: false,
+        baseYaw: -0.28,
+        allowAlertThump: false,
+      };
+
+    case 'bed_story':
+      if (isCelebrating || stageIndex >= 2) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'sleep',
+          propKind: 'wakeup_bed',
+          eatStage: 0,
+          targetVest: false,
+          targetHat: false,
+          baseYaw: -0.42,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'base_clip',
+        baseClipId: 'sit',
+        propKind: 'bed_story',
+        eatStage: 0,
+        targetVest: false,
+        targetHat: false,
+        baseYaw: -0.28,
+        allowAlertThump: false,
+      };
+
+    case 'bed_pretend':
+      if (isCelebrating || stageIndex >= 2) {
+        return {
+          mode: 'base_clip',
+          baseClipId: 'sleep',
+          propKind: 'wakeup_bed',
+          eatStage: 0,
+          targetVest: false,
+          targetHat: false,
+          baseYaw: -0.42,
+          allowAlertThump: false,
+        };
+      }
+      return {
+        mode: 'base_clip',
+        baseClipId: 'sit',
+        propKind: 'bed_pretend',
+        eatStage: 0,
+        targetVest: false,
+        targetHat: false,
+        baseYaw: -0.28,
+        allowAlertThump: false,
+      };
   }
 }

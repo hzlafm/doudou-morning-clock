@@ -30,6 +30,7 @@ export type ClayHomeRoomId =
   | 'master_bed_dress'
   | 'master_bath_wash'
   | 'master_bath_toilet'
+  | 'master_bath_shower'
   | 'dining_breakfast'
   | 'entry_shoes'
   | 'outdoor_bus'
@@ -143,6 +144,14 @@ export const CLAY_ROOM_SPECS: Record<ClayHomeRoomId, ClayRoomCameraSpec> = {
     bunnyWorldYaw: 0.18,
     cutPlaneZ: -2.96,
   },
+  master_bath_shower: {
+    id: 'master_bath_shower',
+    target: [-2.76, 0.58, -4.12],
+    camSpherical: [5.6, -0.14, 1.06],
+    bunnyPos: [-2.80, 0.04, -4.15],
+    bunnyWorldYaw: 0.22,
+    cutPlaneZ: -2.96,
+  },
   dining_breakfast: {
     id: 'dining_breakfast',
     target: [-1.24, 0.66, 2.02],
@@ -223,16 +232,25 @@ export function resolveClayRoomForStage(params: {
   }
   switch (propKind) {
     case 'wakeup_bed':
+    case 'bed_lotion':
+    case 'bed_story':
+    case 'bed_pretend':
       return 'master_bed_wake';
     case 'dress_basket':
       return 'master_bed_dress';
     case 'wash_stand':
     case 'dinner_handwash':
     case 'dinner_rinse':
+    case 'bed_footbath':
+    case 'bed_blowdry':
       return 'master_bath_wash';
     case 'toilet_potty':
     case 'toilet_wash':
       return 'master_bath_toilet';
+    case 'bed_wash_bum':
+    case 'bed_bath':
+    case 'bed_bath_hair':
+      return 'master_bath_shower';
     case 'breakfast_table':
     case 'dinner_table':
       return 'dining_breakfast';
@@ -543,7 +561,9 @@ export const CLAY_NAV_NODES: readonly ClayNavNode[] = [
   { id: 'bath_door', x: -0.10, z: -2.90, neighbors: ['corridor_north', 'bath_mid'] },
   { id: 'bath_mid', x: -0.28, z: -3.38, neighbors: ['bath_door', 'master_bath_wash'] },
   { id: 'master_bath_wash', x: -0.98, z: -3.52, neighbors: ['bath_mid', 'master_bath_toilet'] },
-  { id: 'master_bath_toilet', x: -1.38, z: -3.52, neighbors: ['master_bath_wash'] },
+  { id: 'master_bath_toilet', x: -1.38, z: -3.52, neighbors: ['master_bath_wash', 'bath_shower_door'] },
+  { id: 'bath_shower_door', x: -2.42, z: -3.44, neighbors: ['master_bath_toilet', 'master_bath_shower'] },
+  { id: 'master_bath_shower', x: -2.80, z: -4.15, neighbors: ['bath_shower_door'] },
 
   // Central Corridor spine (X: -0.72..+0.52 clear runway)
   { id: 'corridor_north', x: -0.08, z: -2.42, neighbors: ['master_door', 'bath_door', 'corridor_mid'] },
@@ -765,6 +785,7 @@ export interface ClayHomeFrameParams {
   dt: number;
   roomId: ClayHomeRoomId;
   propKind: PropSceneKind;
+  stageIndex?: number;
   eatStage: 0 | 1 | 2;
   foodKind: BunnyFoodKind;
   dinnerVariantId?: DinnerVariantId;
@@ -2159,6 +2180,329 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   houseRoot.add(entryProps);
 
   // =========================================================================
+  // 2f. HANDCRAFTED SOFT-CLAY BEDTIME PROPS (Footbath, Warm Basin, Bathtub +
+  //     Duck + Shampoo Cap, Hair Dryer + Comb, Lotion Jar, Storybook & Bear!)
+  // =========================================================================
+  // 2f-1. Wooden Footbath Tub + Rising Warm Steam + Stool + Dry Mat & Foot Towel (Master Bath)
+  const footbathGroup = new THREE.Group();
+  footbathGroup.position.set(-0.98, 0.04, -3.52);
+  // Low oak foot-soak stool behind bunny
+  addRoundedBox(footbathGroup, 0.34, 0.045, 0.24, 0.02, woodLightMat, 0, 0.14, -0.06);
+  for (const fx of [-0.12, 0.12]) {
+    addRoundedBox(footbathGroup, 0.04, 0.13, 0.18, 0.012, woodMidMat, fx, 0.065, -0.06);
+  }
+  // Wooden footbath bucket in front of bunny
+  const fbBucket = new THREE.Group();
+  fbBucket.position.set(0.06, 0, 0.24);
+  const fbWood = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.24, 24), clayMat(0xdba166, 0.72));
+  fbWood.position.y = 0.12;
+  fbWood.castShadow = true;
+  fbWood.receiveShadow = true;
+  fbBucket.add(fbWood);
+  for (const hy of [0.08, 0.18]) {
+    const hoop = new THREE.Mesh(
+      new THREE.TorusGeometry(hy === 0.08 ? 0.188 : 0.206, 0.012, 8, 26),
+      clayMat(0xb67d46, 0.45, 0.25)
+    );
+    hoop.rotation.x = Math.PI * 0.5;
+    hoop.position.y = hy;
+    fbBucket.add(hoop);
+  }
+  const fbWater = new THREE.Mesh(new THREE.CylinderGeometry(0.198, 0.198, 0.016, 22), clayMat(0xb4e4fb, 0.16));
+  fbWater.position.y = 0.215;
+  fbBucket.add(fbWater);
+  footbathGroup.add(fbBucket);
+  // Rising soft warm steam puffs above footbath bucket (Stage 0)
+  const footbathSteamGroup = new THREE.Group();
+  footbathSteamGroup.position.set(0.06, 0.26, 0.24);
+  const footbathSteamPuffs: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.032 + i * 0.006, 10, 8), steamMat);
+    footbathSteamGroup.add(sp);
+    footbathSteamPuffs.push(sp);
+  }
+  footbathGroup.add(footbathSteamGroup);
+  // Soft mint foot-drying mat & folded foot towel (Stage 1)
+  const footbathDryGroup = new THREE.Group();
+  addRoundedBox(footbathDryGroup, 0.56, 0.022, 0.36, 0.012, clayMat(0xcdecd9, 0.85), 0.12, 0.012, 0.18, false, true);
+  addRoundedBox(footbathDryGroup, 0.22, 0.055, 0.16, 0.022, clayMat(0xfde6be, 0.84), -0.26, 0.032, 0.18);
+  footbathGroup.add(footbathDryGroup);
+  footbathGroup.visible = false;
+  houseRoot.add(footbathGroup);
+
+  // 2f-2. Warm Wash Basin + Cloud Bubbles + Soft Sponge + Dedicated Towel (Master Bath Shower)
+  const washBumGroup = new THREE.Group();
+  washBumGroup.position.set(-2.80, 0.04, -4.15);
+  addRoundedBox(washBumGroup, 0.72, 0.024, 0.62, 0.014, clayMat(0xd5eef8, 0.8), 0, 0.056, 0, false, true);
+  const wbBasin = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.20, 0.16, 26), clayMat(0xf7d2c2, 0.42));
+  wbBasin.position.set(0.04, 0.14, 0.22);
+  wbBasin.castShadow = true;
+  washBumGroup.add(wbBasin);
+  const wbWater = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.016, 22), clayMat(0xbae7fc, 0.14));
+  wbWater.position.set(0.04, 0.21, 0.22);
+  washBumGroup.add(wbWater);
+  // Modest plump cloud bubbles shielding cleanly in front
+  const cloudBubbleMat = clayMat(0xf4fbff, 0.26);
+  const wbBubbles = new THREE.Group();
+  for (const [bx, by, bz, br] of [
+    [-0.14, 0.24, 0.20, 0.095],
+    [0.02, 0.27, 0.24, 0.115],
+    [0.18, 0.24, 0.20, 0.09],
+    [-0.06, 0.31, 0.18, 0.082],
+    [0.11, 0.30, 0.16, 0.078],
+  ] as const) {
+    const sph = new THREE.Mesh(new THREE.SphereGeometry(br, 14, 12), cloudBubbleMat);
+    sph.position.set(bx, by, bz);
+    wbBubbles.add(sph);
+  }
+  washBumGroup.add(wbBubbles);
+  // Soft yellow sponge & folded pink towel
+  addRoundedBox(washBumGroup, 0.11, 0.045, 0.08, 0.018, clayMat(0xfce17d, 0.78), 0.30, 0.09, 0.20);
+  const wbTowelMesh = addRoundedBox(washBumGroup, 0.24, 0.06, 0.18, 0.024, clayMat(0xf9c6d3, 0.84), -0.32, 0.095, 0.18);
+  washBumGroup.visible = false;
+  houseRoot.add(washBumGroup);
+
+  // 2f-3. Soft-Clay Bubble Bathtub + Rubber Duck + Shower Mist + Ice-Cream Shampoo Cap + Towels
+  const bathtubGroup = new THREE.Group();
+  bathtubGroup.position.set(-2.80, 0.04, -4.15);
+  const tubBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.36, 0.34, 30), ceramicMat);
+  tubBody.scale.set(1.06, 1.0, 0.88);
+  tubBody.position.y = 0.22;
+  tubBody.castShadow = true;
+  tubBody.receiveShadow = true;
+  bathtubGroup.add(tubBody);
+  const tubRim = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.042, 14, 32), clayMat(0xf5e8d6, 0.48));
+  tubRim.rotation.x = Math.PI * 0.5;
+  tubRim.scale.set(1.06, 0.88, 1.0);
+  tubRim.position.y = 0.38;
+  bathtubGroup.add(tubRim);
+  const tubWater = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.40, 0.016, 26), clayMat(0xbce8fc, 0.15));
+  tubWater.scale.set(1.05, 1.0, 0.86);
+  tubWater.position.y = 0.36;
+  bathtubGroup.add(tubWater);
+  // Chest-high soft white foam bubble puffs around tub rim
+  const bathFoamGroup = new THREE.Group();
+  for (let i = 0; i < 12; i += 1) {
+    const ang = (i / 12) * Math.PI * 2;
+    const rad = 0.31 + (i % 2) * 0.06;
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.088 + (i % 3) * 0.02, 14, 12),
+      cloudBubbleMat
+    );
+    puff.position.set(Math.cos(ang) * rad, 0.39 + (i % 2) * 0.03, Math.sin(ang) * rad * 0.84);
+    bathFoamGroup.add(puff);
+  }
+  bathtubGroup.add(bathFoamGroup);
+  // Sculpted Yellow Soft-Clay Rubber Duck floating on bath bubbles!
+  const rubberDuck = new THREE.Group();
+  rubberDuck.position.set(0.24, 0.42, 0.18);
+  const duckMat = clayMat(0xfad149, 0.36);
+  const duckBody = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 12), duckMat);
+  duckBody.scale.set(1.22, 0.82, 0.92);
+  duckBody.castShadow = true;
+  rubberDuck.add(duckBody);
+  const duckHead = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), duckMat);
+  duckHead.position.set(0.048, 0.068, 0.012);
+  duckHead.castShadow = true;
+  rubberDuck.add(duckHead);
+  const duckBeak = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.045, 10), clayMat(0xf08238, 0.42));
+  duckBeak.rotation.z = -Math.PI * 0.5;
+  duckBeak.position.set(0.095, 0.062, 0.012);
+  rubberDuck.add(duckBeak);
+  bathtubGroup.add(rubberDuck);
+  // Gentle falling warm shower-mist droplets from overhead showerhead
+  const showerMistGroup = new THREE.Group();
+  showerMistGroup.position.set(-0.18, 0.95, -0.22);
+  const mistDropMat = new THREE.MeshStandardMaterial({
+    color: 0xdff5ff,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.25,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.65,
+  });
+  const showerMistDrops: THREE.Mesh[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const drop = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.055, 6, 8), mistDropMat);
+    showerMistGroup.add(drop);
+    showerMistDrops.push(drop);
+  }
+  bathtubGroup.add(showerMistGroup);
+  // Swirled Ice-Cream Shampoo Foam Cap above bunny's head (bed_bath_hair Stage 0!)
+  const shampooCapGroup = new THREE.Group();
+  shampooCapGroup.position.set(0, 1.02, 0.08);
+  const foamBase = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), cloudBubbleMat);
+  foamBase.scale.set(1.25, 0.68, 1.05);
+  shampooCapGroup.add(foamBase);
+  const foamMid = new THREE.Mesh(new THREE.SphereGeometry(0.10, 14, 12), cloudBubbleMat);
+  foamMid.position.set(0, 0.09, 0);
+  shampooCapGroup.add(foamMid);
+  const foamTip = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.13, 14), cloudBubbleMat);
+  foamTip.position.set(0.015, 0.18, 0);
+  foamTip.rotation.z = -0.22;
+  shampooCapGroup.add(foamTip);
+  bathtubGroup.add(shampooCapGroup);
+  // Warm cream bath towel drape & pastel ear-drying towel (final drying stages!)
+  const bathTowelMesh = new THREE.Group();
+  addRoundedBox(bathTowelMesh, 0.42, 0.26, 0.12, 0.05, clayMat(0xfdf1d6, 0.86), 0.36, 0.36, -0.22);
+  addRoundedBox(bathTowelMesh, 0.38, 0.04, 0.14, 0.018, clayMat(0xf5c0cd, 0.82), 0.36, 0.44, -0.22);
+  bathtubGroup.add(bathTowelMesh);
+  const earTowelMesh = new THREE.Group();
+  earTowelMesh.position.set(0, 1.02, 0.06);
+  const earWrap = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.048, 12, 22), clayMat(0xc8eadb, 0.84));
+  earWrap.rotation.x = Math.PI * 0.5;
+  earTowelMesh.add(earWrap);
+  const earKnot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), clayMat(0xc8eadb, 0.84));
+  earKnot.position.set(0, 0.05, 0.12);
+  earTowelMesh.add(earKnot);
+  bathtubGroup.add(earTowelMesh);
+  bathtubGroup.visible = false;
+  houseRoot.add(bathtubGroup);
+
+  // 2f-4. Pastel Macaron Hair Dryer + Warm Wind Ripples + Oak Wooden Comb (Master Bath Mirror)
+  const blowdryGroup = new THREE.Group();
+  blowdryGroup.position.set(-0.98, 0.04, -3.52);
+  const dryerUnit = new THREE.Group();
+  dryerUnit.position.set(0.38, 0.52, 0.05);
+  dryerUnit.rotation.y = -0.35;
+  const dryerBarrel = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.14, 10, 16), clayMat(0xf5a9bc, 0.42));
+  dryerBarrel.rotation.z = Math.PI * 0.5;
+  dryerBarrel.castShadow = true;
+  dryerUnit.add(dryerBarrel);
+  const dryerNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.06, 16), clayMat(0xffe0e8, 0.45));
+  dryerNozzle.rotation.z = Math.PI * 0.5;
+  dryerNozzle.position.set(-0.11, 0, 0);
+  dryerUnit.add(dryerNozzle);
+  const dryerHandle = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.11, 8, 12), clayMat(0xf5a9bc, 0.42));
+  dryerHandle.position.set(0.03, -0.10, 0);
+  dryerHandle.rotation.z = 0.24;
+  dryerUnit.add(dryerHandle);
+  blowdryGroup.add(dryerUnit);
+  // 3 gentle warm-air ripple rings floating from dryer nozzle toward bunny's ears
+  const windRingMat = new THREE.MeshStandardMaterial({
+    color: 0xffefc8,
+    emissive: 0xffe4a8,
+    emissiveIntensity: 0.32,
+    roughness: 0.25,
+    transparent: true,
+    opacity: 0.62,
+  });
+  const windRings: THREE.Mesh[] = [];
+  const windRingGroup = new THREE.Group();
+  windRingGroup.position.set(0.18, 0.52, 0.05);
+  for (let i = 0; i < 3; i += 1) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05 + i * 0.022, 0.009, 8, 18), windRingMat);
+    ring.rotation.y = Math.PI * 0.5;
+    windRingGroup.add(ring);
+    windRings.push(ring);
+  }
+  blowdryGroup.add(windRingGroup);
+  // Sculpted Oak Wooden Comb (Stage 1 fluffy combing!)
+  const combUnit = new THREE.Group();
+  combUnit.position.set(0.32, 0.54, 0.08);
+  addRoundedBox(combUnit, 0.20, 0.045, 0.022, 0.012, woodLightMat, 0, 0.04, 0);
+  for (let i = -3; i <= 3; i += 1) {
+    addRoundedBox(combUnit, 0.012, 0.055, 0.014, 0.004, woodMidMat, i * 0.026, -0.005, 0);
+  }
+  blowdryGroup.add(combUnit);
+  blowdryGroup.visible = false;
+  houseRoot.add(blowdryGroup);
+
+  // 2f-5. Bedside Lotion Cream Jar on Low Stool (Master Bed)
+  const lotionGroup = new THREE.Group();
+  lotionGroup.position.set(2.85, 0.04, -2.35);
+  addRoundedBox(lotionGroup, 0.28, 0.04, 0.28, 0.02, woodLightMat, -0.46, 0.20, 0.14);
+  for (const [lx, lz] of [
+    [-0.55, 0.05],
+    [-0.37, 0.05],
+    [-0.55, 0.23],
+    [-0.37, 0.23],
+  ] as const) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.014, 0.19, 10), woodMidMat);
+    leg.position.set(lx, 0.095, lz);
+    lotionGroup.add(leg);
+  }
+  const jarBody = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.075, 0.10, 20), clayMat(0xfde2c6, 0.42));
+  jarBody.position.set(-0.46, 0.27, 0.14);
+  jarBody.castShadow = true;
+  lotionGroup.add(jarBody);
+  const jarCream = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 10), whiteFabricMat);
+  jarCream.scale.set(1.15, 0.45, 1.15);
+  jarCream.position.set(-0.46, 0.32, 0.14);
+  lotionGroup.add(jarCream);
+  const jarLid = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.026, 20), clayMat(0xf7b2c4, 0.4));
+  jarLid.position.set(-0.34, 0.235, 0.24);
+  jarLid.rotation.z = 0.25;
+  lotionGroup.add(jarLid);
+  lotionGroup.visible = false;
+  houseRoot.add(lotionGroup);
+
+  // 2f-6. Open Soft-Clay Bedtime Picture Book on Cloud Nest Rim (Master Bed)
+  const storybookGroup = new THREE.Group();
+  storybookGroup.position.set(2.85, 0.04, -2.35);
+  const bookWrap = new THREE.Group();
+  bookWrap.position.set(-0.08, 0.18, 0.34);
+  bookWrap.rotation.x = 0.36;
+  bookWrap.rotation.y = 0.18;
+  // Soft mint-blue storybook covers + open cream pages
+  const leftCover = addRoundedBox(bookWrap, 0.20, 0.022, 0.24, 0.008, clayMat(0x8bc9e3, 0.62), -0.10, 0, 0);
+  leftCover.rotation.z = 0.18;
+  const rightCover = addRoundedBox(bookWrap, 0.20, 0.022, 0.24, 0.008, clayMat(0x8bc9e3, 0.62), 0.10, 0, 0);
+  rightCover.rotation.z = -0.18;
+  const leftPage = addRoundedBox(bookWrap, 0.18, 0.018, 0.22, 0.006, clayMat(0xfff9ea, 0.8), -0.092, 0.016, 0);
+  leftPage.rotation.z = 0.18;
+  const rightPage = addRoundedBox(bookWrap, 0.18, 0.018, 0.22, 0.006, clayMat(0xfff9ea, 0.8), 0.092, 0.016, 0);
+  rightPage.rotation.z = -0.18;
+  // Tiny yellow moon emblem on left page
+  const bookMoon = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.008, 16), clayMat(0xf7cb58, 0.45));
+  bookMoon.position.set(-0.09, 0.032, -0.02);
+  bookMoon.rotation.z = 0.18;
+  bookWrap.add(bookMoon);
+  storybookGroup.add(bookWrap);
+  storybookGroup.visible = false;
+  houseRoot.add(storybookGroup);
+
+  // 2f-7. Sculpted Soft-Clay Plush Bear + Mini Star Blanket (Master Bed Pretend Play!)
+  const pretendBearGroup = new THREE.Group();
+  pretendBearGroup.position.set(2.85, 0.04, -2.35);
+  const plushBear = new THREE.Group();
+  plushBear.position.set(-0.34, 0.12, 0.24);
+  const bearFurMat = clayMat(0xdca272, 0.82);
+  const bearSnoutMat = clayMat(0xfce7cf, 0.84);
+  const bearTorso = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), bearFurMat);
+  bearTorso.scale.set(0.95, 1.15, 0.85);
+  bearTorso.position.y = 0.10;
+  bearTorso.castShadow = true;
+  plushBear.add(bearTorso);
+  const bearHead = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 14), bearFurMat);
+  bearHead.position.set(0, 0.23, 0.01);
+  bearHead.castShadow = true;
+  plushBear.add(bearHead);
+  for (const ex of [-0.068, 0.068]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), bearFurMat);
+    ear.position.set(ex, 0.30, 0);
+    plushBear.add(ear);
+  }
+  const bearSnout = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), bearSnoutMat);
+  bearSnout.scale.set(1.15, 0.82, 0.9);
+  bearSnout.position.set(0, 0.215, 0.075);
+  plushBear.add(bearSnout);
+  const bearNose = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), clayMat(0x5d3b24, 0.4));
+  bearNose.position.set(0, 0.228, 0.105);
+  plushBear.add(bearNose);
+  pretendBearGroup.add(plushBear);
+  // Pastel blue mini star blanket that tucks over the plush bear in Stage 1!
+  const bearMiniBlanket = new THREE.Group();
+  bearMiniBlanket.position.set(-0.34, 0.14, 0.24);
+  addRoundedBox(bearMiniBlanket, 0.26, 0.048, 0.24, 0.022, clayMat(0xb7ddf2, 0.84), 0, 0.03, 0.02);
+  const starDot = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 5), clayMat(0xffe17c, 0.45));
+  starDot.position.set(0, 0.056, 0.02);
+  bearMiniBlanket.add(starDot);
+  pretendBearGroup.add(bearMiniBlanket);
+  pretendBearGroup.visible = false;
+  houseRoot.add(pretendBearGroup);
+
+  // =========================================================================
   // 3. OUTDOOR SUNNY STREET + SIDEWALK + ON-TIME YELLOW SCHOOL BUS!
   //    - Street sits cleanly south of the house plinth (Z: 5.14..6.34) so the bus drives
   //      IN forward from off-screen LEFT -> stops at stop sign -> drives straight FORWARD RIGHT!
@@ -2963,6 +3307,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       dt,
       roomId,
       propKind,
+      stageIndex = 0,
       eatStage,
       foodKind,
       dinnerVariantId = 'pumpkin_riceball',
@@ -3125,7 +3470,12 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     busGroup.visible = propKind === 'bus_cinema';
 
     // 5. Contextual 3D Clay Props Visibility & Animations
-    donutBed.visible = propKind === 'wakeup_bed' || isSleepInMasterBed;
+    donutBed.visible =
+      propKind === 'wakeup_bed' ||
+      propKind === 'bed_lotion' ||
+      propKind === 'bed_story' ||
+      propKind === 'bed_pretend' ||
+      isSleepInMasterBed;
     dressBasket.visible = propKind === 'dress_basket';
     foldedVestMesh.visible = propKind === 'dress_basket' && !wearsVest;
     washStand.visible =
@@ -3140,10 +3490,105 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       (propKind === 'wash_stand' ||
         propKind === 'toilet_wash' ||
         propKind === 'dinner_handwash' ||
-        propKind === 'dinner_rinse');
+        propKind === 'dinner_rinse' ||
+        propKind === 'bed_bath' ||
+        propKind === 'bed_bath_hair');
     toddlerPotty.visible = propKind === 'toilet_potty';
     entryProps.visible = propKind === 'shoes_entry';
     waitingCapMesh.visible = propKind === 'shoes_entry' && !wearsHat;
+
+    // 5b. Handcrafted Bedtime 3D Soft-Clay Props Visibility & Subtle Slow-Loop Animations
+    footbathGroup.visible = propKind === 'bed_footbath';
+    if (footbathGroup.visible) {
+      footbathSteamGroup.visible = stageIndex === 0;
+      footbathDryGroup.visible = stageIndex >= 1;
+      if (footbathSteamGroup.visible) {
+        footbathSteamPuffs.forEach((sp, idx) => {
+          const ph = (animClock * 0.36 + idx * 0.25) % 1;
+          sp.position.set(
+            Math.sin(animClock * 1.4 + idx * 1.7) * 0.04,
+            ph * 0.28,
+            Math.cos(animClock * 1.2 + idx) * 0.03
+          );
+          sp.scale.setScalar(Math.max(0.01, Math.sin(ph * Math.PI) * (0.75 + idx * 0.1)));
+        });
+      }
+    }
+
+    washBumGroup.visible = propKind === 'bed_wash_bum';
+    if (washBumGroup.visible) {
+      wbBubbles.visible = stageIndex === 0;
+      wbTowelMesh.visible = stageIndex >= 1;
+    }
+
+    const isTubBath = propKind === 'bed_bath' || propKind === 'bed_bath_hair';
+    bathtubGroup.visible = isTubBath;
+    if (isTubBath) {
+      const isHairWash = propKind === 'bed_bath_hair';
+      const isDryingStage = isHairWash ? stageIndex >= 2 : stageIndex >= 1;
+      bathFoamGroup.visible = !isDryingStage;
+      rubberDuck.visible = true;
+      rubberDuck.position.y = 0.42 + Math.sin(animClock * 2.1) * 0.016;
+      rubberDuck.rotation.y = Math.sin(animClock * 0.8) * 0.28;
+      showerMistGroup.visible = isHairWash ? stageIndex === 1 : stageIndex === 0;
+      if (showerMistGroup.visible) {
+        showerMistDrops.forEach((drop, idx) => {
+          const ph = (animClock * 1.25 + idx * 0.1) % 1;
+          const ringAngle = (idx / showerMistDrops.length) * Math.PI * 2;
+          const spread = 0.06 + ph * 0.16;
+          drop.position.set(
+            Math.cos(ringAngle) * spread + 0.12 * ph,
+            0.34 - ph * 0.86,
+            Math.sin(ringAngle) * spread + 0.16 * ph
+          );
+        });
+      }
+      shampooCapGroup.visible = !isTraveling && isHairWash && stageIndex === 0;
+      if (shampooCapGroup.visible) {
+        shampooCapGroup.position.y = 1.00 + Math.sin(animClock * 2.4) * 0.015;
+      }
+      earTowelMesh.visible = !isTraveling && isHairWash && stageIndex >= 2;
+      bathTowelMesh.visible = isDryingStage;
+    }
+
+    blowdryGroup.visible = propKind === 'bed_blowdry';
+    if (blowdryGroup.visible) {
+      const isDryPhase = stageIndex === 0;
+      dryerUnit.visible = isDryPhase;
+      windRingGroup.visible = !isTraveling && isDryPhase;
+      combUnit.visible = !isDryPhase;
+      if (isDryPhase) {
+        dryerUnit.rotation.z = Math.sin(animClock * 2.6) * 0.08;
+        windRings.forEach((ring, idx) => {
+          const ph = (animClock * 0.9 + idx * 0.33) % 1;
+          ring.position.set(-ph * 0.28, Math.sin(animClock * 3 + idx) * 0.025, 0);
+          ring.scale.setScalar(0.65 + ph * 0.65);
+        });
+      } else {
+        combUnit.position.y = 0.54 + Math.sin(animClock * 2.2) * 0.04;
+        combUnit.rotation.z = Math.sin(animClock * 2.2) * 0.18;
+      }
+    }
+
+    lotionGroup.visible = propKind === 'bed_lotion';
+    storybookGroup.visible = propKind === 'bed_story';
+    if (storybookGroup.visible) {
+      storybookGroup.position.y = 0.04 + Math.sin(animClock * 0.9) * 0.005;
+    }
+
+    pretendBearGroup.visible = propKind === 'bed_pretend';
+    if (pretendBearGroup.visible) {
+      const isTuckingBear = stageIndex >= 1;
+      if (isTuckingBear) {
+        plushBear.position.set(-0.34, 0.14, 0.24);
+        plushBear.rotation.set(-Math.PI * 0.48, 0.15, 0);
+        bearMiniBlanket.visible = true;
+      } else {
+        plushBear.position.set(-0.34, 0.12 + Math.abs(Math.sin(animClock * 1.4)) * 0.015, 0.24);
+        plushBear.rotation.set(0, 0.35 + Math.sin(animClock * 1.4) * 0.16, Math.sin(animClock * 1.4) * 0.12);
+        bearMiniBlanket.visible = false;
+      }
+    }
 
     // Dining food adapts cleanly to 3 daily breakfast sets OR 3 daily home-cooked dinner sets + 3 eating stages!
     const isDinnerDining = propKind === 'dinner_table';
@@ -3322,7 +3767,17 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     const worldBunnyMul = lerp(0.98, 1.32, overviewBoost);
 
     const inCushionOrPotty =
-      !isTraveling && (propKind === 'wakeup_bed' || propKind === 'toilet_potty' || isSleepInMasterBed);
+      !isTraveling &&
+      (propKind === 'wakeup_bed' ||
+        propKind === 'toilet_potty' ||
+        propKind === 'bed_footbath' ||
+        propKind === 'bed_bath' ||
+        propKind === 'bed_bath_hair' ||
+        propKind === 'bed_story' ||
+        propKind === 'bed_pretend' ||
+        isSleepInMasterBed);
+    const inTubLift =
+      !isTraveling && (propKind === 'bed_bath' || propKind === 'bed_bath_hair') ? 0.12 : 0;
     const isSeatedAtDiningChair =
       !isTraveling && (propKind === 'breakfast_table' || propKind === 'dinner_table');
     diningChairLift = lerp(
@@ -3334,6 +3789,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       curBunnyPos.x,
       curBunnyPos.y +
         (inCushionOrPotty ? 0.065 : 0) +
+        inTubLift +
         diningChairLift +
         (isTraveling ? hopLiftY : 0),
       curBunnyPos.z

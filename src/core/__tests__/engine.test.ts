@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ADVENTURE_STORIES,
   BREAKFAST_VARIANTS,
+  DEFAULT_BEDTIME_FLOW,
   DEFAULT_CHILD_NICKNAME,
   DEFAULT_DINNER_FLOW,
   DEFAULT_EVENTS,
@@ -20,6 +21,7 @@ import {
 } from '../defaults';
 import {
   adjustStarLedger,
+  normalizeBedtimeFlow,
   normalizeEvents,
   normalizeDinnerFlow,
   normalizeProfile,
@@ -780,5 +782,21 @@ describe('晚饭三步流程状态机与 1 颗星星奖励', () => {
 
     const real = createInitialDinnerSession('2026-04-18', false);
     expect(cycleRehearsalDinnerVariant(real)).toBe(real);
+  });
+
+  it('晚间洗漱配置规范化兜底倒置时段，新默认周末愿望目标星数随每周 24 星上限同步为 20/16/12', () => {
+    const norm = normalizeBedtimeFlow({
+      windowStartClock: '23:00',
+      windowEndClock: '19:00',
+      targetSleepClock: '18:00',
+      activityMin: 3,
+      bathMin: 14,
+    });
+    expect(norm.windowStartClock).toBe(DEFAULT_BEDTIME_FLOW.windowStartClock);
+    expect(norm.windowEndClock).toBe(DEFAULT_BEDTIME_FLOW.windowEndClock);
+    expect(norm.targetSleepClock).toBe(DEFAULT_BEDTIME_FLOW.targetSleepClock);
+    expect(norm.activityMin).toBe(6);
+    expect(norm.bathMin).toBe(14);
+    expect(DEFAULT_WISHES.map((w) => w.targetStars)).toEqual([20, 16, 12]);
   });
 });
