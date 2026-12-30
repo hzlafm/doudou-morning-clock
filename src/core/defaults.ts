@@ -508,7 +508,7 @@ export const DEFAULT_BEDTIME_EVENTS: EventDefinition[] = [
     stageCount: 2,
     actionButtonLabel: '我洗好啦',
     sceneId: 'bed_brush',
-    iconId: 'toothbrush_wash',
+    iconId: 'toothbrush_night',
     stageCaptions: [
       '乖乖兔踩上小脚凳捧好小牙刷，认认真真刷出柔和白泡沫…',
       '端起黄色漱口杯咕噜噜漱口，再用温水揉揉小脸擦干爽～',

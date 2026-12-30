@@ -76,6 +76,7 @@ export type EventIconId =
   | 'sun_wake'
   | 'cardigan_dress'
   | 'toothbrush_wash'
+  | 'toothbrush_night'
   | 'waterdrop_toilet'
   | 'porridge_breakfast'
   | 'backpack_shoes'

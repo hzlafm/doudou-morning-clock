@@ -275,6 +275,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     const guardedFiles = [
       'src/App.tsx',
       'src/components/SoftIcons.tsx',
+      'src/components/TaskBoardRow.tsx',
       'src/components/OnboardingModal.tsx',
       'src/components/ParentAdminModal.tsx',
       'src/core/defaults.ts',
@@ -962,5 +963,88 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
 
     expect(DEFAULT_CHILD_NICKNAME).toBe('柚柚');
     expect(normalizeProfile({}).childNickname).toBe('柚柚');
+  });
+
+  it('儿童看板图标清晰度与防误触双区分离守卫：19 枚 40x40 动作图、三看板复用 TaskBoardRow、大热区两步确认防误触', () => {
+    const iconsCode = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/SoftIcons.tsx'),
+      'utf8'
+    );
+    const expectedIconIds = [
+      'sun_wake',
+      'cardigan_dress',
+      'toothbrush_wash',
+      'toothbrush_night',
+      'waterdrop_toilet',
+      'porridge_breakfast',
+      'backpack_shoes',
+      'soap_handwash',
+      'bowl_dinner',
+      'cup_rinse',
+      'footbath_tub',
+      'bubbles_bum',
+      'bathtub_duck',
+      'shampoo_bath',
+      'hair_dryer',
+      'lotion_jar',
+      'storybook_night',
+      'plush_bear_play',
+      'moon_sleep',
+    ];
+    for (const id of expectedIconIds) {
+      expect(iconsCode, `SoftIcons.tsx 缺少事项图标 case '${id}'`).toContain(`case '${id}':`);
+    }
+    expect(iconsCode, '事项图标应统一使用 40x40 精细动作画布，避免小屏发糊').toContain(
+      'viewBox="0 0 40 40"'
+    );
+    expect(iconsCode, '上厕所图标应画成小马桶（带水箱/坐圈），禁止退回模糊水滴').toContain(
+      'Toilet seat rim'
+    );
+    expect(iconsCode, '泡脚图标应明确画出两只小脚丫伸入木桶，禁止退回空木桶').toContain(
+      'Two unmistakable chubby little feet'
+    );
+    expect(iconsCode, '洗手图标应明确画出水龙头与小手搓泡泡，禁止退回单块肥皂').toContain(
+      'Two little pink hands rubbing'
+    );
+
+    const rowCode = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/TaskBoardRow.tsx'),
+      'utf8'
+    );
+    expect(rowCode, 'TaskBoardRow 必须拆分为独立的左侧开始卡片与右侧完成按钮，禁止嵌套在同一按钮内').toContain(
+      'className={`task-start-card'
+    );
+    expect(rowCode, 'TaskBoardRow 必须提供独立的右侧快捷完成大按钮与两步确认防误触态').toContain(
+      'className={`task-done-btn ${isArmed'
+    );
+    expect(rowCode, 'TaskBoardRow 图标尺寸必须足够大（>=32px）便于不识字小朋友看图点击').toContain(
+      '<SoftEventIcon iconId={iconId} size={36} />'
+    );
+
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
+    expect(
+      (appCode.match(/<TaskBoardRow\b/g) ?? []).length,
+      '早起、晚饭、晚间洗漱三个看板必须全部统一复用 TaskBoardRow 防误触组件'
+    ).toBe(3);
+    expect(appCode, '看板必须维护两步确认状态 armedQuickDoneKey 防止误触直接完成').toContain(
+      'armedQuickDoneKey'
+    );
+    expect(appCode, '禁止回退到旧版挤在卡片内部的小字「已做好」按钮').not.toContain(
+      'pillow-quick-done-btn'
+    );
+
+    const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
+    expect(cssCode, '双区分离行必须留出明显物理缝隙防止串点误触').toMatch(
+      /\.soft-task-row\s*\{[^}]*gap:\s*10px/s
+    );
+    expect(cssCode, '右侧独立完成大按钮热区必须宽大好点（宽 82px、高 >= 70px）').toMatch(
+      /\.task-done-btn\s*\{[^}]*width:\s*82px[^}]*min-height:\s*70px/s
+    );
+    expect(cssCode, '看板图标底框必须放大到 52x52 保证图标清晰易懂').toMatch(
+      /\.pillow-icon-well\s*\{[^}]*width:\s*52px[^}]*height:\s*52px/s
+    );
+    expect(cssCode, '夜间模式下的右侧完成按钮必须使用高对比清晰配色').toContain(
+      '.theater-shell.is-night .task-done-btn'
+    );
   });
 });

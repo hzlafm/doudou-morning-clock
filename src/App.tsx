@@ -133,7 +133,6 @@ import {
   AlertCircleIcon,
   AudioStoryIcon,
   BackBoardIcon,
-  BoardDoneCheckIcon,
   BusBadgeIcon,
   ChevronRightIcon,
   MealNudgeIcon,
@@ -143,6 +142,7 @@ import {
   SoftEventIcon,
   SoftMusicNoteIcon,
 } from './components/SoftIcons';
+import { TaskBoardRow } from './components/TaskBoardRow';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ParentAdminModal } from './components/ParentAdminModal';
 import {
@@ -216,6 +216,7 @@ export const App: React.FC = () => {
   const [rewardPlaySecLeft, setRewardPlaySecLeft] = useState(0);
   const [rehearsalGuestId, setRehearsalGuestId] = useState<GardenGuestId>(DEFAULT_GARDEN_GUEST_ID);
   const [rehearsalReturnedHome, setRehearsalReturnedHome] = useState(false);
+  const [armedQuickDoneKey, setArmedQuickDoneKey] = useState<string | null>(null);
 
   const longPressTimerRef = useRef<number | null>(null);
   const homeToastTimerRef = useRef<number | null>(null);
@@ -843,6 +844,25 @@ export const App: React.FC = () => {
     });
   }, [loaded, showAdminModal, runningEventRunKey, isWakeupMusicEnabledForRun, runningEventPaused]);
 
+  useEffect(() => {
+    if (!armedQuickDoneKey) return;
+    const timer = window.setTimeout(() => {
+      setArmedQuickDoneKey(null);
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [armedQuickDoneKey]);
+
+  const anyBoardShowing =
+    (screenPhase === 'morning_active' && activeSession.status === 'board') ||
+    (screenPhase === 'dinner_active' && activeDinnerSession.status === 'board') ||
+    (screenPhase === 'bedtime_active' && activeBedtimeSession.status === 'board');
+
+  useEffect(() => {
+    if (!anyBoardShowing) {
+      setArmedQuickDoneKey(null);
+    }
+  }, [anyBoardShowing, screenPhase]);
+
   if (!loaded) {
     return (
       <div className="boot-splash-shell" role="status" aria-live="polite">
@@ -868,6 +888,7 @@ export const App: React.FC = () => {
   };
 
   const handleSelectEvent = (eventId: string, e?: React.MouseEvent<HTMLElement>) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
@@ -876,6 +897,7 @@ export const App: React.FC = () => {
   };
 
   const handleReturnToBoard = (e?: React.MouseEvent<HTMLElement>) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
@@ -895,6 +917,7 @@ export const App: React.FC = () => {
     mode: 'from_circle' | 'quick_swipe',
     e?: React.MouseEvent<HTMLElement>
   ) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'complete');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
@@ -943,6 +966,7 @@ export const App: React.FC = () => {
   };
 
   const handleSelectDinnerEvent = (eventId: string, e?: React.MouseEvent<HTMLElement>) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = selectDinnerEvent(activeDinnerSession, eventId, dinnerFlow, effectiveNowMs, events);
@@ -950,6 +974,7 @@ export const App: React.FC = () => {
   };
 
   const handleReturnToDinnerBoard = (e?: React.MouseEvent<HTMLElement>) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     const next = returnToDinnerBoard(activeDinnerSession, effectiveNowMs);
@@ -968,6 +993,7 @@ export const App: React.FC = () => {
     mode: 'from_circle' | 'quick_swipe',
     e?: React.MouseEvent<HTMLElement>
   ) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'complete');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = completeDinnerEvent(
@@ -1021,6 +1047,7 @@ export const App: React.FC = () => {
   };
 
   const handleSelectBedtimeEvent = (eventId: string, e?: React.MouseEvent<HTMLElement>) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = selectBedtimeEvent(activeBedtimeSession, eventId, bedtimeFlow, effectiveNowMs, events);
@@ -1028,6 +1055,7 @@ export const App: React.FC = () => {
   };
 
   const handleReturnToBedtimeBoard = (e?: React.MouseEvent<HTMLElement>) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     const next = returnToBedtimeBoard(activeBedtimeSession, effectiveNowMs);
@@ -1046,6 +1074,7 @@ export const App: React.FC = () => {
     mode: 'from_circle' | 'quick_swipe',
     e?: React.MouseEvent<HTMLElement>
   ) => {
+    setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'complete');
     soundPlayer.unlockAudioOnUserGesture();
     const tr = completeBedtimeEvent(
@@ -1869,7 +1898,7 @@ export const App: React.FC = () => {
                   )}
                 </div>
                 <div className="board-subheading">
-                  点卡片陪乖乖兔一起做，顺手做完的点右边「已做好」
+                  点左边大图标陪乖乖兔一起做，做完的连点两下右边大勾
                 </div>
                 {requiredFlowItems.length > 0 && (
                   <div className="board-progress-bar" aria-hidden="true">
@@ -1909,87 +1938,38 @@ export const App: React.FC = () => {
                       ev.role === 'required' && activeSession.completedRequiredIds.includes(ev.id);
                     const isSkipped =
                       ev.role === 'required' && activeSession.parentSkippedRequiredIds.includes(ev.id);
-                    const isDone = isCompleted || isSkipped;
                     const isLockedLast = item.position === 'fixed_last' && !allNonLastRequiredDone;
                     const pausedInfo = activeSession.pausedProgressMap[ev.id];
                     const onDemandCount = activeSession.onDemandRunCount[ev.id] ?? 0;
+                    const armKey = `morning:${ev.id}`;
+                    const subtitle = isCompleted
+                      ? '做完啦'
+                      : isSkipped
+                      ? '今天已由家长跳过'
+                      : isLockedLast
+                      ? '前面做完后解锁出发'
+                      : pausedInfo
+                      ? '进行了一半 · 点此继续'
+                      : ev.role === 'on_demand'
+                      ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
+                      : `预计 ${ev.plannedMin} 分钟`;
 
                     return (
-                      <div
+                      <TaskBoardRow
                         key={ev.id}
-                        className={`soft-task-pillow ${isCompleted ? 'is-done' : ''} ${
-                          isSkipped ? 'is-skipped' : ''
-                        } ${isLockedLast ? 'is-locked' : ''} ${
-                          !isDone && !isLockedLast && pausedInfo ? 'is-paused-task' : ''
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          className="pillow-main-btn"
-                          disabled={isDone || isLockedLast}
-                          onClick={(e) => handleSelectEvent(ev.id, e)}
-                        >
-                          <div className={`pillow-icon-well tone-${ev.iconId}`}>
-                            <SoftEventIcon iconId={ev.iconId} size={24} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div className="pillow-title">{ev.title}</div>
-                            <div
-                              className={`pillow-sub ${
-                                !isDone && !isLockedLast && pausedInfo ? 'is-paused-sub' : ''
-                              }`}
-                            >
-                              {isCompleted
-                                ? '做完啦'
-                                : isSkipped
-                                ? '今天已由家长跳过'
-                                : isLockedLast
-                                ? '前面做完后解锁出发'
-                                : pausedInfo
-                                ? '进行了一半 · 点此继续'
-                                : ev.role === 'on_demand'
-                                ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
-                                : `预计 ${ev.plannedMin} 分钟`}
-                            </div>
-                          </div>
-                        </button>
-
-                        {isCompleted && (
-                          <div className="board-status-badge done-badge" aria-label="已完成">
-                            <BoardDoneCheckIcon size={18} />
-                            <span>已完成</span>
-                          </div>
-                        )}
-
-                        {isSkipped && (
-                          <div className="board-status-badge skipped-badge" aria-label="已跳过">
-                            <span>已跳过</span>
-                          </div>
-                        )}
-
-                        {!isDone && isLockedLast && (
-                          <div className="board-status-badge locked-badge" aria-label="未解锁">
-                            <MinimalLockIcon size={13} />
-                            <span>未解锁</span>
-                          </div>
-                        )}
-
-                        {!isDone && !isLockedLast && ev.role === 'required' && (
-                          <button
-                            type="button"
-                            className="pillow-quick-done-btn"
-                            onClick={(e) => handleCompleteEvent(ev.id, 'quick_swipe', e)}
-                          >
-                            已做好
-                          </button>
-                        )}
-
-                        {!isDone && !isLockedLast && ev.role === 'on_demand' && (
-                          <span className="pillow-chevron-hint" aria-hidden="true">
-                            <ChevronRightIcon size={16} />
-                          </span>
-                        )}
-                      </div>
+                        iconId={ev.iconId}
+                        title={ev.title}
+                        subtitle={subtitle}
+                        isCompleted={isCompleted}
+                        isSkipped={isSkipped}
+                        isLocked={isLockedLast}
+                        isPaused={Boolean(pausedInfo)}
+                        isOnDemand={ev.role === 'on_demand'}
+                        isArmed={armedQuickDoneKey === armKey}
+                        onStart={(e) => handleSelectEvent(ev.id, e)}
+                        onQuickDoneArm={() => setArmedQuickDoneKey(armKey)}
+                        onQuickDoneConfirm={(e) => handleCompleteEvent(ev.id, 'quick_swipe', e)}
+                      />
                     );
                   })}
                 </div>
@@ -2085,7 +2065,7 @@ export const App: React.FC = () => {
                         className="soft-fabric-tag toilet-tag"
                         onClick={(e) => handleSelectEvent('toilet', e)}
                       >
-                        <SoftEventIcon iconId="waterdrop_toilet" size={15} />
+                        <SoftEventIcon iconId="waterdrop_toilet" size={18} />
                         <span>去上厕所</span>
                       </button>
                     )}
@@ -2153,7 +2133,7 @@ export const App: React.FC = () => {
                   </svg>
                   <div className="dial-inner-content">
                     <div className="dial-icon-holder">
-                      <SoftEventIcon iconId={currentEventDef.iconId} size={30} />
+                      <SoftEventIcon iconId={currentEventDef.iconId} size={38} />
                     </div>
                     <div className="dial-title">{currentEventDef.title}</div>
                     <div className="dial-sub">{dialSubText}</div>
@@ -2252,7 +2232,7 @@ export const App: React.FC = () => {
                   <span className="board-progress-count">已完成 {doneDinnerCount} / 3</span>
                 </div>
                 <div className="board-subheading">
-                  按顺序洗手、专心吃晚饭、饭后漱口，全部做完奖励 1 颗星星
+                  按顺序洗手、吃晚饭、漱口；做完的连点两下右边大勾
                 </div>
                 <div className="board-progress-bar" aria-hidden="true">
                   <div className="board-progress-bar-fill" style={{ width: `${dinnerPct}%` }} />
@@ -2280,88 +2260,41 @@ export const App: React.FC = () => {
                   const isLocked = !isDone && !isDinnerStepUnlocked(activeDinnerSession, ev.id);
                   const pausedInfo = activeDinnerSession.pausedProgressMap[ev.id];
                   const onDemandCount = activeDinnerSession.onDemandRunCount[ev.id] ?? 0;
+                  const armKey = `dinner:${ev.id}`;
 
                   const lockedHint =
                     ev.id === 'dinner_eat'
                       ? '先完成饭前洗手后解锁'
                       : '吃完晚饭后解锁漱口领星';
 
+                  const subtitle = isCompleted
+                    ? '做完啦'
+                    : isSkipped
+                    ? '今晚已由家长跳过'
+                    : isLocked
+                    ? lockedHint
+                    : pausedInfo
+                    ? '进行了一半 · 点此继续'
+                    : ev.role === 'on_demand'
+                    ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
+                    : `参考 ${ev.plannedMin} 分钟`;
+
                   return (
-                    <div
+                    <TaskBoardRow
                       key={ev.id}
-                      className={`soft-task-pillow ${isCompleted ? 'is-done' : ''} ${
-                        isSkipped ? 'is-skipped' : ''
-                      } ${isLocked ? 'is-locked' : ''} ${
-                        !isDone && !isLocked && pausedInfo ? 'is-paused-task' : ''
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        className="pillow-main-btn"
-                        disabled={isDone || isLocked}
-                        onClick={(e) => handleSelectDinnerEvent(ev.id, e)}
-                      >
-                        <div className={`pillow-icon-well tone-${ev.iconId}`}>
-                          <SoftEventIcon iconId={ev.iconId} size={24} />
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="pillow-title">{ev.title}</div>
-                          <div
-                            className={`pillow-sub ${
-                              !isDone && !isLocked && pausedInfo ? 'is-paused-sub' : ''
-                            }`}
-                          >
-                            {isCompleted
-                              ? '做完啦'
-                              : isSkipped
-                              ? '今晚已由家长跳过'
-                              : isLocked
-                              ? lockedHint
-                              : pausedInfo
-                              ? '进行了一半 · 点此继续'
-                              : ev.role === 'on_demand'
-                              ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
-                              : `参考 ${ev.plannedMin} 分钟`}
-                          </div>
-                        </div>
-                      </button>
-
-                      {isCompleted && (
-                        <div className="board-status-badge done-badge" aria-label="已完成">
-                          <BoardDoneCheckIcon size={18} />
-                          <span>已完成</span>
-                        </div>
-                      )}
-
-                      {isSkipped && (
-                        <div className="board-status-badge skipped-badge" aria-label="已跳过">
-                          <span>已跳过</span>
-                        </div>
-                      )}
-
-                      {!isDone && isLocked && (
-                        <div className="board-status-badge locked-badge" aria-label="未解锁">
-                          <MinimalLockIcon size={13} />
-                          <span>未解锁</span>
-                        </div>
-                      )}
-
-                      {!isDone && !isLocked && ev.role === 'required' && (
-                        <button
-                          type="button"
-                          className="pillow-quick-done-btn"
-                          onClick={(e) => handleCompleteDinnerEvent(ev.id, 'quick_swipe', e)}
-                        >
-                          已做好
-                        </button>
-                      )}
-
-                      {!isDone && !isLocked && ev.role === 'on_demand' && (
-                        <span className="pillow-chevron-hint" aria-hidden="true">
-                          <ChevronRightIcon size={16} />
-                        </span>
-                      )}
-                    </div>
+                      iconId={ev.iconId}
+                      title={ev.title}
+                      subtitle={subtitle}
+                      isCompleted={isCompleted}
+                      isSkipped={isSkipped}
+                      isLocked={isLocked}
+                      isPaused={Boolean(pausedInfo)}
+                      isOnDemand={ev.role === 'on_demand'}
+                      isArmed={armedQuickDoneKey === armKey}
+                      onStart={(e) => handleSelectDinnerEvent(ev.id, e)}
+                      onQuickDoneArm={() => setArmedQuickDoneKey(armKey)}
+                      onQuickDoneConfirm={(e) => handleCompleteDinnerEvent(ev.id, 'quick_swipe', e)}
+                    />
                   );
                 })}
               </div>
@@ -2461,7 +2394,7 @@ export const App: React.FC = () => {
                         className="soft-fabric-tag toilet-tag"
                         onClick={(e) => handleSelectDinnerEvent('toilet', e)}
                       >
-                        <SoftEventIcon iconId="waterdrop_toilet" size={15} />
+                        <SoftEventIcon iconId="waterdrop_toilet" size={18} />
                         <span>去上厕所</span>
                       </button>
                     )}
@@ -2527,7 +2460,7 @@ export const App: React.FC = () => {
                   </svg>
                   <div className="dial-inner-content">
                     <div className="dial-icon-holder">
-                      <SoftEventIcon iconId={dinnerCurrentEventDef.iconId} size={30} />
+                      <SoftEventIcon iconId={dinnerCurrentEventDef.iconId} size={38} />
                     </div>
                     <div className="dial-title">{dinnerCurrentEventDef.title}</div>
                     <div className="dial-sub">{dialSubText}</div>
@@ -2653,7 +2586,7 @@ export const App: React.FC = () => {
                         onClick={(e) => handleSelectBedtimeEvent(actId, e)}
                       >
                         <div className={`pillow-icon-well tone-${ev.iconId}`}>
-                          <SoftEventIcon iconId={ev.iconId} size={26} />
+                          <SoftEventIcon iconId={ev.iconId} size={36} />
                         </div>
                         <div className="bedtime-mode-btn-body">
                           <div className="pillow-title">{ev.title}</div>
@@ -2683,7 +2616,7 @@ export const App: React.FC = () => {
                   </span>
                 </div>
                 <div className="board-subheading">
-                  洗漱不限先后顺序，卫生间顺手做完的点右边「已做好」
+                  洗漱不限先后顺序，卫生间做完的连点两下右边大勾
                 </div>
                 <div className="board-progress-bar" aria-hidden="true">
                   <div className="board-progress-bar-fill" style={{ width: `${washPct}%` }} />
@@ -2707,71 +2640,36 @@ export const App: React.FC = () => {
                     ev.role === 'required' && activeBedtimeSession.completedRequiredIds.includes(ev.id);
                   const isSkipped =
                     ev.role === 'required' && activeBedtimeSession.parentSkippedRequiredIds.includes(ev.id);
-                  const isDone = isCompleted || isSkipped;
                   const pausedInfo = activeBedtimeSession.pausedProgressMap[ev.id];
                   const onDemandCount = activeBedtimeSession.onDemandRunCount[ev.id] ?? 0;
+                  const armKey = `bedtime:${ev.id}`;
+
+                  const subtitle = isCompleted
+                    ? '洗好啦'
+                    : isSkipped
+                    ? '今晚已由家长跳过'
+                    : pausedInfo
+                    ? '进行了一半 · 点此继续'
+                    : ev.role === 'on_demand'
+                    ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
+                    : `参考 ${ev.plannedMin} 分钟`;
 
                   return (
-                    <div
+                    <TaskBoardRow
                       key={ev.id}
-                      className={`soft-task-pillow ${isCompleted ? 'is-done' : ''} ${
-                        isSkipped ? 'is-skipped' : ''
-                      } ${!isDone && pausedInfo ? 'is-paused-task' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className="pillow-main-btn"
-                        disabled={isDone}
-                        onClick={(e) => handleSelectBedtimeEvent(ev.id, e)}
-                      >
-                        <div className={`pillow-icon-well tone-${ev.iconId}`}>
-                          <SoftEventIcon iconId={ev.iconId} size={24} />
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="pillow-title">{ev.title}</div>
-                          <div className={`pillow-sub ${!isDone && pausedInfo ? 'is-paused-sub' : ''}`}>
-                            {isCompleted
-                              ? '洗好啦'
-                              : isSkipped
-                              ? '今晚已由家长跳过'
-                              : pausedInfo
-                              ? '进行了一半 · 点此继续'
-                              : ev.role === 'on_demand'
-                              ? `按需随时点${onDemandCount > 0 ? ` · 已去 ${onDemandCount} 次` : ''}`
-                              : `参考 ${ev.plannedMin} 分钟`}
-                          </div>
-                        </div>
-                      </button>
-
-                      {isCompleted && (
-                        <div className="board-status-badge done-badge" aria-label="已完成">
-                          <BoardDoneCheckIcon size={18} />
-                          <span>已完成</span>
-                        </div>
-                      )}
-
-                      {isSkipped && (
-                        <div className="board-status-badge skipped-badge" aria-label="已跳过">
-                          <span>已跳过</span>
-                        </div>
-                      )}
-
-                      {!isDone && ev.role === 'required' && (
-                        <button
-                          type="button"
-                          className="pillow-quick-done-btn"
-                          onClick={(e) => handleCompleteBedtimeEvent(ev.id, 'quick_swipe', e)}
-                        >
-                          已做好
-                        </button>
-                      )}
-
-                      {!isDone && ev.role === 'on_demand' && (
-                        <span className="pillow-chevron-hint" aria-hidden="true">
-                          <ChevronRightIcon size={16} />
-                        </span>
-                      )}
-                    </div>
+                      iconId={ev.iconId}
+                      title={ev.title}
+                      subtitle={subtitle}
+                      isCompleted={isCompleted}
+                      isSkipped={isSkipped}
+                      isLocked={false}
+                      isPaused={Boolean(pausedInfo)}
+                      isOnDemand={ev.role === 'on_demand'}
+                      isArmed={armedQuickDoneKey === armKey}
+                      onStart={(e) => handleSelectBedtimeEvent(ev.id, e)}
+                      onQuickDoneArm={() => setArmedQuickDoneKey(armKey)}
+                      onQuickDoneConfirm={(e) => handleCompleteBedtimeEvent(ev.id, 'quick_swipe', e)}
+                    />
                   );
                 })}
               </div>
@@ -2883,7 +2781,7 @@ export const App: React.FC = () => {
                         className="soft-fabric-tag toilet-tag"
                         onClick={(e) => handleSelectBedtimeEvent('toilet', e)}
                       >
-                        <SoftEventIcon iconId="waterdrop_toilet" size={15} />
+                        <SoftEventIcon iconId="waterdrop_toilet" size={18} />
                         <span>去上厕所</span>
                       </button>
                     )}
@@ -2947,7 +2845,7 @@ export const App: React.FC = () => {
                   </svg>
                   <div className="dial-inner-content">
                     <div className="dial-icon-holder">
-                      <SoftEventIcon iconId={bedtimeCurrentEventDef.iconId} size={30} />
+                      <SoftEventIcon iconId={bedtimeCurrentEventDef.iconId} size={38} />
                     </div>
                     <div className="dial-title">{bedtimeCurrentEventDef.title}</div>
                     <div className="dial-sub">{dialSubText}</div>
@@ -3444,7 +3342,7 @@ export const App: React.FC = () => {
                       onClick={(e) => handleStartBedtime(m.id, e)}
                     >
                       <div className={`pillow-icon-well tone-${m.iconId}`}>
-                        <SoftEventIcon iconId={m.iconId} size={23} />
+                        <SoftEventIcon iconId={m.iconId} size={34} />
                       </div>
                       <div className="bedtime-mode-btn-body">
                         <span className="bedtime-mode-btn-title">{m.label}</span>
