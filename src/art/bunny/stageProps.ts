@@ -22,8 +22,20 @@ export type PropSceneKind =
   | 'toilet_potty'
   | 'toilet_wash'
   | 'breakfast_table'
+  | 'dinner_handwash'
+  | 'dinner_table'
+  | 'dinner_rinse'
   | 'shoes_entry'
-  | 'bus_cinema';
+  | 'bus_cinema'
+  | 'walk_to_school'
+  | 'bed_footbath'
+  | 'bed_wash_bum'
+  | 'bed_bath'
+  | 'bed_bath_hair'
+  | 'bed_blowdry'
+  | 'bed_lotion'
+  | 'bed_story'
+  | 'bed_pretend';
 
 export interface ScenePropLayer {
   depth: number;
@@ -142,7 +154,16 @@ export function drawStageBackground(
   const stageSpan = isPortrait ? w : Math.max(300, visibleW);
   const isShortLandscape = !isPortrait && h <= 500;
   const isBathroom =
-    propKind === 'wash_stand' || propKind === 'toilet_potty' || propKind === 'toilet_wash';
+    propKind === 'wash_stand' ||
+    propKind === 'toilet_potty' ||
+    propKind === 'toilet_wash' ||
+    propKind === 'dinner_handwash' ||
+    propKind === 'dinner_rinse' ||
+    propKind === 'bed_footbath' ||
+    propKind === 'bed_wash_bum' ||
+    propKind === 'bed_bath' ||
+    propKind === 'bed_bath_hair' ||
+    propKind === 'bed_blowdry';
   const floorY = Math.round(stageY - (isPortrait ? 6 : 10));
   const wainH = isPortrait ? Math.min(54, h * 0.08) : isShortLandscape ? 46 : Math.round(clamp(h * 0.145, 76, 122));
   const wainY = floorY - wainH;
@@ -1252,7 +1273,7 @@ export function buildSceneProps(opts: BuildPropsOptions): ScenePropLayer[] {
         ctx.restore();
       },
     });
-  } else if (kind === 'wash_stand') {
+  } else if (kind === 'wash_stand' || kind === 'dinner_handwash' || kind === 'dinner_rinse') {
     const w2 = project(rotY3(45, 0, 11, 0));
     props.push({
       depth: w2.depth,
@@ -1482,7 +1503,7 @@ export function buildSceneProps(opts: BuildPropsOptions): ScenePropLayer[] {
         ctx.restore();
       },
     });
-  } else if (kind === 'breakfast_table') {
+  } else if (kind === 'breakfast_table' || kind === 'dinner_table') {
     const tbl2 = project(rotY3(-38, 0, 26, 0));
     props.push({
       depth: tbl2.depth + 2,

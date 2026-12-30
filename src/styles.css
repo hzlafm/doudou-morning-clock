@@ -230,7 +230,28 @@ body,
   border-color: rgba(255, 255, 255, 0.28);
 }
 
-/* Full-Bleed Pure-Vector 3D Live Doudou Bunny Theater Stage */
+.theater-shell.is-night .hud-capsule {
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Modals keep warm paper surfaces at night, so restore crisp dark ink & warm borders */
+.theater-shell.is-night .modal-box {
+  --text-primary: #372820;
+  --text-secondary: #6e5b4f;
+  --text-soft: #927e71;
+  --surface-panel: rgba(255, 252, 247, 0.94);
+  --surface-card: #ffffff;
+  --surface-subtle: #faf4ec;
+  --surface-muted: #f2e9dd;
+  --border-subtle: rgba(168, 137, 106, 0.2);
+  --border-default: rgba(160, 128, 96, 0.3);
+  --border-strong: rgba(140, 108, 78, 0.44);
+  --glass-border: rgba(255, 255, 255, 0.84);
+  color: var(--text-primary);
+  color-scheme: light;
+}
+
+/* Full-Bleed Soft-Clay 3D Real-Home Dollhouse + Live Doudou Bunny Theater Stage */
 .bunny-stage-bg {
   position: absolute;
   inset: 0;
@@ -238,10 +259,15 @@ body,
   height: 100%;
   display: block;
   z-index: 0;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
 }
 
-/* Strictly unlock pointer interaction ONLY during the 2-minute afternoon on-time reward */
+.bunny-stage-bg:active {
+  cursor: grabbing;
+}
+
 .bunny-stage-bg.is-reward-play {
   pointer-events: auto;
   cursor: grab;
@@ -252,7 +278,7 @@ body,
   cursor: grabbing;
 }
 
-/* Foreground overlay lets Doudou Bunny hop directly onto clicked buttons above the frosted island */
+/* Foreground overlay renders luminous starlight couriers & storybook celebration emblems cleanly above the frosted island */
 .bunny-stage-overlay {
   position: fixed;
   inset: 0;
@@ -584,39 +610,6 @@ body,
   background: var(--rose-600);
 }
 
-/* Optional Home Real Reference Photo Floating Polaroid on Left Stage */
-.floating-ref-polaroid {
-  position: absolute;
-  left: 24px;
-  bottom: 22px;
-  width: 138px;
-  padding: 7px 7px 26px;
-  border-radius: var(--radius-md);
-  background: #fffdf9;
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-md);
-  transform: rotate(-2deg);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.floating-ref-polaroid img {
-  width: 100%;
-  height: 104px;
-  object-fit: cover;
-  border-radius: 10px;
-  display: block;
-}
-
-.floating-ref-caption {
-  position: absolute;
-  bottom: 6px;
-  inset-inline: 0;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-secondary);
-}
 
 /* =========================================================
    RIGHT WARM-PAPER FLOATING OPERATION ISLAND
@@ -1335,7 +1328,6 @@ body,
 .pillow-icon-well.tone-waterdrop_toilet { background: #e6f4fb; }
 .pillow-icon-well.tone-porridge_breakfast { background: #e8f6ed; }
 .pillow-icon-well.tone-backpack_shoes { background: #fff0da; }
-.pillow-icon-well.tone-sparkle_custom { background: #fdeef3; }
 
 .pillow-title {
   font-size: 16px;
@@ -1657,15 +1649,6 @@ body,
   flex-shrink: 0;
 }
 
-.step-optional-tag {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-soft);
-  background: var(--surface-muted);
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-}
-
 /* Unified Section Surface Card inside Modals */
 .ui-section-card {
   padding: 15px 16px;
@@ -1735,23 +1718,6 @@ body,
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-}
-
-.admin-time-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 12px;
-}
-
-.custom-edit-panel {
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
 }
 
 .form-row {
@@ -1842,35 +1808,6 @@ body,
   box-shadow: none;
 }
 
-.btn-secondary.has-custom-audio {
-  background: var(--sage-50);
-  border-color: var(--sage-200);
-  color: var(--sage-700);
-}
-
-.btn-secondary.is-recording-btn {
-  background: var(--rose-50);
-  border-color: var(--rose-500);
-  color: var(--rose-700);
-}
-
-.btn-secondary.is-disabled-label {
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-.btn-secondary.is-playing-chip {
-  background: var(--sage-100);
-  border-color: var(--sage-500);
-  color: var(--sage-700);
-}
-
-.btn-secondary.is-selected-chip {
-  border-color: var(--rose-500);
-  background: var(--rose-50);
-  color: var(--rose-700);
-}
-
 .btn-primary-sm {
   height: 38px;
   display: inline-flex;
@@ -1946,54 +1883,17 @@ body,
   background: #ffe3df;
 }
 
-/* Badges inside Admin */
-.custom-audio-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--sage-50);
-  border: 1px solid var(--sage-200);
+.btn-mini.is-playing-mini {
+  background: var(--sage-100);
+  border-color: var(--sage-500);
   color: var(--sage-700);
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
 }
 
-.event-music-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 210px;
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.event-music-badge.is-builtin {
-  background: var(--amber-50);
-  border: 1px solid var(--amber-200);
-  color: var(--amber-700);
-}
-
-.event-music-badge.is-custom {
-  background: var(--sky-50);
-  border: 1px solid var(--sky-200);
-  color: var(--sky-700);
-}
-
-.event-music-badge-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* Admin Cards & Collapsible Sections */
 .admin-event-card {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 13px 15px;
+  padding: 12px 14px;
   background: #ffffff;
   box-shadow: var(--shadow-xs);
   transition: border-color 150ms ease, opacity 150ms ease;
@@ -2004,36 +1904,88 @@ body,
   opacity: 0.68;
 }
 
-.admin-event-music-row {
+.admin-wakeup-music-row {
   margin-top: 10px;
-  padding-top: 10px;
+  padding-top: 9px;
   border-top: 1px dashed var(--border-default);
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.admin-event-music-meta {
+.admin-inline-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.admin-checkbox-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.admin-collapse-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.admin-collapse-summary {
+  padding: 11px 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-collapse-body {
+  padding: 0 14px 12px;
+}
+
+.admin-wish-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  flex-wrap: wrap;
 }
 
-.admin-event-music-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.schedule-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
-.admin-event-music-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.schedule-status-pill.is-school {
+  background: var(--sage-100);
+  color: var(--sage-700);
+}
+
+.schedule-status-pill.is-rest {
+  background: var(--amber-100);
+  color: var(--amber-700);
 }
 
 /* Bunny 4-Coat Pill Swatch Selector */
@@ -2168,31 +2120,6 @@ body,
   font-weight: 500;
   color: var(--text-secondary);
   line-height: 1.45;
-}
-
-.voice-pack-pill-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.voice-pack-pill {
-  border: 1px solid var(--sage-200);
-  background: #ffffff;
-  color: var(--sage-700);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-
-.voice-pack-pill.is-active {
-  border-color: var(--sage-500);
-  background: var(--sage-500);
-  color: #ffffff;
 }
 
 .date-chip {
@@ -2385,16 +2312,19 @@ body,
     gap: 10px;
   }
 
-  .floating-ref-polaroid {
-    left: 12px;
-    bottom: auto;
-    top: 64px;
-    width: 96px;
-    padding: 5px 5px 18px;
+  .island-phase-stage {
+    flex: 1 0 auto;
+    gap: 8px;
   }
 
-  .floating-ref-polaroid img {
-    height: 70px;
+  .quilted-dial-center {
+    gap: 8px;
+  }
+
+  .hero-icon-badge {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
   }
 }
 
@@ -2502,10 +2432,19 @@ body,
   }
 
   .modal-grid-2,
-  .admin-time-grid,
-  .custom-edit-panel,
   .voice-pack-grid {
     grid-template-columns: 1fr;
+  }
+
+  .tabs-bar {
+    gap: 2px;
+  }
+
+  .tab-btn {
+    padding: 7px 8px;
+    font-size: 12px;
+    flex: 1;
+    text-align: center;
   }
 }
 
@@ -2684,6 +2623,11 @@ body,
     font-size: 11px;
   }
 
+  .meal-nudge-btn {
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+
   .hero-icon-badge {
     width: 46px;
     height: 46px;
@@ -2757,5 +2701,543 @@ body,
 
   .modal-scroll-body.admin-scroll-body {
     padding: 10px 16px 14px;
+  }
+}
+
+/* =========================================================
+   DINNER 3-STEP FLOW & MANUAL MEAL FOCUS NUDGE BUTTON
+   ========================================================= */
+.pillow-icon-well.tone-soap_handwash {
+  background: #e9f6fc;
+}
+
+.pillow-icon-well.tone-bowl_dinner {
+  background: #fef1e6;
+}
+
+.pillow-icon-well.tone-cup_rinse {
+  background: #fef7df;
+}
+
+.meal-nudge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid #e7b57a;
+  background: linear-gradient(180deg, #fffaf0 0%, #fcebd1 100%);
+  color: #9b5816;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(176, 108, 36, 0.12);
+  transition: transform 130ms var(--ease-out), filter 140ms ease, opacity 160ms ease;
+}
+
+.meal-nudge-btn:hover:not(:disabled) {
+  filter: brightness(0.98);
+  transform: translateY(-1px);
+}
+
+.meal-nudge-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.meal-nudge-btn.is-cooling,
+.meal-nudge-btn:disabled {
+  cursor: default;
+  opacity: 0.68;
+  border-color: var(--border-default);
+  background: var(--surface-subtle);
+  color: var(--text-soft);
+  box-shadow: none;
+}
+
+.tactile-silicone-btn.dinner-start-btn {
+  background: linear-gradient(180deg, #f3a15c 0%, #e17e39 100%);
+  box-shadow:
+    0 6px 0 #b85e22,
+    0 12px 24px rgba(196, 102, 34, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.42);
+}
+
+.tactile-silicone-btn.dinner-start-btn:active {
+  box-shadow:
+    0 2px 0 #b85e22,
+    0 6px 14px rgba(196, 102, 34, 0.24),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.dinner-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-color: #e9bc8a;
+  background: linear-gradient(180deg, #fffaf2 0%, #fdf0de 100%);
+  color: #9e5619;
+  font-weight: 800;
+}
+
+.dinner-done-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: #eef8f1;
+  border: 1px solid #c5e6d0;
+  color: #2c7849;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.routine-segment-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.routine-segment-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: calc(var(--radius-md) - 3px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.routine-segment-btn.is-active {
+  background: #ffffff;
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  box-shadow: 0 2px 6px rgba(72, 46, 24, 0.08);
+}
+
+/* Night mode readable meal nudge button if eating past 20:00 */
+.theater-shell.is-night .dinner-secondary-btn {
+  background: rgba(255, 244, 224, 0.14);
+  border-color: rgba(244, 196, 134, 0.36);
+  color: #ffe3b8;
+}
+
+/* =========================================================
+   BEDTIME WASH-UP & SLEEP FLOW + EYE-FRIENDLY NIGHT SURFACES
+   ========================================================= */
+.pillow-icon-well.tone-footbath_tub {
+  background: #fef2e1;
+}
+
+.pillow-icon-well.tone-bubbles_bum {
+  background: #fdf0ec;
+}
+
+.pillow-icon-well.tone-bathtub_duck {
+  background: #eaf6fd;
+}
+
+.pillow-icon-well.tone-shampoo_bath {
+  background: #e9f5fc;
+}
+
+.pillow-icon-well.tone-hair_dryer {
+  background: #feeef3;
+}
+
+.pillow-icon-well.tone-lotion_jar {
+  background: #fff3e5;
+}
+
+.pillow-icon-well.tone-storybook_night {
+  background: #f3effc;
+}
+
+.pillow-icon-well.tone-plush_bear_play {
+  background: #fdf3e7;
+}
+
+.pillow-icon-well.tone-moon_sleep {
+  background: #f4effc;
+}
+
+.tactile-silicone-btn.bedtime-btn {
+  background: linear-gradient(180deg, #6d78b8 0%, #525d9e 100%);
+  box-shadow:
+    0 5px 0 #394278,
+    0 12px 24px rgba(52, 60, 114, 0.32),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34);
+}
+
+.tactile-silicone-btn.bedtime-btn:active:not(:disabled) {
+  box-shadow:
+    0 2px 0 #394278,
+    0 5px 12px rgba(52, 60, 114, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.bedtime-mode-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bedtime-mode-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid rgba(114, 126, 190, 0.32);
+  background: linear-gradient(180deg, #f9f8ff 0%, #f1effc 100%);
+  color: #32375a;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(64, 72, 124, 0.1);
+  transition: transform 120ms var(--ease-out), border-color 140ms ease, background 140ms ease;
+}
+
+.bedtime-mode-btn:hover {
+  border-color: rgba(114, 126, 190, 0.56);
+  transform: translateY(-1px);
+}
+
+.bedtime-mode-btn:active {
+  transform: scale(0.985);
+}
+
+.bedtime-mode-btn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.bedtime-mode-btn-title {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.bedtime-mode-btn-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bedtime-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-color: rgba(114, 126, 190, 0.42);
+  background: linear-gradient(180deg, #f9f8ff 0%, #efedfb 100%);
+  color: #444d84;
+  font-weight: 800;
+}
+
+.bedtime-done-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(114, 126, 190, 0.14);
+  border: 1px solid rgba(114, 126, 190, 0.34);
+  color: #46508a;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.bedtime-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.bedtime-choice-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid rgba(124, 136, 198, 0.36);
+  background: linear-gradient(180deg, #fbfaff 0%, #f1effc 100%);
+  color: #303658;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 130ms var(--ease-out), border-color 140ms ease;
+}
+
+.bedtime-choice-card:hover {
+  border-color: rgba(112, 126, 196, 0.65);
+  transform: translateY(-1px);
+}
+
+.bedtime-choice-card:active {
+  transform: scale(0.985);
+}
+
+.bedtime-auto-sleep-note {
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  background: rgba(124, 136, 198, 0.12);
+  border: 1px solid rgba(124, 136, 198, 0.28);
+  color: #47528d;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Eye-friendly warm dark-mode contrast for active bedtime board, dial & buttons inside frosted island (>= 20:00).
+   Scoped to .frosted-island so warm paper .modal-box popups (e.g. mode picker sheet) keep crisp dark ink at night. */
+.theater-shell.is-night .frosted-island .bedtime-mode-btn,
+.theater-shell.is-night .frosted-island .bedtime-choice-card {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(214, 212, 248, 0.22);
+  color: #f4efe8;
+  box-shadow: 0 4px 14px rgba(8, 10, 22, 0.32);
+}
+
+.theater-shell.is-night .frosted-island .bedtime-mode-btn:hover,
+.theater-shell.is-night .frosted-island .bedtime-choice-card:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(232, 218, 178, 0.45);
+}
+
+.theater-shell.is-night .frosted-island .bedtime-secondary-btn {
+  background: rgba(140, 152, 220, 0.16);
+  border-color: rgba(176, 186, 240, 0.36);
+  color: #e6e9ff;
+}
+
+.theater-shell.is-night .frosted-island .bedtime-done-banner,
+.theater-shell.is-night .frosted-island .bedtime-auto-sleep-note {
+  background: rgba(140, 152, 220, 0.16);
+  border-color: rgba(176, 186, 240, 0.3);
+  color: #dfe4ff;
+}
+
+.theater-shell.is-night .soft-task-pillow {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f4efe8;
+}
+
+.theater-shell.is-night .soft-task-pillow:hover:not(.is-done):not(.is-locked) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(242, 218, 174, 0.36);
+}
+
+.theater-shell.is-night .soft-task-pillow.is-done {
+  background: rgba(110, 186, 138, 0.14);
+  border-color: rgba(134, 206, 160, 0.28);
+}
+
+.theater-shell.is-night .pillow-quick-done-btn {
+  background: rgba(110, 186, 138, 0.2);
+  border-color: rgba(142, 214, 168, 0.38);
+  color: #cff5dc;
+}
+
+.theater-shell.is-night .pillow-quick-done-btn:hover {
+  background: rgba(110, 186, 138, 0.3);
+}
+
+.theater-shell.is-night .board-progress-count {
+  background: rgba(140, 152, 220, 0.22);
+  border-color: rgba(180, 190, 244, 0.32);
+  color: #e2e6ff;
+}
+
+.theater-shell.is-night .board-footer-strip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbc6dc;
+}
+
+.theater-shell.is-night .quilted-dial-svg-wrap {
+  background: radial-gradient(circle at 32% 28%, rgba(44, 50, 82, 0.96) 0%, rgba(28, 32, 54, 0.96) 100%);
+  box-shadow: 0 12px 28px rgba(8, 10, 24, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.12);
+}
+
+.theater-shell.is-night .dial-inner-content {
+  background: rgba(26, 30, 50, 0.94);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.theater-shell.is-night .soft-fabric-tag.toilet-tag {
+  background: rgba(108, 182, 224, 0.18);
+  border-color: rgba(140, 202, 236, 0.34);
+  color: #cdebfa;
+}
+
+.theater-shell.is-night .celebrate-pill-banner {
+  background: rgba(140, 152, 220, 0.2);
+  border-color: rgba(180, 190, 244, 0.36);
+  color: #edf0ff;
+}
+
+.theater-shell.is-night .undo-cushion {
+  background: rgba(246, 194, 108, 0.14);
+  border-color: rgba(246, 194, 108, 0.3);
+  color: #fae0b4;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .bedtime-mode-btn {
+    padding: 7px 11px;
+    gap: 8px;
+  }
+
+  .bedtime-mode-btn-title {
+    font-size: 13.5px;
+  }
+
+  .bedtime-mode-btn-sub {
+    display: none;
+  }
+
+  .bedtime-choice-card {
+    padding: 10px 12px;
+  }
+}
+
+/* =========================================================
+   TACTILE SPRING-SHEEN BUTTON FEEDBACK (Pairs with Starlight Courier)
+   ========================================================= */
+.is-starlight-tap-light,
+.is-starlight-tap-wake,
+.is-starlight-tap-complete {
+  position: relative;
+  overflow: hidden;
+}
+
+.is-starlight-tap-light {
+  animation: starlightSpringLight 340ms cubic-bezier(0.22, 1.48, 0.36, 1) both;
+}
+
+.is-starlight-tap-wake {
+  animation: starlightSpringWake 400ms cubic-bezier(0.2, 1.56, 0.34, 1) both;
+}
+
+.is-starlight-tap-complete {
+  animation: starlightSpringComplete 440ms cubic-bezier(0.18, 1.62, 0.32, 1) both;
+}
+
+.is-starlight-tap-light::after,
+.is-starlight-tap-wake::after,
+.is-starlight-tap-complete::after {
+  content: '';
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  border-radius: inherit;
+  transform: translateX(-65%) skewX(-22deg);
+}
+
+.is-starlight-tap-light::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 248, 225, 0) 15%,
+    rgba(255, 242, 196, 0.42) 50%,
+    rgba(255, 248, 225, 0) 85%
+  );
+  animation: starlightSheenSweep 380ms cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+.is-starlight-tap-wake::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 244, 200, 0) 12%,
+    rgba(255, 232, 152, 0.58) 50%,
+    rgba(255, 244, 200, 0) 88%
+  );
+  animation: starlightSheenSweep 420ms cubic-bezier(0.22, 0.84, 0.28, 1) both;
+}
+
+.is-starlight-tap-complete::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 250, 220, 0) 10%,
+    rgba(255, 244, 186, 0.68) 46%,
+    rgba(255, 208, 222, 0.36) 62%,
+    rgba(255, 250, 220, 0) 90%
+  );
+  animation: starlightSheenSweep 440ms cubic-bezier(0.2, 0.86, 0.26, 1) both;
+}
+
+@keyframes starlightSpringLight {
+  0% {
+    transform: scale(0.96);
+  }
+  48% {
+    transform: scale(1.018);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes starlightSpringWake {
+  0% {
+    transform: scale(0.94);
+    filter: brightness(1.06);
+  }
+  46% {
+    transform: scale(1.028);
+    filter: brightness(1.04);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes starlightSpringComplete {
+  0% {
+    transform: scale(0.935);
+    filter: brightness(1.08);
+  }
+  44% {
+    transform: scale(1.034);
+    filter: brightness(1.05);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes starlightSheenSweep {
+  0% {
+    transform: translateX(-75%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(85%) skewX(-22deg);
+    opacity: 0;
   }
 }

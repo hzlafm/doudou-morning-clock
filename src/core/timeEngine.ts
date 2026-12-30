@@ -5,6 +5,15 @@ export function isFlowItemEnabled(item: { enabled?: boolean }): boolean {
   return item.enabled !== false;
 }
 
+/**
+ * Automatically derives a sensible minimum floor duration from plannedMin
+ * so parents only adjust one intuitive "预计几分钟" number.
+ */
+export function computeAutoMinFloorMin(plannedMin: number): number {
+  const safePlanned = Math.max(1, Math.round(Number(plannedMin) || 1));
+  return Math.max(1, Math.min(safePlanned, Math.round(safePlanned * 0.69)));
+}
+
 export function validateFlowBuffer(
   flow: FlowDefinition,
   eventsMap: Record<string, EventDefinition>
@@ -26,7 +35,7 @@ export function validateFlowBuffer(
       bufferMinutes: Number.isFinite(windowMinutes) ? windowMinutes - requiredPlannedMinutes : -requiredPlannedMinutes,
       isValid: false,
       hasEnoughBuffer: false,
-      warningMessage: '开局时间必须早于最晚出门死线，请重新调整时间。',
+      warningMessage: '开局时间必须早于最晚出门时间，请重新调整。',
     };
   }
 
@@ -34,9 +43,9 @@ export function validateFlowBuffer(
   const isValid = bufferMinutes >= 0;
   const hasEnoughBuffer = bufferMinutes >= 3;
   const warningMessage = !isValid
-    ? '必消事件预计总时长超过出门时间窗口，请调早开局时间或缩短事件时长。'
+    ? '必做项预计总时长超过早起时间，请调早开局时间或缩短几分钟。'
     : !hasEnoughBuffer
-    ? '建议留出至少 3～5 分钟机动余量供走动与如厕使用'
+    ? '建议至少留出 3～5 分钟机动时间供走动和上厕所'
     : null;
   return {
     windowMinutes,

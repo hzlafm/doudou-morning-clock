@@ -31,15 +31,86 @@ export function isSchoolDay(
   return { isSchoolDay: day !== 0 && day !== 6, reason: day === 0 || day === 6 ? '周末' : '工作日', calendarExpiredWarning };
 }
 
-export function getNaturalSchoolDay(
+export type DateOverrideMode = 'rest' | 'school' | 'clear';
+
+export interface SmartDateToggleInfo {
+  dateKey: string;
+  effectiveIsSchoolDay: boolean;
+  reason: string;
+  calendarExpiredWarning: boolean;
+  isManualRest: boolean;
+  isManualSchool: boolean;
+  nextMode: DateOverrideMode;
+  actionLabel: string;
+  toastText: string;
+}
+
+export function applyDateOverride(
+  schedule: ScheduleOverrideConfig,
   dateKey: string,
-  override: ScheduleOverrideConfig
-): { isSchoolDay: boolean; reason: string; calendarExpiredWarning: boolean } {
-  return isSchoolDay(dateKey, {
-    ...override,
-    manualRestDates: [],
-    manualSchoolDates: [],
-  });
+  mode: DateOverrideMode
+): ScheduleOverrideConfig {
+  const nextRest = schedule.manualRestDates.filter((d) => d !== dateKey);
+  const nextSchool = schedule.manualSchoolDates.filter((d) => d !== dateKey);
+  if (mode === 'rest') nextRest.push(dateKey);
+  if (mode === 'school') nextSchool.push(dateKey);
+  nextRest.sort();
+  nextSchool.sort();
+  return {
+    ...schedule,
+    manualRestDates: nextRest,
+    manualSchoolDates: nextSchool,
+  };
+}
+
+/**
+ * Shared smart toggle descriptor used by both the home screen and Parent Admin
+ * so today/tomorrow quick actions stay 100% consistent with real calendar status.
+ */
+export function getSmartDateToggleInfo(
+  dateKey: string,
+  dayLabel: string,
+  schedule: ScheduleOverrideConfig
+): SmartDateToggleInfo {
+  const status = isSchoolDay(dateKey, schedule);
+  const isManualRest = schedule.manualRestDates.includes(dateKey);
+  const isManualSchool = schedule.manualSchoolDates.includes(dateKey);
+
+  let nextMode: DateOverrideMode;
+  let actionLabel: string;
+  let toastText: string;
+
+  if (status.isSchoolDay) {
+    if (isManualSchool) {
+      nextMode = 'clear';
+      actionLabel = `取消${dayLabel}临时上学`;
+      toastText = `已取消${dayLabel}（${dateKey}）临时上学`;
+    } else {
+      nextMode = 'rest';
+      actionLabel = `${dayLabel}休息一天`;
+      toastText = `已设${dayLabel}（${dateKey}）休息一天，跳过早起`;
+    }
+  } else if (isManualRest) {
+    nextMode = 'clear';
+    actionLabel = `恢复${dayLabel}上学`;
+    toastText = `已恢复${dayLabel}（${dateKey}）正常上学早起`;
+  } else {
+    nextMode = 'school';
+    actionLabel = `设${dayLabel}为临时上学日`;
+    toastText = `已设${dayLabel}（${dateKey}）为临时上学日`;
+  }
+
+  return {
+    dateKey,
+    effectiveIsSchoolDay: status.isSchoolDay,
+    reason: status.reason,
+    calendarExpiredWarning: status.calendarExpiredWarning,
+    isManualRest,
+    isManualSchool,
+    nextMode,
+    actionLabel,
+    toastText,
+  };
 }
 
 export function formatDateKey(date: Date): string {

@@ -4,6 +4,8 @@ import type {
   DailySessionState,
   EventDefinition,
   FlowDefinition,
+  GardenGuestId,
+  GardenGuestOption,
   OutfitVariantId,
   PausedEventProgress,
   ScheduleOverrideConfig,
@@ -11,7 +13,7 @@ import type {
   SystemVoiceCueKey,
   VoiceCue,
 } from './types';
-import { BREAKFAST_VARIANTS, OUTFIT_VARIANTS } from './defaults';
+import { BREAKFAST_VARIANTS, GARDEN_GUESTS, OUTFIT_VARIANTS } from './defaults';
 import { getDeadlineEndMs, isSchoolDay, parseClockOnDate } from './holidayCalendar';
 import { computeEffectiveEventDurationMs, isFlowItemEnabled } from './timeEngine';
 
@@ -24,19 +26,17 @@ export type Transition = {
 const eventCue = (
   eventId: string,
   slot: 'start' | 'mid' | 'lastMin' | 'done',
-  options?: { prependNickname?: boolean; mode?: 'from_circle' | 'quick_swipe' }
+  options?: { mode?: 'from_circle' | 'quick_swipe' }
 ): VoiceCue => ({
   kind: 'event_prompt',
   eventId,
   slot,
-  prependNickname: options?.prependNickname ?? (eventId === 'wakeup' && slot === 'start'),
   ...(options?.mode ? { mode: options.mode } : {}),
 });
 
-const systemCue = (cueKey: SystemVoiceCueKey, prependNickname = false): VoiceCue => ({
+const systemCue = (cueKey: SystemVoiceCueKey): VoiceCue => ({
   kind: 'system_cue',
   cueKey,
-  prependNickname,
 });
 
 function cuePriority(cue: VoiceCue): number {
@@ -51,7 +51,6 @@ function cuePriority(cue: VoiceCue): number {
         return 90;
       case 'overtime_first':
       case 'overtime_second':
-      case 'overtime_gentle':
       case 'toilet_8m_check':
         return 80;
       case 'tight_schedule_cheer':
@@ -198,11 +197,11 @@ function startEvent(
   // - New compressed task -> tight_schedule_cheer or opening line without stacking two long clips
   let cues: VoiceCue[];
   if (paused) {
-    cues = [systemCue('action_resume', false)];
+    cues = [systemCue('action_resume')];
   } else if (options?.switchedFromTaskToToilet) {
-    cues = [systemCue('action_switch_toilet', false)];
+    cues = [systemCue('action_switch_toilet')];
   } else if (active.wasCompressed) {
-    cues = [systemCue('tight_schedule_cheer', false)];
+    cues = [systemCue('tight_schedule_cheer')];
   } else {
     cues = [eventCue(eventId, 'start')];
   }
@@ -326,6 +325,83 @@ export function cycleRehearsalVariants(state: DailySessionState): DailySessionSt
   };
 }
 
+/**
+ * Returns the unlocked forest kindergarten garden guest friends based on cumulative on-time departures.
+ * - 1st on-time morning unlocks friend #1 (橘斑猫), each additional on-time morning unlocks +1 friend,
+ *   up to all 7 friends in 7 on-time mornings. Existing ledgers inherit progress automatically!
+ */
+export function getUnlockedGardenGuests(onTimeDaysCount: number): GardenGuestOption[] {
+  const safeCount = Math.max(0, Math.min(GARDEN_GUESTS.length, Math.floor(onTimeDaysCount || 0)));
+  return GARDEN_GUESTS.slice(0, safeCount);
+}
+
+/**
+ * Deterministically assigns today's visiting garden guest friend:
+ * - Always picks from unlocked friends (at least 1 friend when afternoon reward is active)
+ * - Whenever a brand-new friend unlocks today, prioritizes that new friend for their debut visit!
+ * - Stable across page refreshes on the same dateKey
+ */
+export function resolveDailyGardenGuest(
+  dateKey: string,
+  onTimeDaysCount: number,
+  isNewlyUnlockedToday = false
+): {
+  guest: GardenGuestOption;
+  isNewFriendToday: boolean;
+  unlockedCount: number;
+  totalCount: number;
+} {
+  const totalCount = GARDEN_GUESTS.length;
+  const rawUnlocked = Math.max(0, Math.min(totalCount, Math.floor(onTimeDaysCount || 0)));
+  const effectiveUnlocked = Math.max(1, rawUnlocked);
+
+  if (isNewlyUnlockedToday && rawUnlocked >= 1 && rawUnlocked <= totalCount) {
+    return {
+      guest: GARDEN_GUESTS[rawUnlocked - 1],
+      isNewFriendToday: true,
+      unlockedCount: rawUnlocked,
+      totalCount,
+    };
+  }
+
+  const parts = dateKey.split('-').map(Number);
+  const y = parts[0] || 2026;
+  const m = parts[1] || 1;
+  const d = parts[2] || 1;
+  const dayNum = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+  const idx = ((dayNum % effectiveUnlocked) + effectiveUnlocked) % effectiveUnlocked;
+  return {
+    guest: GARDEN_GUESTS[idx],
+    isNewFriendToday: false,
+    unlockedCount: rawUnlocked,
+    totalCount,
+  };
+}
+
+/**
+ * Cycles through all 7 garden guest friends cleanly in Rehearsal Mode preview.
+ */
+export function cycleRehearsalGuest(current: GardenGuestId): GardenGuestId {
+  const idx = GARDEN_GUESTS.findIndex((g) => g.id === current);
+  const nextIdx = (idx + 1 + GARDEN_GUESTS.length) % GARDEN_GUESTS.length;
+  return GARDEN_GUESTS[nextIdx].id;
+}
+
+/**
+ * Marks real daily afternoon garden play as consumed & locks today's visiting friend (never mutates rehearsal).
+ */
+export function markRewardPlayCompleted(
+  state: DailySessionState,
+  guestId: GardenGuestId
+): DailySessionState {
+  if (state.isRehearsal) return state;
+  return {
+    ...state,
+    rewardPlayCompleted: true,
+    assignedGuestId: state.assignedGuestId ?? guestId,
+  };
+}
+
 export function createInitialDailySession(dateKey: string, isRehearsal = false): DailySessionState {
   let hash = 0;
   for (const character of dateKey) hash = (hash * 31 + character.charCodeAt(0)) | 0;
@@ -360,6 +436,7 @@ export function createInitialDailySession(dateKey: string, isRehearsal = false):
     assignedStoryIndex: ((hash % 20) + 20) % 20,
     assignedOutfitId: dailyVariants.outfitId,
     assignedBreakfastId: dailyVariants.breakfastId,
+    rewardPlayCompleted: false,
   };
 }
 
@@ -544,8 +621,9 @@ export function completeEvent(
     isLast &&
     nowMs <= getDeadlineEndMs(state.dateKey, flow.deadlineClock) &&
     state.parentSkippedRequiredIds.length === 0;
-  // On-time final departure runs the full 6.2s yellow school bus boarding cinema (+ quick pat lead-in)
-  const durationMs = isBeforeDeadlineForLast ? 7000 : isLast ? 3000 : def.id === 'toilet' ? 3200 : 2200;
+  // On-time departure runs the 7s school bus arrival & boarding cinema;
+  // Late departure runs the 6.4s empty bus stop & brave walk-to-school animation!
+  const durationMs = isBeforeDeadlineForLast ? 7000 : isLast ? 6400 : def.id === 'toilet' ? 3200 : 2200;
   const next: DailySessionState = {
     ...state,
     completedRequiredIds,
@@ -578,11 +656,11 @@ export function completeEvent(
     // Rule 3: Final departure speaks ONLY the single departure line (never stacks shoes_done + depart)
     return {
       state: real,
-      cues: [systemCue(isBeforeDeadline ? 'depart_ontime' : 'depart_late', false)],
+      cues: [systemCue(isBeforeDeadline ? 'depart_ontime' : 'depart_late')],
       ledgerDelta: { completionStar: earnedCompletion, onTimeStar: earnedOnTime },
     };
   }
-  return { state: next, cues: [eventCue(eventId, 'done', { prependNickname: false, mode })] };
+  return { state: next, cues: [eventCue(eventId, 'done', { mode })] };
 }
 
 export function tickSession(
@@ -622,11 +700,11 @@ export function tickSession(
   const remaining = deadline - nowMs;
   if (!next.firedDeadline10Min && remaining <= 600_000 && remaining > 0) {
     next = { ...next, firedDeadline10Min: true };
-    cues.push(systemCue('deadline_10m', true));
+    cues.push(systemCue('deadline_10m'));
   }
   if (!next.firedDeadline5Min && remaining <= 300_000 && remaining > 0) {
     next = { ...next, firedDeadline5Min: true };
-    if (!flow.liteReminderMode) cues.push(systemCue('deadline_5m', true));
+    if (!flow.liteReminderMode) cues.push(systemCue('deadline_5m'));
   }
   // Board 3-stage gentle rhythm: 25s mutter -> 55s active ask -> 95s calm wait (then quiet)
   if (next.status === 'board' && next.boardEnteredAtMs !== null && next.boardIdlePromptCount < 3) {
@@ -645,7 +723,7 @@ export function tickSession(
         boardIdlePromptCount: next.boardIdlePromptCount + 1,
         lastBoardIdlePromptAtMs: nowMs,
       };
-      cues.push(systemCue(cueKey, false));
+      cues.push(systemCue(cueKey));
     }
   }
   const active = next.activeEvent;
@@ -658,11 +736,11 @@ export function tickSession(
       let updated = { ...active };
       if (def.id === 'toilet' && !updated.firedEarlyMutter && elapsed >= 90_000 && elapsed < 420_000) {
         updated = { ...updated, firedEarlyMutter: true };
-        if (!flow.liteReminderMode) cues.push(systemCue('toilet_mutter', false));
+        if (!flow.liteReminderMode) cues.push(systemCue('toilet_mutter'));
       }
       if (elapsed >= 480_000 && !updated.firedLastMin) {
         updated = { ...updated, firedLastMin: true };
-        if (!flow.liteReminderMode) cues.push(systemCue('toilet_8m_check', false));
+        if (!flow.liteReminderMode) cues.push(systemCue('toilet_8m_check'));
       }
       next = { ...next, activeEvent: updated };
     } else if (def.audioMode === 'companion') {
@@ -671,17 +749,17 @@ export function tickSession(
       if (!flow.liteReminderMode && elapsed < total) {
         if (def.id === 'wakeup' && !updated.firedEarlyMutter && elapsed >= Math.min(60_000, total / 2)) {
           updated = { ...updated, firedEarlyMutter: true };
-          cues.push(systemCue('wakeup_idle', false));
+          cues.push(systemCue('wakeup_idle'));
         } else if (def.id === 'dress' && !updated.firedEarlyMutter && elapsed >= 90_000 && elapsed < total / 2) {
           updated = { ...updated, firedEarlyMutter: true };
-          cues.push(systemCue('dress_mutter', false));
+          cues.push(systemCue('dress_mutter'));
         } else if (def.id === 'wash' && !updated.firedEarlyMutter && elapsed >= 60_000 && elapsed < total / 2) {
           updated = { ...updated, firedEarlyMutter: true };
-          cues.push(systemCue('wash_mutter', false));
+          cues.push(systemCue('wash_mutter'));
         } else if (def.id === 'breakfast') {
           if (!updated.firedEarlyMutter && elapsed >= 180_000 && elapsed < total / 2) {
             updated = { ...updated, firedEarlyMutter: true };
-            cues.push(systemCue('breakfast_mutter_early', false));
+            cues.push(systemCue('breakfast_mutter_early'));
           } else if (
             !updated.firedLateMutter &&
             updated.firedStageMid &&
@@ -689,31 +767,31 @@ export function tickSession(
             remainingEvent > 90_000
           ) {
             updated = { ...updated, firedLateMutter: true };
-            cues.push(systemCue('breakfast_mutter_late', false));
+            cues.push(systemCue('breakfast_mutter_late'));
           }
         } else if (def.id === 'shoes') {
           if (!updated.firedEarlyMutter && elapsed >= 45_000 && elapsed < total / 2) {
             updated = { ...updated, firedEarlyMutter: true };
-            cues.push(systemCue('shoes_mutter_early', false));
+            cues.push(systemCue('shoes_mutter_early'));
           } else if (!updated.firedLateMutter && elapsed >= total / 2 && remainingEvent > 70_000) {
             updated = { ...updated, firedLateMutter: true };
-            cues.push(systemCue('shoes_mutter_hat', false));
+            cues.push(systemCue('shoes_mutter_hat'));
           }
         }
       }
 
-      if (!updated.firedStageMid && def.prompts.midKey && elapsed >= total / 2) {
+      if (!updated.firedStageMid && def.prompts.hasMidCue && elapsed >= total / 2) {
         updated = { ...updated, firedStageMid: true };
-        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'mid', { prependNickname: false }));
+        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'mid'));
       }
       // Rule 4: Short-task relief — skip last-1-min wash nudge on default <= 4 min wash, keep for >= 5 min or other tasks
       const allowLastMin =
-        Boolean(def.prompts.lastMinKey) &&
+        Boolean(def.prompts.hasLastMinCue) &&
         total >= 180_000 &&
         !(def.id === 'wash' && total <= 240_000);
       if (!updated.firedLastMin && allowLastMin && remainingEvent <= 60_000) {
         updated = { ...updated, firedLastMin: true };
-        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'lastMin', { prependNickname: false }));
+        if (!flow.liteReminderMode) cues.push(eventCue(def.id, 'lastMin'));
       }
       if (
         elapsed >= total &&
@@ -726,7 +804,7 @@ export function tickSession(
           overtimePromptCount: updated.overtimePromptCount + 1,
           lastOvertimePromptAtMs: nowMs,
         };
-        cues.push(systemCue(isFirstOvertime ? 'overtime_first' : 'overtime_second', false));
+        cues.push(systemCue(isFirstOvertime ? 'overtime_first' : 'overtime_second'));
       }
       next = { ...next, activeEvent: updated };
     }

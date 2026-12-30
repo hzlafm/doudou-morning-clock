@@ -1271,8 +1271,8 @@ export const MORNING_ACTIONS: Record<MorningActionId, MorningActionDef> = {
   shoes_2: {
     id: 'shoes_2',
     task: 'shoes',
-    title: '穿鞋出发 · 校车来接出发咯',
-    duration: 6.2,
+    title: '穿鞋出发 · 校车来接挥手出发咯',
+    duration: 5.6,
     baseYaw: 0,
     isBusCinema: true,
     pose(t) {
@@ -1287,31 +1287,42 @@ export const MORNING_ACTIONS: Record<MorningActionId, MorningActionDef> = {
         p.eyes.happy = 0.9;
         return p;
       }
-      if (t < 0.34) {
-        const u = (t - 0.26) / 0.08;
-        const p = BASE_CLIPS.sit.pose(0.2);
-        p.root.yaw = -1.35;
-        p.pelvis.y -= 3.5 * Math.sin(u * Math.PI);
-        p.chest.y -= 3.5 * Math.sin(u * Math.PI);
-        p.head.y -= 5.0 * Math.sin(u * Math.PI);
-        p.eyes.happy = 1;
-        return p;
-      }
-      if (t < 0.58) {
-        const u = (t - 0.34) / 0.24;
+      if (t < 0.40) {
+        const u = (t - 0.26) / 0.14;
         const hopArc = Math.sin(frac(u * 3) * Math.PI);
         const p = BASE_CLIPS.run.pose(frac(u * 3));
         p.root.yaw = -1.48;
-        const climbY = u > 0.66 ? lerp(0, 14, (u - 0.66) / 0.34) : 0;
-        p.root.y = 11.5 * hopArc + climbY;
+        p.root.y = 10.5 * hopArc;
         p.earL.splay = 0.28 * hopArc;
         p.earR.splay = 0.28 * hopArc;
         p.eyes.happy = 1;
         return p;
       }
+      if (t < 0.48) {
+        const u = (t - 0.40) / 0.08;
+        const p = BASE_CLIPS.run.pose(frac(u * 1.5));
+        p.root.yaw = 0;
+        p.root.y = lerp(0, 14, u);
+        p.earL.splay = 0.26;
+        p.earR.splay = 0.26;
+        p.eyes.happy = 1;
+        return p;
+      }
+      // Seated happily by the school bus window waving goodbye!
       const p = BASE_CLIPS.sit.pose(t * 2);
-      p.root.yaw = 0.12;
+      const wave = Math.sin(t * TAU * 10);
+      p.root.yaw = 0.08;
+      p.head.yaw = 0.06;
+      p.head.roll = 7 * DEG * wave;
+      p.legFL.x = 13.5 + 4.2 * wave;
+      p.legFL.y = 43.0 + 3.0 * Math.abs(wave);
+      p.legFL.z = 22.0;
+      p.legFL.curl = 0.18;
+      p.earL.splay = 0.28 + 0.08 * wave;
+      p.earR.splay = 0.28 - 0.08 * wave;
       p.eyes.happy = 1;
+      p.fx.hearts = 0.85;
+      p.fx.phase = frac(t * 2.5);
       return p;
     },
   },

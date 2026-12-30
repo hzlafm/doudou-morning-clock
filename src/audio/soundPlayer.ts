@@ -1,19 +1,16 @@
-import { BUILT_IN_MUSIC_BY_ID, DEFAULT_VOICE_PACK_ID } from '../core/defaults';
+import { DEFAULT_VOICE_PACK_ID, WAKEUP_MUSIC_TRACK } from '../core/defaults';
 import type {
   BreakfastVariantId,
-  BuiltInMusicId,
   ChildProfile,
   EventDefinition,
-  EventMusicConfig,
+  GardenGuestId,
   OutfitVariantId,
   PromptSlot,
   SystemVoiceCueKey,
   VoiceCue,
   VoicePackId,
 } from '../core/types';
-import { loadAudioBlob } from '../storage/localDb';
 import {
-  isFullScriptVoicePack,
   resolveBreakfastStartPool,
   resolveDressStartPool,
   voicePoolPicker,
@@ -25,7 +22,7 @@ export interface VoiceCueContext {
   breakfastId?: BreakfastVariantId;
 }
 
-const SYSTEM_CUE_TO_POOL: Partial<Record<SystemVoiceCueKey, VoicePoolId>> = {
+const SYSTEM_CUE_TO_POOL: Record<SystemVoiceCueKey, VoicePoolId> = {
   board_mutter: 'board_mutter',
   board_idle_ask: 'board_ask',
   board_wait: 'board_wait',
@@ -46,7 +43,6 @@ const SYSTEM_CUE_TO_POOL: Partial<Record<SystemVoiceCueKey, VoicePoolId>> = {
   tight_schedule_cheer: 'sys_tight_cheer',
   overtime_first: 'sys_overtime_first',
   overtime_second: 'sys_overtime_second',
-  overtime_gentle: 'sys_overtime_first',
   toilet_8m_check: 'toilet_8m',
   depart_ontime: 'sys_depart_ontime',
   depart_late: 'sys_depart_late',
@@ -57,7 +53,30 @@ const SYSTEM_CUE_TO_POOL: Partial<Record<SystemVoiceCueKey, VoicePoolId>> = {
   yarn_dizzy: 'yarn_dizzy',
   yarn_end: 'yarn_end',
   story_end: 'story_end',
+  meal_focus_nudge: 'meal_focus_nudge',
+  dinner_eat_mutter_early: 'dinner_eat_mutter_early',
+  dinner_eat_mutter_late: 'dinner_eat_mutter_late',
+  dinner_complete_star: 'dinner_complete_star',
+  dinner_board_ask: 'dinner_board_ask',
+  bed_mode_nobath: 'bed_mode_nobath',
+  bed_mode_bath: 'bed_mode_bath',
+  bed_mode_washhair: 'bed_mode_washhair',
+  bed_board_ask: 'bed_board_ask',
+  bed_quick_done: 'bed_quick_done',
+  bed_all_washed: 'bed_all_washed',
+  bed_brush_mutter: 'bed_brush_mutter',
+  bed_footbath_mutter: 'bed_footbath_mutter',
+  bed_bath_mutter: 'bed_bath_mutter',
+  bed_bath_hair_mutter: 'bed_bath_hair_mutter',
+  bed_story_start_short: 'bed_story_start_short',
+  bed_pretend_start_short: 'bed_pretend_start_short',
+  bed_goodnight_star: 'bed_goodnight_star',
+  bed_goodnight_auto: 'bed_goodnight_auto',
 };
+
+function isBedtimeEventId(eventId: string): boolean {
+  return eventId.startsWith('bed_');
+}
 
 function resolveEventPoolId(
   ev: EventDefinition,
@@ -65,13 +84,81 @@ function resolveEventPoolId(
   mode: 'from_circle' | 'quick_swipe' | undefined,
   context?: VoiceCueContext
 ): VoicePoolId | null {
+  if (ev.id === 'bed_brush') {
+    if (slot === 'start') return 'bed_brush_start';
+    if (slot === 'mid') return 'bed_brush_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_brush_done';
+    return null;
+  }
+  if (ev.id === 'bed_footbath') {
+    if (slot === 'start') return 'bed_footbath_start';
+    if (slot === 'mid') return 'bed_footbath_mid';
+    if (slot === 'lastMin') return 'bed_footbath_last';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_footbath_done';
+    return null;
+  }
+  if (ev.id === 'bed_wash_bum') {
+    if (slot === 'start') return 'bed_wash_bum_start';
+    if (slot === 'mid') return 'bed_wash_bum_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_wash_bum_done';
+    return null;
+  }
+  if (ev.id === 'bed_bath') {
+    if (slot === 'start') return 'bed_bath_start';
+    if (slot === 'mid') return 'bed_bath_mid';
+    if (slot === 'lastMin') return 'bed_bath_last';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_bath_done';
+    return null;
+  }
+  if (ev.id === 'bed_bath_hair') {
+    if (slot === 'start') return 'bed_bath_hair_start';
+    if (slot === 'mid') return 'bed_bath_hair_mid';
+    if (slot === 'lastMin') return 'bed_bath_hair_last';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_bath_hair_done';
+    return null;
+  }
+  if (ev.id === 'bed_blowdry') {
+    if (slot === 'start') return 'bed_blowdry_start';
+    if (slot === 'mid') return 'bed_blowdry_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_blowdry_done';
+    return null;
+  }
+  if (ev.id === 'bed_lotion') {
+    if (slot === 'start') return 'bed_lotion_start';
+    if (slot === 'mid') return 'bed_lotion_mid';
+    if (slot === 'done') return mode === 'quick_swipe' ? 'bed_quick_done' : 'bed_lotion_done';
+    return null;
+  }
+  if (ev.id === 'bed_story') {
+    if (slot === 'start') return 'bed_story_start';
+    return null;
+  }
+  if (ev.id === 'bed_pretend') {
+    if (slot === 'start') return 'bed_pretend_start';
+    if (slot === 'mid') return 'bed_pretend_mid';
+    if (slot === 'lastMin') return 'bed_pretend_last2m';
+    return null;
+  }
+  if (ev.id === 'dinner_wash') {
+    if (slot === 'start') return 'dinner_wash_start';
+    if (slot === 'mid') return 'dinner_wash_mid';
+    if (slot === 'done') return 'dinner_wash_done';
+    return null;
+  }
+  if (ev.id === 'dinner_eat') {
+    if (slot === 'start') return 'dinner_eat_start';
+    if (slot === 'mid') return 'dinner_eat_mid';
+    if (slot === 'lastMin') return 'dinner_eat_last';
+    if (slot === 'done') return 'dinner_eat_done';
+    return null;
+  }
+  if (ev.id === 'dinner_rinse') {
+    if (slot === 'start') return 'dinner_rinse_start';
+    if (slot === 'mid') return 'dinner_rinse_mid';
+    return null;
+  }
   if (slot === 'done' && mode === 'quick_swipe') {
     return 'board_quick_done';
-  }
-  if (!ev.isBuiltIn) {
-    if (slot === 'start') return 'custom_start';
-    if (slot === 'done') return 'custom_done';
-    return null;
   }
   if (ev.id === 'wakeup') {
     if (slot === 'start') return 'wakeup_start';
@@ -113,24 +200,26 @@ function resolveEventPoolId(
 }
 
 function shouldPlayChimeForSystemCue(cueKey: SystemVoiceCueKey): 'celebrate' | 'chime' | null {
-  if (cueKey === 'depart_ontime') return 'celebrate';
-  if (cueKey === 'deadline_10m' || cueKey === 'deadline_5m' || cueKey === 'resume_chime') {
+  if (cueKey === 'depart_ontime' || cueKey === 'dinner_complete_star') return 'celebrate';
+  if (cueKey === 'deadline_10m' || cueKey === 'deadline_5m') {
     return 'chime';
   }
   return null;
 }
 
+export const MEAL_FOCUS_NUDGE_COOLDOWN_MS = 8_000;
+
 export interface SoundPlayerState {
   activeStoryKey: string | null;
   previewingVoiceId: VoicePackId | null;
-  previewingMusicKey: string | null;
-  isEventMusicPlaying: boolean;
+  previewingWakeupMusic: boolean;
+  isWakeupMusicPlaying: boolean;
   isBusy: boolean;
 }
 
-export interface EventMusicPlaybackSpec {
+export interface WakeupMusicPlaybackSpec {
   runKey: string;
-  music: EventMusicConfig;
+  enabled: boolean;
   paused: boolean;
 }
 
@@ -141,15 +230,8 @@ function getNormalizedBaseUrl(): string {
   return base.endsWith('/') ? base : `${base}/`;
 }
 
-export function resolveBuiltInMusicUrl(trackId: BuiltInMusicId): string {
-  const fileName = BUILT_IN_MUSIC_BY_ID[trackId]?.fileName ?? 'kindergarten_wakeup.mp3';
-  return `${getNormalizedBaseUrl()}music/${fileName}`;
-}
-
-function buildMusicSignature(runKey: string, music: EventMusicConfig): string | null {
-  if (music.kind === 'none') return null;
-  if (music.kind === 'builtin') return `${runKey}|builtin:${music.trackId}`;
-  return `${runKey}|custom:${music.blobId}`;
+export function resolveWakeupMusicUrl(): string {
+  return `${getNormalizedBaseUrl()}music/${WAKEUP_MUSIC_TRACK.fileName}`;
 }
 
 class SoundPlayer {
@@ -161,7 +243,7 @@ class SoundPlayer {
   private playbackToken = 0;
   private activeStoryKey: string | null = null;
   private previewingVoiceId: VoicePackId | null = null;
-  private previewingMusicKey: string | null = null;
+  private previewingWakeupMusic = false;
   private activeWaitCancel: (() => void) | null = null;
   private activeAudioCancel: (() => void) | null = null;
 
@@ -172,11 +254,9 @@ class SoundPlayer {
   private activeAnalyserAudio: HTMLAudioElement | null = null;
   private speechActive = false;
 
-  // Dedicated event background music channel (reuses a single HTMLAudioElement for iOS Safari reliability)
+  // Dedicated wakeup song background channel (reuses a single HTMLAudioElement for iOS Safari reliability)
   private bgmAudio: HTMLAudioElement | null = null;
-  private bgmObjectUrl: string | null = null;
-  private bgmToken = 0;
-  private bgmSignature: string | null = null;
+  private bgmRunKey: string | null = null;
   private bgmReady = false;
   private bgmPausedByParent = false;
   private bgmIsPlaying = false;
@@ -196,13 +276,13 @@ class SoundPlayer {
     return {
       activeStoryKey: this.activeStoryKey,
       previewingVoiceId: this.previewingVoiceId,
-      previewingMusicKey: this.previewingMusicKey,
-      isEventMusicPlaying: this.bgmIsPlaying,
+      previewingWakeupMusic: this.previewingWakeupMusic,
+      isWakeupMusicPlaying: this.bgmIsPlaying,
       isBusy:
         this.isPlaying ||
         this.activeStoryKey !== null ||
         this.previewingVoiceId !== null ||
-        this.previewingMusicKey !== null ||
+        this.previewingWakeupMusic ||
         this.currentAudio !== null,
     };
   }
@@ -219,7 +299,7 @@ class SoundPlayer {
       this.currentAudio !== null ||
       this.activeStoryKey !== null ||
       this.previewingVoiceId !== null ||
-      this.previewingMusicKey !== null
+      this.previewingWakeupMusic
     );
   }
 
@@ -310,7 +390,7 @@ class SoundPlayer {
   }
 
   private resumeBgmIfEligible(): void {
-    if (!this.bgmAudio || !this.bgmReady || !this.bgmSignature) return;
+    if (!this.bgmAudio || !this.bgmReady || !this.bgmRunKey) return;
     if (this.bgmPausedByParent || this.isForegroundActive()) return;
     try {
       this.bgmAudio.loop = true;
@@ -330,9 +410,8 @@ class SoundPlayer {
     }
   }
 
-  stopEventMusic(): void {
-    this.bgmToken += 1;
-    this.bgmSignature = null;
+  stopWakeupMusic(): void {
+    this.bgmRunKey = null;
     this.bgmReady = false;
     this.bgmPausedByParent = false;
     this.bgmNeedsGestureRetry = false;
@@ -346,29 +425,19 @@ class SoundPlayer {
         // Ignore
       }
     }
-    if (this.bgmObjectUrl) {
-      URL.revokeObjectURL(this.bgmObjectUrl);
-      this.bgmObjectUrl = null;
-    }
     if (this.bgmIsPlaying) {
       this.bgmIsPlaying = false;
       this.emitState();
     }
   }
 
-  syncEventMusic(spec: EventMusicPlaybackSpec | null): void {
-    if (!spec || spec.music.kind === 'none') {
-      this.stopEventMusic();
-      return;
-    }
-    const nextSignature = buildMusicSignature(spec.runKey, spec.music);
-    if (!nextSignature) {
-      this.stopEventMusic();
+  syncWakeupMusic(spec: WakeupMusicPlaybackSpec | null): void {
+    if (!spec || !spec.enabled) {
+      this.stopWakeupMusic();
       return;
     }
 
-    // Same running event & same track: only toggle pause/resume cleanly without resetting position
-    if (nextSignature === this.bgmSignature) {
+    if (spec.runKey === this.bgmRunKey) {
       this.bgmPausedByParent = spec.paused;
       if (spec.paused) {
         this.pauseBgmInPlace();
@@ -378,56 +447,19 @@ class SoundPlayer {
       return;
     }
 
-    // Switching to a new event run or different track: tear down old track first
-    this.stopEventMusic();
+    this.stopWakeupMusic();
     const audio = this.ensureBgmAudioElement();
     if (!audio) return;
 
-    const token = this.bgmToken;
-    this.bgmSignature = nextSignature;
+    this.bgmRunKey = spec.runKey;
     this.bgmPausedByParent = spec.paused;
-
-    if (spec.music.kind === 'builtin') {
-      const url = resolveBuiltInMusicUrl(spec.music.trackId);
-      audio.src = url;
-      audio.currentTime = 0;
-      audio.load();
-      this.bgmReady = true;
-      if (!spec.paused) {
-        this.resumeBgmIfEligible();
-      }
-      return;
+    audio.src = resolveWakeupMusicUrl();
+    audio.currentTime = 0;
+    audio.load();
+    this.bgmReady = true;
+    if (!spec.paused) {
+      this.resumeBgmIfEligible();
     }
-
-    // Custom music stored in IndexedDB
-    const blobId = spec.music.blobId;
-    void (async () => {
-      try {
-        const blob = await loadAudioBlob(blobId);
-        if (token !== this.bgmToken) return;
-        if (!blob) {
-          this.bgmReady = false;
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        if (token !== this.bgmToken) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        this.bgmObjectUrl = url;
-        audio.src = url;
-        audio.currentTime = 0;
-        audio.load();
-        this.bgmReady = true;
-        if (!this.bgmPausedByParent) {
-          this.resumeBgmIfEligible();
-        }
-      } catch {
-        if (token === this.bgmToken) {
-          this.bgmReady = false;
-        }
-      }
-    })();
   }
 
   private detachAnalyser(): void {
@@ -469,11 +501,6 @@ class SoundPlayer {
     return Boolean(this.speechActive && this.currentAudio && !this.currentAudio.paused);
   }
 
-  /**
-   * Returns 0..1 live speech mouth openness for bunny lip-sync.
-   * Reads Web Audio AnalyserNode RMS when attached, falling back to a natural syllable envelope
-   * whenever Safari hasn't resumed AudioContext yet so audio playback is never silenced.
-   */
   getSpeechLevel(): number {
     if (!this.isSpeaking() || !this.currentAudio) return 0;
     if (this.analyser && this.analyserData && this.activeAnalyserAudio === this.currentAudio) {
@@ -508,7 +535,7 @@ class SoundPlayer {
     this.queue = [];
     this.activeStoryKey = null;
     this.previewingVoiceId = null;
-    this.previewingMusicKey = null;
+    this.previewingWakeupMusic = false;
     this.speechActive = false;
     this.detachAnalyser();
     if (this.activeWaitCancel) {
@@ -538,7 +565,8 @@ class SoundPlayer {
 
   stopAll(): void {
     this.lastYarnPlayChatterAtMs = 0;
-    this.stopEventMusic();
+    this.lastMealFocusNudgeAtMs = 0;
+    this.stopWakeupMusic();
     this.stopCurrent();
   }
 
@@ -563,12 +591,10 @@ class SoundPlayer {
   private playUrlOnce(
     url: string,
     token: number,
-    revokeAfter = false,
     onStarted?: () => void,
     isSpeech = true
   ): Promise<boolean> {
     if (token !== this.playbackToken) {
-      if (revokeAfter) URL.revokeObjectURL(url);
       return Promise.resolve(false);
     }
     return new Promise((resolve) => {
@@ -594,9 +620,6 @@ class SoundPlayer {
           this.currentAudio = null;
           this.speechActive = false;
           this.detachAnalyser();
-        }
-        if (revokeAfter) {
-          URL.revokeObjectURL(url);
         }
         this.emitState();
         resolve(ok);
@@ -624,22 +647,6 @@ class SoundPlayer {
     });
   }
 
-  private async playBlobIdIfExists(
-    blobId: string | null | undefined,
-    token: number,
-    isSpeech = true
-  ): Promise<boolean> {
-    if (!blobId || token !== this.playbackToken) return false;
-    try {
-      const blob = await loadAudioBlob(blobId);
-      if (!blob || token !== this.playbackToken) return false;
-      const url = URL.createObjectURL(blob);
-      return await this.playUrlOnce(url, token, true, undefined, isSpeech);
-    } catch {
-      return false;
-    }
-  }
-
   async playPrepackagedFile(
     fileKey: string,
     voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID,
@@ -649,40 +656,55 @@ class SoundPlayer {
     if (!fileKey || token !== this.playbackToken) return false;
     const normalizedBase = getNormalizedBaseUrl();
     const pack = voicePackId || DEFAULT_VOICE_PACK_ID;
-    return this.playUrlOnce(`${normalizedBase}audio/${pack}/${fileKey}.mp3`, token, false, onStarted);
+    return this.playUrlOnce(`${normalizedBase}audio/${pack}/${fileKey}.mp3`, token, onStarted);
   }
 
-  async playSavedBlob(blobId: string): Promise<boolean> {
-    this.stopCurrent();
-    this.pauseBgmInPlace();
-    this.unlockAudioOnUserGesture();
-    const token = this.playbackToken;
-    return this.playBlobIdIfExists(blobId, token);
-  }
-
-  async previewEventMusic(previewKey: string, music: EventMusicConfig): Promise<boolean> {
-    if (music.kind === 'none') return false;
+  async previewWakeupMusic(): Promise<boolean> {
     this.stopAll();
     this.unlockAudioOnUserGesture();
     const token = this.playbackToken;
-    this.previewingMusicKey = previewKey;
+    this.previewingWakeupMusic = true;
     this.emitState();
 
-    let ok = false;
-    if (music.kind === 'builtin') {
-      ok = await this.playUrlOnce(resolveBuiltInMusicUrl(music.trackId), token, false, undefined, false);
-    } else {
-      ok = await this.playBlobIdIfExists(music.blobId, token, false);
-    }
+    const ok = await this.playUrlOnce(resolveWakeupMusicUrl(), token, undefined, false);
 
     if (token === this.playbackToken) {
-      this.previewingMusicKey = null;
+      this.previewingWakeupMusic = false;
       this.emitState();
     }
     return ok;
   }
 
   private lastYarnPlayChatterAtMs = 0;
+  private lastGuestSoundAtMs = 0;
+  private lastMealFocusNudgeAtMs = 0;
+
+  playMealFocusNudge(voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID): boolean {
+    if (this.activeStoryKey !== null || this.isPlaying || this.currentAudio !== null) {
+      return false;
+    }
+    const now = Date.now();
+    if (now - this.lastMealFocusNudgeAtMs < MEAL_FOCUS_NUDGE_COOLDOWN_MS) {
+      return false;
+    }
+    this.lastMealFocusNudgeAtMs = now;
+    this.unlockAudioOnUserGesture();
+    const audioKey = voicePoolPicker.pick('meal_focus_nudge');
+    const token = this.playbackToken;
+    this.queue.push({
+      token,
+      run: async () => {
+        if (token !== this.playbackToken) return;
+        await this.playPrepackagedFile(audioKey, voicePackId, token);
+      },
+    });
+    void this.drainQueue();
+    return true;
+  }
+
+  resetMealFocusNudgeCooldown(): void {
+    this.lastMealFocusNudgeAtMs = 0;
+  }
 
   enqueueCues(
     cues: VoiceCue[],
@@ -691,21 +713,19 @@ class SoundPlayer {
     options?: { interruptPrevious?: boolean; context?: VoiceCueContext }
   ): void {
     if (cues.length === 0) return;
-    // Pause event BGM cleanly so voice prompts and music NEVER overlap
+    // Pause wakeup music cleanly so voice prompts and music NEVER overlap
     this.pauseBgmInPlace();
 
-    // Always interrupt story previews, voice previews, music previews, or explicitly requested interruptions
     if (
       this.activeStoryKey !== null ||
       this.previewingVoiceId !== null ||
-      this.previewingMusicKey !== null ||
+      this.previewingWakeupMusic ||
       options?.interruptPrevious
     ) {
       this.stopCurrent();
     }
     const token = this.playbackToken;
     const voicePackId = profile.voicePackId || DEFAULT_VOICE_PACK_ID;
-    const isRichPack = isFullScriptVoicePack(voicePackId);
 
     for (const cue of cues) {
       this.queue.push({
@@ -716,74 +736,28 @@ class SoundPlayer {
             const ev = eventsMap[cue.eventId];
             if (!ev) return;
 
-            // Rule 3: Keep celebration chime for completion; skip repetitive ding-dong on normal speech
-            if (cue.slot === 'done') {
+            if (cue.slot === 'done' && !isBedtimeEventId(ev.id)) {
               this.playGentleChime('celebrate');
-            } else if (!isRichPack) {
-              this.playGentleChime('chime');
             }
 
-            // 1. If parent recorded full custom prompt for this slot, play it directly (bunny listens without lip-sync)
-            const customSlotBlobId = ev.customAudioIds?.[cue.slot];
-            if (await this.playBlobIdIfExists(customSlotBlobId, token, false)) {
-              return;
-            }
-            if (token !== this.playbackToken) return;
-
-            // 2. Resolve pool key (anti-repeat random line on rich packs, legacy single clip on classic packs)
             const poolId = resolveEventPoolId(ev, cue.slot, cue.mode, options?.context);
-            let prepackagedKey: string | null = poolId
-              ? voicePoolPicker.pick(poolId, voicePackId)
-              : null;
-            if (!prepackagedKey && !isRichPack) {
-              prepackagedKey =
-                cue.slot === 'start'
-                  ? ev.prompts.startKey ?? null
-                  : cue.slot === 'mid'
-                  ? ev.prompts.midKey ?? null
-                  : cue.slot === 'lastMin'
-                  ? ev.prompts.lastMinKey ?? null
-                  : ev.prompts.doneKey ?? null;
-            }
+            const prepackagedKey: string | null = poolId ? voicePoolPicker.pick(poolId) : null;
 
-            // Rule 6: Parent 3s nickname audio plays with bunny listening (isSpeech=false)
-            let spokeNickname = false;
-            if (cue.prependNickname && profile.nicknameAudioId) {
-              spokeNickname = await this.playBlobIdIfExists(profile.nicknameAudioId, token, false);
-            }
-            if (token !== this.playbackToken) return;
             if (prepackagedKey) {
               await this.playPrepackagedFile(prepackagedKey, voicePackId, token);
-            } else if (!spokeNickname) {
-              if (cue.slot !== 'done') {
+            } else {
+              if (cue.slot !== 'done' && !isBedtimeEventId(ev.id)) {
                 this.playGentleChime('chime');
               }
               await this.waitCancellable(480, token);
             }
           } else {
-            if (cue.cueKey === 'resume_chime') {
-              this.playGentleChime('chime');
-              await this.waitCancellable(480, token);
-              return;
-            }
             const poolId = SYSTEM_CUE_TO_POOL[cue.cueKey];
-            const audioKey = poolId ? voicePoolPicker.pick(poolId, voicePackId) : null;
-
-            // Action resume on legacy 48-clip packs gracefully falls back to a soft chime
-            if (!audioKey) {
-              if (cue.cueKey === 'action_resume') {
-                this.playGentleChime('chime');
-                await this.waitCancellable(480, token);
-              }
-              return;
-            }
+            const audioKey = voicePoolPicker.pick(poolId);
 
             const chimeKind = shouldPlayChimeForSystemCue(cue.cueKey);
             if (chimeKind) {
               this.playGentleChime(chimeKind);
-            }
-            if (cue.prependNickname && profile.nicknameAudioId) {
-              await this.playBlobIdIfExists(profile.nicknameAudioId, token, false);
             }
             if (token !== this.playbackToken) return;
             await this.playPrepackagedFile(audioKey, voicePackId, token);
@@ -794,17 +768,11 @@ class SoundPlayer {
     void this.drainQueue();
   }
 
-  /**
-   * Rule 5: Afternoon 2-minute yarn-ball reward interaction voice.
-   * - Strictly muted while a 30s adventure story is playing (never interrupts stories!).
-   * - Active play reactions (bat / pet / roll / dizzy) enforce a 12s cooldown so it stays charming and calm.
-   */
   playRewardInteraction(
     kind: 'start' | 'bat' | 'pet' | 'roll' | 'dizzy' | 'end',
     voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID
   ): void {
     if (this.activeStoryKey !== null) return;
-    if (!isFullScriptVoicePack(voicePackId)) return;
 
     const isChatter = kind === 'bat' || kind === 'pet' || kind === 'roll' || kind === 'dizzy';
     const now = Date.now();
@@ -820,9 +788,7 @@ class SoundPlayer {
     }
 
     const poolId: VoicePoolId = `yarn_${kind}`;
-    const audioKey = voicePoolPicker.pick(poolId, voicePackId);
-    if (!audioKey) return;
-
+    const audioKey = voicePoolPicker.pick(poolId);
     const token = this.playbackToken;
     this.queue.push({
       token,
@@ -832,6 +798,92 @@ class SoundPlayer {
       },
     });
     void this.drainQueue();
+  }
+
+  playGuestPetSound(guestId: GardenGuestId): void {
+    if (this.activeStoryKey !== null) return;
+    if (this.isPlaying || this.currentAudio !== null) return;
+    const nowMs = Date.now();
+    if (nowMs - this.lastGuestSoundAtMs < 2200) return;
+    this.lastGuestSoundAtMs = nowMs;
+
+    try {
+      this.unlockAudioOnUserGesture();
+      if (!this.audioCtx) return;
+      const ctx = this.audioCtx;
+      const now = ctx.currentTime;
+
+      if (guestId === 'orange_cat' || guestId === 'black_cat') {
+        const base = guestId === 'orange_cat' ? 560 : 510;
+        const osc = ctx.createOscillator();
+        const overtone = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        overtone.type = 'sine';
+        osc.frequency.setValueAtTime(base * 0.92, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.38, now + 0.13);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.86, now + 0.34);
+        overtone.frequency.setValueAtTime(base * 1.84, now);
+        overtone.frequency.exponentialRampToValueAtTime(base * 2.76, now + 0.13);
+        overtone.frequency.exponentialRampToValueAtTime(base * 1.72, now + 0.34);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1650, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.075, now + 0.045);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+        osc.connect(filter);
+        overtone.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        overtone.start(now);
+        osc.stop(now + 0.38);
+        overtone.stop(now + 0.38);
+      } else if (guestId === 'hamster') {
+        [0, 0.13].forEach((offset, i) => {
+          const t = now + offset;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const f0 = i === 0 ? 1180 : 1320;
+          osc.frequency.setValueAtTime(f0, t);
+          osc.frequency.exponentialRampToValueAtTime(f0 * 1.36, t + 0.045);
+          osc.frequency.exponentialRampToValueAtTime(f0 * 1.06, t + 0.09);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(0.055, t + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.11);
+        });
+      } else {
+        const isSmallDog = guestId === 'pug_dog' || guestId === 'dachshund_dog';
+        const fStart = isSmallDog ? 360 : 275;
+        const fPeak = isSmallDog ? 520 : 390;
+        const fEnd = isSmallDog ? 260 : 200;
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(fStart, now);
+        osc.frequency.exponentialRampToValueAtTime(fPeak, now + 0.05);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, now + 0.17);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1250, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.095, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+      }
+    } catch {
+      // Ignore WebAudio block
+    }
   }
 
   async playStoryTrack(
@@ -855,8 +907,7 @@ class SoundPlayer {
   }
 
   playStoryEndFarewell(voicePackId: VoicePackId = DEFAULT_VOICE_PACK_ID): void {
-    const audioKey = voicePoolPicker.pick('story_end', voicePackId);
-    if (!audioKey) return;
+    const audioKey = voicePoolPicker.pick('story_end');
     const token = this.playbackToken;
     this.queue.push({
       token,
@@ -874,29 +925,8 @@ class SoundPlayer {
     const token = this.playbackToken;
     this.previewingVoiceId = voicePackId;
     this.emitState();
-    const testKey = voicePoolPicker.pick('sys_sound_test', voicePackId) ?? 'sys_sound_test';
+    const testKey = voicePoolPicker.pick('sys_sound_test');
     const ok = await this.playPrepackagedFile(testKey, voicePackId, token, onStarted);
-    if (token === this.playbackToken) {
-      this.previewingVoiceId = null;
-      this.emitState();
-    }
-    return ok;
-  }
-
-  async playTestVoice(profile: ChildProfile): Promise<boolean> {
-    this.stopAll();
-    this.unlockAudioOnUserGesture();
-    const token = this.playbackToken;
-    const voicePackId = profile.voicePackId || DEFAULT_VOICE_PACK_ID;
-    this.previewingVoiceId = voicePackId;
-    this.emitState();
-    this.playGentleChime('celebrate');
-    if (profile.nicknameAudioId) {
-      await this.playBlobIdIfExists(profile.nicknameAudioId, token, false);
-    }
-    if (token !== this.playbackToken) return false;
-    const testKey = voicePoolPicker.pick('sys_sound_test', voicePackId) ?? 'sys_sound_test';
-    const ok = await this.playPrepackagedFile(testKey, voicePackId, token);
     if (token === this.playbackToken) {
       this.previewingVoiceId = null;
       this.emitState();

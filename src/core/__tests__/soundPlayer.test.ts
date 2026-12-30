@@ -51,7 +51,7 @@ class MockAudio {
 
 const eventsMap = Object.fromEntries(DEFAULT_EVENTS.map((ev) => [ev.id, ev]));
 
-describe('SoundPlayer 事件音乐与语音协同播放', () => {
+describe('SoundPlayer 起床歌与语音协同播放', () => {
   const originalAudio = globalThis.Audio;
 
   beforeEach(() => {
@@ -68,18 +68,16 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
   });
 
   it('开场先播乖乖兔语音，语音播完后自动起播内置起床歌，中途提醒时先暂停音乐播完再续播', async () => {
-    // 1. Trigger wakeup start voice cue first
     soundPlayer.enqueueCues(
-      [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start', prependNickname: false }],
+      [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start' }],
       DEFAULT_PROFILE,
       eventsMap,
       { interruptPrevious: true }
     );
 
-    // 2. Sync event music while opening voice is still playing
-    soundPlayer.syncEventMusic({
+    soundPlayer.syncWakeupMusic({
       runKey: 'real:2026-04-13:wakeup:1000',
-      music: { kind: 'builtin', trackId: 'kindergarten_wakeup' },
+      enabled: true,
       paused: false,
     });
 
@@ -93,24 +91,24 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(voiceAudio).toBeDefined();
     expect(bgmAudio).toBeDefined();
 
-    // Voice is playing -> music MUST wait (no overlap!)
+    // Voice is playing -> wakeup music MUST wait (no overlap!)
     expect(voiceAudio!.paused).toBe(false);
     expect(bgmAudio!.paused).toBe(true);
-    expect(soundPlayer.getState().isEventMusicPlaying).toBe(false);
+    expect(soundPlayer.getState().isWakeupMusicPlaying).toBe(false);
 
-    // 3. Finish opening voice -> music starts automatically and loops
+    // Finish opening voice -> music starts automatically and loops
     voiceAudio!.finish();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
     expect(bgmAudio!.paused).toBe(false);
     expect(bgmAudio!.loop).toBe(true);
-    expect(soundPlayer.getState().isEventMusicPlaying).toBe(true);
+    expect(soundPlayer.getState().isWakeupMusicPlaying).toBe(true);
 
-    // 4. Mid-event system reminder arrives -> music pauses in place without resetting currentTime
+    // Mid-event system reminder arrives -> music pauses in place without resetting currentTime
     bgmAudio!.currentTime = 18.5;
     soundPlayer.enqueueCues(
-      [{ kind: 'system_cue', cueKey: 'deadline_10m', prependNickname: false }],
+      [{ kind: 'system_cue', cueKey: 'deadline_10m' }],
       DEFAULT_PROFILE,
       eventsMap
     );
@@ -124,7 +122,7 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(bgmAudio!.currentTime).toBe(18.5);
     expect(reminderAudio!.paused).toBe(false);
 
-    // 5. Reminder finishes -> music resumes from exact spot
+    // Reminder finishes -> music resumes from exact spot
     reminderAudio!.finish();
     await Promise.resolve();
     await Promise.resolve();
@@ -132,36 +130,33 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(bgmAudio!.paused).toBe(false);
     expect(bgmAudio!.currentTime).toBe(18.5);
 
-    // 6. Parent pauses event -> music pauses in place; resumes when parent resumes
-    soundPlayer.syncEventMusic({
+    // Parent pauses event -> music pauses in place; resumes when parent resumes
+    soundPlayer.syncWakeupMusic({
       runKey: 'real:2026-04-13:wakeup:1000',
-      music: { kind: 'builtin', trackId: 'kindergarten_wakeup' },
+      enabled: true,
       paused: true,
     });
     expect(bgmAudio!.paused).toBe(true);
     expect(bgmAudio!.currentTime).toBe(18.5);
 
-    soundPlayer.syncEventMusic({
+    soundPlayer.syncWakeupMusic({
       runKey: 'real:2026-04-13:wakeup:1000',
-      music: { kind: 'builtin', trackId: 'kindergarten_wakeup' },
+      enabled: true,
       paused: false,
     });
     expect(bgmAudio!.paused).toBe(false);
     expect(bgmAudio!.currentTime).toBe(18.5);
 
-    // 7. Complete / leave event -> music stops and resets immediately
-    soundPlayer.stopEventMusic();
+    // Complete / leave event -> music stops and resets immediately
+    soundPlayer.stopWakeupMusic();
     expect(bgmAudio!.paused).toBe(true);
     expect(bgmAudio!.currentTime).toBe(0);
-    expect(soundPlayer.getState().isEventMusicPlaying).toBe(false);
+    expect(soundPlayer.getState().isWakeupMusicPlaying).toBe(false);
   });
 
-  it('后台试听音乐不会叠音且可随时停止，试听结束恢复空闲状态', async () => {
-    const previewPromise = soundPlayer.previewEventMusic('wakeup', {
-      kind: 'builtin',
-      trackId: 'kindergarten_wakeup',
-    });
-    expect(soundPlayer.getState().previewingMusicKey).toBe('wakeup');
+  it('后台试听起床歌不会叠音且可随时停止，试听结束恢复空闲状态', async () => {
+    const previewPromise = soundPlayer.previewWakeupMusic();
+    expect(soundPlayer.getState().previewingWakeupMusic).toBe(true);
     const previewAudio = MockAudio.instances.find((a) => a.src.includes('kindergarten_wakeup.mp3'));
     expect(previewAudio).toBeDefined();
     expect(previewAudio!.paused).toBe(false);
@@ -169,14 +164,13 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     soundPlayer.stopCurrent();
     await previewPromise;
     expect(previewAudio!.paused).toBe(true);
-    expect(soundPlayer.getState().previewingMusicKey).toBeNull();
+    expect(soundPlayer.getState().previewingWakeupMusic).toBe(false);
   });
 
-  it('龙泡泡/知颖按当天衣服与早点选对应台词、连续抽签不连撞，且兼容旧版 4 套音色包', async () => {
-    // 1. Outfit-aware dress start + breakfast-aware start on zhiying
+  it('4 套全量音色均按当天衣服与早点选对应台词、且连续抽签不连撞', async () => {
     const zhiyingProfile = { ...DEFAULT_PROFILE, voicePackId: 'zhiying' as const };
     soundPlayer.enqueueCues(
-      [{ kind: 'event_prompt', eventId: 'dress', slot: 'start', prependNickname: false }],
+      [{ kind: 'event_prompt', eventId: 'dress', slot: 'start' }],
       zhiyingProfile,
       eventsMap,
       { interruptPrevious: true, context: { outfitId: 'mint_cardigan', breakfastId: 'milk_toast' } }
@@ -189,46 +183,44 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(dressAudio).toBeDefined();
     dressAudio!.finish();
 
+    const jielidouProfile = { ...DEFAULT_PROFILE, voicePackId: 'longjielidou' as const };
     soundPlayer.enqueueCues(
-      [{ kind: 'event_prompt', eventId: 'breakfast', slot: 'start', prependNickname: false }],
-      zhiyingProfile,
+      [{ kind: 'event_prompt', eventId: 'breakfast', slot: 'start' }],
+      jielidouProfile,
       eventsMap,
       { interruptPrevious: true, context: { outfitId: 'mint_cardigan', breakfastId: 'milk_toast' } }
     );
     await Promise.resolve();
     await Promise.resolve();
     const breakfastAudio = MockAudio.instances.find((a) =>
-      /audio\/zhiying\/breakfast_start_apple_[1-2]\.mp3$/.test(a.src)
+      /audio\/longjielidou\/breakfast_start_apple_[1-2]\.mp3$/.test(a.src)
     );
     expect(breakfastAudio).toBeDefined();
     breakfastAudio!.finish();
 
-    // 2. Anti-repeat picker never picks the exact same line twice in a row
-    let prev = voicePoolPicker.pick('sys_sound_test', 'longpaopao');
+    let prev = voicePoolPicker.pick('sys_sound_test');
     for (let i = 0; i < 8; i += 1) {
-      const next = voicePoolPicker.pick('sys_sound_test', 'longpaopao');
+      const next = voicePoolPicker.pick('sys_sound_test');
       expect(next).not.toBe(prev);
       prev = next;
     }
 
-    // 3. Classic legacy pack cleanly falls back to legacy 48-clip filenames
-    const legacyProfile = { ...DEFAULT_PROFILE, voicePackId: 'xiaoxiao' as const };
+    const zhiqiProfile = { ...DEFAULT_PROFILE, voicePackId: 'zhiqi' as const };
     soundPlayer.enqueueCues(
-      [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start', prependNickname: false }],
-      legacyProfile,
+      [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start' }],
+      zhiqiProfile,
       eventsMap,
       { interruptPrevious: true }
     );
     await Promise.resolve();
     await Promise.resolve();
-    const legacyAudio = MockAudio.instances.find((a) =>
-      a.src.endsWith('audio/xiaoxiao/wakeup_start.mp3')
+    const zhiqiAudio = MockAudio.instances.find((a) =>
+      /audio\/zhiqi\/wakeup_start_[1-4]\.mp3$/.test(a.src)
     );
-    expect(legacyAudio).toBeDefined();
+    expect(zhiqiAudio).toBeDefined();
   });
 
   it('毛线球互动在播 30 秒故事时自动静音绝不打断故事，平时互动遵守 12 秒冷却', async () => {
-    // Playing a story -> yarn interaction MUST be muted and must NOT interrupt story
     const storyPromise = soundPlayer.playStoryTrack('story_01', 'longpaopao');
     await Promise.resolve();
     const storyAudio = MockAudio.instances.find((a) =>
@@ -238,6 +230,7 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     expect(storyAudio!.paused).toBe(false);
 
     soundPlayer.playRewardInteraction('bat', 'longpaopao');
+    soundPlayer.playGuestPetSound('orange_cat');
     await Promise.resolve();
     expect(MockAudio.instances.some((a) => a.src.includes('yarn_bat_'))).toBe(false);
     expect(storyAudio!.paused).toBe(false);
@@ -245,7 +238,6 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     storyAudio!.finish();
     await storyPromise;
 
-    // Outside story -> yarn bat plays once, then immediate second bat is suppressed by 12s cooldown
     soundPlayer.playRewardInteraction('bat', 'longpaopao');
     await Promise.resolve();
     await Promise.resolve();
@@ -258,5 +250,197 @@ describe('SoundPlayer 事件音乐与语音协同播放', () => {
     soundPlayer.playRewardInteraction('pet', 'longpaopao');
     await Promise.resolve();
     expect(MockAudio.instances.length).toBe(countBeforeCooldown);
+  });
+
+  it('吃饭「提醒专心吃」手动按钮：8 句随机防连撞、遵守 8 秒冷却且播报中不叠音', async () => {
+    const ok1 = soundPlayer.playMealFocusNudge('longpaopao');
+    expect(ok1).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    const firstNudge = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/meal_focus_nudge_[1-8]\.mp3$/.test(a.src)
+    );
+    expect(firstNudge).toBeDefined();
+    expect(firstNudge!.paused).toBe(false);
+
+    // While speaking, tapping again must NOT stack or interrupt
+    expect(soundPlayer.playMealFocusNudge('longpaopao')).toBe(false);
+    firstNudge!.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Within 8s cooldown, tapping again stays blocked
+    expect(soundPlayer.playMealFocusNudge('longpaopao')).toBe(false);
+
+    // After resetting cooldown, plays a non-repeating nudge line
+    soundPlayer.resetMealFocusNudgeCooldown();
+    const ok2 = soundPlayer.playMealFocusNudge('zhiqi');
+    expect(ok2).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    const secondNudge = MockAudio.instances.find((a) =>
+      /audio\/zhiqi\/meal_focus_nudge_[1-8]\.mp3$/.test(a.src)
+    );
+    expect(secondNudge).toBeDefined();
+    const key1 = firstNudge!.src.match(/meal_focus_nudge_\d+/)?.[0];
+    const key2 = secondNudge!.src.match(/meal_focus_nudge_\d+/)?.[0];
+    expect(key2).not.toBe(key1);
+    secondNudge!.finish();
+  });
+
+  it('晚饭三步语音路由准确，且看板快消晚饭项绝不串播早起坐校车台词', async () => {
+    const dinnerEvents = {
+      ...eventsMap,
+      dinner_wash: {
+        id: 'dinner_wash',
+        title: '饭前洗手',
+        role: 'required' as const,
+        audioMode: 'companion' as const,
+        plannedMin: 2,
+        minFloorMin: 2,
+        stageCount: 2 as const,
+        actionButtonLabel: '我洗好手啦',
+        sceneId: 'dinner_handwash' as const,
+        iconId: 'soap_handwash' as const,
+        stageCaptions: ['a', 'b'],
+        prompts: { startText: 's', doneText: 'd' },
+      },
+      dinner_eat: {
+        id: 'dinner_eat',
+        title: '专心吃晚饭',
+        role: 'required' as const,
+        audioMode: 'companion' as const,
+        plannedMin: 20,
+        minFloorMin: 20,
+        stageCount: 3 as const,
+        actionButtonLabel: '我吃完啦',
+        sceneId: 'table_dinner' as const,
+        iconId: 'bowl_dinner' as const,
+        stageCaptions: ['a', 'b', 'c'],
+        prompts: { startText: 's', doneText: 'd' },
+      },
+    };
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'dinner_wash', slot: 'done', mode: 'quick_swipe' }],
+      DEFAULT_PROFILE,
+      dinnerEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const washDone = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/dinner_wash_done_[1-3]\.mp3$/.test(a.src)
+    );
+    expect(washDone).toBeDefined();
+    expect(MockAudio.instances.some((a) => a.src.includes('board_quick_done_'))).toBe(false);
+    washDone!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'dinner_complete_star' }],
+      DEFAULT_PROFILE,
+      dinnerEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const starAudio = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/dinner_complete_star_[1-4]\.mp3$/.test(a.src)
+    );
+    expect(starAudio).toBeDefined();
+    starAudio!.finish();
+  });
+
+  it('晚间洗漱睡觉语音路由准确（含三模式、快消、短时合并开场与静默晚安），且全程不播清脆响铃', async () => {
+    const chimeSpy = vi.spyOn(soundPlayer, 'playGentleChime');
+    const bedEvents = {
+      ...eventsMap,
+      bed_footbath: {
+        id: 'bed_footbath',
+        title: '暖暖泡脚',
+        role: 'required' as const,
+        audioMode: 'companion' as const,
+        plannedMin: 6,
+        minFloorMin: 6,
+        stageCount: 2 as const,
+        actionButtonLabel: '泡好擦干啦',
+        sceneId: 'bed_footbath' as const,
+        iconId: 'footbath_tub' as const,
+        stageCaptions: ['a', 'b'],
+        prompts: { startText: 's', doneText: 'd', hasMidCue: true, hasLastMinCue: true },
+      },
+      bed_pretend: {
+        id: 'bed_pretend',
+        title: '床上过家家',
+        role: 'required' as const,
+        audioMode: 'companion' as const,
+        plannedMin: 10,
+        minFloorMin: 6,
+        stageCount: 2 as const,
+        actionButtonLabel: '玩好啦，盖被子睡觉',
+        sceneId: 'bed_pretend' as const,
+        iconId: 'plush_bear_play' as const,
+        stageCaptions: ['a', 'b'],
+        prompts: { startText: 's', doneText: 'd', hasMidCue: true, hasLastMinCue: true },
+      },
+    };
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'bed_mode_nobath' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const modeAudio = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_mode_nobath_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(modeAudio).toBeDefined();
+    modeAudio!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'bed_footbath', slot: 'done', mode: 'from_circle' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const footDone = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_footbath_done_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(footDone).toBeDefined();
+    footDone!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'event_prompt', eventId: 'bed_pretend', slot: 'lastMin' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const pretendLast = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_pretend_last2m_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(pretendLast).toBeDefined();
+    pretendLast!.finish();
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'bed_goodnight_auto' }],
+      DEFAULT_PROFILE,
+      bedEvents,
+      { interruptPrevious: true }
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const autoGoodnight = MockAudio.instances.find((a) =>
+      /audio\/longpaopao\/bed_goodnight_auto_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(autoGoodnight).toBeDefined();
+    autoGoodnight!.finish();
+
+    expect(chimeSpy, '晚间洗漱睡觉全程绝不播放清脆响铃').not.toHaveBeenCalled();
   });
 });

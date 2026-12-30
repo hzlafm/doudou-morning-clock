@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   resolveBreakfastFoodKind,
   resolveBunnyStagePlan,
+  resolveDaytimeDormantSceneMode,
 } from '../../art/bunny/allDayMapping';
 import {
   ALL_BASE_CLIP_IDS,
@@ -12,23 +13,45 @@ import {
   BASE_CLIPS,
   MORNING_ACTIONS,
 } from '../../art/bunny/clips';
-import { BUNNY_COATS, OUTFIT_PALETTES, solveSkeleton } from '../../art/bunny/rigEngine';
+import {
+  BUNNY_COATS,
+  DEFAULT_ELEV,
+  DEG,
+  ELEV,
+  OUTFIT_PALETTES,
+  solveSkeleton,
+  withProjectionElev,
+} from '../../art/bunny/rigEngine';
+import {
+  CLAY_FLOOR_REGIONS,
+  CLAY_NAV_NODES,
+  CLAY_ROOM_SPECS,
+  CLAY_SOLID_OBSTACLES,
+  GARDEN_BUNNY_START,
+  GARDEN_GUEST_START,
+  GARDEN_PLAY_BOUNDS,
+  GARDEN_YARN_START,
+  planClayHomePath,
+  resolveClayRoomForStage,
+  SCHOOL_HOMECOMING_GUEST_PATH,
+  SCHOOL_HOMECOMING_TO_GARDEN_PATH,
+  shouldStayInCurrentRoomOnBoard,
+} from '../../art/bunny/homeClay3d';
 import type { Pose, SpecialSceneMode } from '../../art/bunny/types';
 import {
   ADVENTURE_STORIES,
   BREAKFAST_VARIANTS,
-  BUILT_IN_MUSIC_TRACKS,
   BUNNY_COAT_OPTIONS,
-  DEFAULT_EVENTS,
+  DEFAULT_CHILD_NICKNAME,
+  DEFAULT_MORNING_FLOW,
+  DINNER_VARIANTS,
+  GARDEN_GUESTS,
   OUTFIT_VARIANTS,
-  SYSTEM_AUDIO_KEYS,
   VOICE_PACKS,
+  WAKEUP_MUSIC_TRACK,
 } from '../defaults';
-import {
-  FULL_SCRIPT_SHORT_AUDIO_KEYS,
-  isFullScriptVoicePack,
-} from '../../audio/voiceCatalog';
-import { normalizeEvents, normalizeProfile } from '../bundleValidation';
+import { FULL_SCRIPT_SHORT_AUDIO_KEYS } from '../../audio/voiceCatalog';
+import { normalizeProfile } from '../bundleValidation';
 import type { SceneId } from '../types';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -152,6 +175,18 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       'toilet_sit',
       'table_breakfast',
       'door_shoes',
+      'dinner_handwash',
+      'table_dinner',
+      'dinner_rinse',
+      'bed_brush',
+      'bed_footbath',
+      'bed_wash_bum',
+      'bed_bath',
+      'bed_bath_hair',
+      'bed_blowdry',
+      'bed_lotion',
+      'bed_story',
+      'bed_pretend',
     ];
 
     for (const sceneId of sceneIds) {
@@ -170,15 +205,22 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
             } else {
               expect(validBase.has(plan.baseClipId ?? '')).toBe(true);
             }
-            if (sceneId === 'toilet_sit') {
-              expect(plan.allowAlertThump, '上厕所绝不允许催促跺脚提醒').toBe(false);
+            if (
+              sceneId === 'toilet_sit' ||
+              sceneId === 'dinner_handwash' ||
+              sceneId === 'table_dinner' ||
+              sceneId === 'dinner_rinse' ||
+              (sceneId !== 'bed_wakeup' && sceneId.startsWith('bed_'))
+            ) {
+              expect(plan.allowAlertThump, '上厕所、晚饭与晚间洗漱流程绝不允许催促跺脚提醒').toBe(false);
             }
           }
         }
       }
     }
 
-    // On-time departure triggers full yellow school bus boarding cinema; late departure stays home gently
+    // On-time departure triggers yellow school bus arrival & boarding cinema;
+    // Late departure has NO bus — Doudou bravely walks to school on foot!
     const onTimeDepart = resolveBunnyStagePlan({
       sceneId: 'door_shoes',
       stageIndex: 1,
@@ -187,6 +229,16 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     });
     expect(onTimeDepart.morningActionId).toBe('shoes_2');
     expect(onTimeDepart.propKind).toBe('bus_cinema');
+
+    const lateDepart = resolveBunnyStagePlan({
+      sceneId: 'door_shoes',
+      stageIndex: 1,
+      isCelebrating: true,
+      isLateDeparture: true,
+    });
+    expect(lateDepart.propKind).toBe('walk_to_school');
+    expect(lateDepart.targetVest).toBe(true);
+    expect(lateDepart.targetHat).toBe(true);
 
     // Toilet sitting uses calm potty loading pose; completion switches to soapy handwash
     const toiletSit = resolveBunnyStagePlan({ sceneId: 'toilet_sit', stageIndex: 0, isCelebrating: false });
@@ -250,6 +302,16 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     );
     expect(sceneComponent).toContain('<canvas');
     expect(sceneComponent).toContain('bunny-stage-overlay');
+    expect(sceneComponent).toContain('createStarlightFxController');
+    expect(sceneComponent).toContain('applyInRoomStarlightReaction');
+    expect(
+      sceneComponent,
+      '3D 立体小家内禁止让乖乖兔飞出房子跨屏拍右侧卡片，请统一使用暖星传信 + 屋内分级回应'
+    ).not.toContain('PAW_REACH');
+    expect(
+      sceneComponent,
+      '3D 立体小家内禁止把乖乖兔拉到前景画布拍按钮，请保留在 3D 房间内回应'
+    ).not.toContain('drawBunnyOnOverlay');
     expect(sceneComponent).not.toContain('<img');
     expect(sceneComponent).not.toContain('<svg');
 
@@ -266,23 +328,406 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(cssCode, '禁止把双画布包在带 z-index: 0 的父容器 bunny-stage-root 中，以免遮挡拍按钮层').not.toContain(
       '.bunny-stage-root'
     );
+    expect(cssCode, '立体软陶小家背景画布必须开启 pointer-events: auto 与 touch-action: none 支持自由拖动旋转与双指缩放').toMatch(
+      /\.bunny-stage-bg\s*\{[^}]*pointer-events:\s*auto[^}]*touch-action:\s*none/s
+    );
+    expect(
+      fs.existsSync(path.join(ROOT_DIR, 'public/home-3d-demo.html')),
+      '已正式合入主舞台后，临时演示页 public/home-3d-demo.html 应已清理，避免无用文件占用离线缓存'
+    ).toBe(false);
   });
 
-  it('守卫回归：自定义事件不借用换衣服语音、应用语言为中文、长按锁防系统菜单且录音自动保存', () => {
+  it('立体软陶小家（主卧+主卫）房间镜头映射完整、自由俯仰投影自动复原且保留原版乖乖兔融合', () => {
+    expect(resolveClayRoomForStage({ propKind: 'wakeup_bed', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bed_wake'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'dress_basket', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bed_dress'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'wash_stand', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'toilet_potty', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_toilet'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'breakfast_table', isNightDim: false, isRewardPlay: false })).toBe(
+      'dining_breakfast'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'dinner_handwash', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'dinner_table', isNightDim: false, isRewardPlay: false })).toBe(
+      'dining_breakfast'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'dinner_rinse', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_footbath', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_blowdry', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_wash'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_wash_bum', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_shower'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_bath', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_shower'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_bath_hair', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bath_shower'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_lotion', isNightDim: false, isRewardPlay: false })).toBe(
+      'master_bed_wake'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_story', isNightDim: true, isRewardPlay: false })).toBe(
+      'master_bed_wake'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bed_pretend', isNightDim: true, isRewardPlay: false })).toBe(
+      'master_bed_wake'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'shoes_entry', isNightDim: false, isRewardPlay: false })).toBe(
+      'entry_shoes'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'bus_cinema', isNightDim: false, isRewardPlay: false })).toBe(
+      'outdoor_bus'
+    );
+    expect(resolveClayRoomForStage({ propKind: 'walk_to_school', isNightDim: false, isRewardPlay: false })).toBe(
+      'outdoor_bus'
+    );
+    expect(
+      resolveClayRoomForStage({ propKind: 'none', isNightDim: false, isRewardPlay: false, specialMode: 'board_waiting' })
+    ).toBe('overview');
+    expect(
+      resolveClayRoomForStage({ propKind: 'wakeup_bed', isNightDim: true, isRewardPlay: false, specialMode: 'night_sleep' })
+    ).toBe('overview');
+    expect(resolveClayRoomForStage({ propKind: 'none', isNightDim: false, isRewardPlay: true })).toBe(
+      'garden_reward'
+    );
+
+    // Outdoor Courtyard Garden playable lawn bounds & starting positions must stay strictly inside fence!
+    expect(GARDEN_PLAY_BOUNDS.maxX - GARDEN_PLAY_BOUNDS.minX).toBeGreaterThanOrEqual(3.5);
+    expect(GARDEN_PLAY_BOUNDS.maxZ - GARDEN_PLAY_BOUNDS.minZ).toBeGreaterThanOrEqual(3.2);
+    for (const [label, pt] of [
+      ['乖乖兔', GARDEN_BUNNY_START],
+      ['做客小伙伴', GARDEN_GUEST_START],
+      ['毛线球', GARDEN_YARN_START],
+    ] as const) {
+      expect(pt[0], `${label} 初始位置必须落在花园安全围栏内`).toBeGreaterThan(GARDEN_PLAY_BOUNDS.minX + 0.3);
+      expect(pt[0], `${label} 初始位置必须落在花园安全围栏内`).toBeLessThan(GARDEN_PLAY_BOUNDS.maxX - 0.3);
+      expect(pt[1], `${label} 初始位置必须落在花园安全围栏内`).toBeGreaterThan(GARDEN_PLAY_BOUNDS.minZ + 0.3);
+      expect(pt[1], `${label} 初始位置必须落在花园安全围栏内`).toBeLessThan(GARDEN_PLAY_BOUNDS.maxZ - 0.3);
+    }
+
+    // All 7 forest kindergarten guest friends must be defined with distinct ids & labels
+    expect(GARDEN_GUESTS).toHaveLength(7);
+    expect(new Set(GARDEN_GUESTS.map((g) => g.id)).size).toBe(7);
+    expect(new Set(GARDEN_GUESTS.map((g) => g.label)).size).toBe(7);
+
+    // Every mapped room spec must have valid finite camera & bunny world coordinates
+    for (const spec of Object.values(CLAY_ROOM_SPECS)) {
+      for (const n of [...spec.target, ...spec.camSpherical, ...spec.bunnyPos, spec.bunnyWorldYaw]) {
+        expect(Number.isFinite(n)).toBe(true);
+      }
+    }
+
+    // Dynamic elevation wrapper for 360° orbit lockstep must always restore default 22° elevation
+    let insideElev = 0;
+    withProjectionElev(42 * DEG, () => {
+      insideElev = ELEV;
+    });
+    expect(Math.abs(insideElev - 42 * DEG)).toBeLessThan(1e-6);
+    expect(Math.abs(ELEV - DEFAULT_ELEV)).toBeLessThan(1e-6);
+
+    // Doorway-respecting room-to-room hopping pathfinder guard (zero teleporting, zero wall-cutting!)
+    expect(CLAY_NAV_NODES.length).toBeGreaterThanOrEqual(16);
+    const roomSpecs = Object.values(CLAY_ROOM_SPECS);
+    for (const fromSpec of roomSpecs) {
+      for (const toSpec of roomSpecs) {
+        const fromXZ: [number, number] = [fromSpec.bunnyPos[0], fromSpec.bunnyPos[2]];
+        const toXZ: [number, number] = [toSpec.bunnyPos[0], toSpec.bunnyPos[2]];
+        const pts = planClayHomePath(fromXZ, toXZ);
+        expect(pts.length, `${fromSpec.id} -> ${toSpec.id} 寻路结果不能为空`).toBeGreaterThanOrEqual(1);
+        for (const [px, pz] of pts) {
+          expect(Number.isFinite(px) && Number.isFinite(pz)).toBe(true);
+        }
+        const last = pts[pts.length - 1];
+        expect(Math.hypot(last[0] - toXZ[0], last[1] - toXZ[1])).toBeLessThan(1e-4);
+      }
+    }
+
+    // Master Bed -> Living Room MUST route via central corridor (not diagonally through Guest Bed / Sofa!)
+    const bedToLiving = planClayHomePath(
+      [CLAY_ROOM_SPECS.master_bed_wake.bunnyPos[0], CLAY_ROOM_SPECS.master_bed_wake.bunnyPos[2]],
+      [CLAY_ROOM_SPECS.overview.bunnyPos[0], CLAY_ROOM_SPECS.overview.bunnyPos[2]]
+    );
+    expect(bedToLiving.length).toBeGreaterThanOrEqual(5);
+    expect(
+      bedToLiving.some(([x, z]) => x > -0.5 && x < 0.3 && z > -1.2 && z < 0.4),
+      '从主卧到客厅必须沿中央走廊蹦跳经过，不得直接穿墙'
+    ).toBe(true);
+
+    // Entryway -> Outdoor Bus MUST pass through the front door opening (x ≈ -4.96)
+    const entryToBus = planClayHomePath(
+      [CLAY_ROOM_SPECS.entry_shoes.bunnyPos[0], CLAY_ROOM_SPECS.entry_shoes.bunnyPos[2]],
+      [CLAY_ROOM_SPECS.outdoor_bus.bunnyPos[0], CLAY_ROOM_SPECS.outdoor_bus.bunnyPos[2]]
+    );
+    expect(
+      entryToBus.some(([x, z]) => Math.abs(x - -4.96) < 0.25 && z > 3.4 && z < 4.4),
+      '从玄关出门坐校车必须经过入户大门门洞'
+    ).toBe(true);
+
+    // Living Room -> Outdoor Garden MUST route cleanly through front door & wooden garden gate (zero wall clipping!)
+    const livingToGarden = planClayHomePath(
+      [CLAY_ROOM_SPECS.living_reward.bunnyPos[0], CLAY_ROOM_SPECS.living_reward.bunnyPos[2]],
+      [CLAY_ROOM_SPECS.garden_reward.bunnyPos[0], CLAY_ROOM_SPECS.garden_reward.bunnyPos[2]]
+    );
+    expect(
+      livingToGarden.some(([x, z]) => Math.abs(x - -4.96) < 0.25 && z > 3.4 && z < 4.4),
+      '从客厅跑去小花园玩毛线球必须先推开入户大门出门'
+    ).toBe(true);
+    expect(
+      livingToGarden.some(([x, z]) => Math.abs(x - -5.98) < 0.25 && Math.abs(z - 2.02) < 0.25),
+      '从家门口进花园必须经过白色围栏上的花园木拱门'
+    ).toBe(true);
+
+    // Non-overlapping floor partition guard: zero coplanar floor overlaps -> zero floor Z-fighting!
+    expect(CLAY_FLOOR_REGIONS.length).toBeGreaterThanOrEqual(10);
+    for (let i = 0; i < CLAY_FLOOR_REGIONS.length; i += 1) {
+      const a = CLAY_FLOOR_REGIONS[i];
+      expect(a.x1).toBeGreaterThan(a.x0);
+      expect(a.z1).toBeGreaterThan(a.z0);
+      for (let j = i + 1; j < CLAY_FLOOR_REGIONS.length; j += 1) {
+        const b = CLAY_FLOOR_REGIONS[j];
+        const overlapX = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+        const overlapZ = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+        expect(
+          overlapX > 1e-4 && overlapZ > 1e-4,
+          `地板区域 ${a.id} 与 ${b.id} 存在共面重叠，会导致画面闪烁，请拆分为严格不重叠的分区`
+        ).toBe(false);
+      }
+    }
+
+    // Mechanical collision & clearance guard across ALL room spots, nav edges, and outdoor departure paths!
+    // Prevents any future prop, wall, door, sign, or bus placement from re-introducing clipping.
+    const distPointToBox = (
+      px: number,
+      pz: number,
+      box: { x0: number; x1: number; z0: number; z1: number }
+    ) => {
+      const dx = Math.max(box.x0 - px, 0, px - box.x1);
+      const dz = Math.max(box.z0 - pz, 0, pz - box.z1);
+      return Math.hypot(dx, dz);
+    };
+
+    expect(CLAY_SOLID_OBSTACLES.length).toBeGreaterThanOrEqual(18);
+    for (const spec of roomSpecs) {
+      const [bx, , bz] = spec.bunnyPos;
+      for (const obs of CLAY_SOLID_OBSTACLES) {
+        const clearance = distPointToBox(bx, bz, obs);
+        expect(
+          clearance,
+          `房间站位 ${spec.id} (${bx}, ${bz}) 与障碍物 ${obs.id} 净空仅 ${clearance.toFixed(2)}m（须 >= 0.25m），容易穿模！请调整站位或挪开障碍物`
+        ).toBeGreaterThanOrEqual(0.25);
+      }
+    }
+
+    const navMap = new Map(CLAY_NAV_NODES.map((n) => [n.id, n]));
+    for (const a of CLAY_NAV_NODES) {
+      for (const nbId of a.neighbors) {
+        const b = navMap.get(nbId);
+        expect(b, `导航节点 ${a.id} 引用了不存在的邻居 ${nbId}`).toBeDefined();
+        if (!b || a.id > b.id) continue;
+        for (const obs of CLAY_SOLID_OBSTACLES) {
+          let minD = Infinity;
+          for (let s = 0; s <= 20; s += 1) {
+            const u = s / 20;
+            const px = a.x + (b.x - a.x) * u;
+            const pz = a.z + (b.z - a.z) * u;
+            minD = Math.min(minD, distPointToBox(px, pz, obs));
+          }
+          expect(
+            minD,
+            `移动路径 ${a.id} -> ${b.id} 与障碍物 ${obs.id} 最近净空仅 ${minD.toFixed(2)}m（须 >= 0.22m），走动时会穿模！`
+          ).toBeGreaterThanOrEqual(0.22);
+        }
+      }
+    }
+
+    // Outdoor sidewalk lanes (bus boarding walk, late walk-to-school & after-school homecoming together!)
+    // must strictly clear door, sign, parked bus & garden bench!
+    const outdoorSegments: Array<[string, readonly [number, number], readonly [number, number]]> = [
+      ['准点走向校车侧门', [-5.62, 4.36], [-6.99, 4.36]],
+      ['迟到步行去幼儿园', [-5.62, 4.36], [-11.45, 4.36]],
+    ];
+    for (let i = 0; i < SCHOOL_HOMECOMING_TO_GARDEN_PATH.length - 1; i += 1) {
+      outdoorSegments.push([
+        `放学回家进花园(乖乖兔第${i + 1}段)`,
+        SCHOOL_HOMECOMING_TO_GARDEN_PATH[i],
+        SCHOOL_HOMECOMING_TO_GARDEN_PATH[i + 1],
+      ]);
+    }
+    for (let i = 0; i < SCHOOL_HOMECOMING_GUEST_PATH.length - 1; i += 1) {
+      outdoorSegments.push([
+        `放学回家进花园(小伙伴第${i + 1}段)`,
+        SCHOOL_HOMECOMING_GUEST_PATH[i],
+        SCHOOL_HOMECOMING_GUEST_PATH[i + 1],
+      ]);
+    }
+    for (const [label, p0, p1] of outdoorSegments) {
+      for (const obsId of ['open_front_door', 'bus_stop_sign', 'school_bus_parked', 'garden_bench']) {
+        const obs = CLAY_SOLID_OBSTACLES.find((o) => o.id === obsId)!;
+        let minD = Infinity;
+        for (let s = 0; s <= 24; s += 1) {
+          const u = s / 24;
+          const px = p0[0] + (p1[0] - p0[0]) * u;
+          const pz = p0[1] + (p1[1] - p0[1]) * u;
+          minD = Math.min(minD, distPointToBox(px, pz, obs));
+        }
+        expect(
+          minD,
+          `室外路线「${label}」与 ${obsId} 最近净空仅 ${minD.toFixed(2)}m（须 >= 0.30m），会穿模！`
+        ).toBeGreaterThanOrEqual(0.30);
+      }
+    }
+
+    // Away-at-school dormant screen must hide Doudou inside the home; coming home for afternoon story,
+    // finishing garden playtime, or listening to rehearsal story MUST keep her visible resting at home!
+    expect(resolveBunnyStagePlan({ specialMode: 'daytime_school_dormant' }).hideBunnyInHome).toBe(true);
+    expect(resolveBunnyStagePlan({ specialMode: 'afternoon_story' }).hideBunnyInHome).not.toBe(true);
+    expect(resolveBunnyStagePlan({ specialMode: 'home_rest_late' }).hideBunnyInHome).not.toBe(true);
+    expect(resolveBunnyStagePlan({ specialMode: 'board_waiting' }).hideBunnyInHome).not.toBe(true);
+
+    expect(
+      resolveDaytimeDormantSceneMode({
+        isDinnerRehearsalActive: false,
+        wasAbortedByParent: false,
+        dinnerCompletedToday: false,
+        isPlayingCurrentStory: false,
+        hasReturnedHomeFromSchool: false,
+      })
+    ).toBe('daytime_school_dormant');
+    expect(
+      resolveDaytimeDormantSceneMode({
+        isDinnerRehearsalActive: false,
+        wasAbortedByParent: false,
+        dinnerCompletedToday: false,
+        isPlayingCurrentStory: false,
+        hasReturnedHomeFromSchool: true,
+      })
+    ).toBe('home_rest_late');
+    expect(
+      resolveDaytimeDormantSceneMode({
+        isDinnerRehearsalActive: false,
+        wasAbortedByParent: false,
+        dinnerCompletedToday: false,
+        isPlayingCurrentStory: true,
+        hasReturnedHomeFromSchool: false,
+      })
+    ).toBe('home_rest_late');
+
+    // School bus must ONLY be visible when arriving to pick up Doudou on time (never idling outside!)
+    // and its wheel geometry must be pre-aligned on X so rolling on Z never twists wheels sideways,
+    // and Doudou must appear waving goodbye in the bus window after boarding!
+    const homeClayCode = fs.readFileSync(path.join(ROOT_DIR, 'src/art/bunny/homeClay3d.ts'), 'utf8');
+    expect(
+      homeClayCode,
+      '校车只能在准点出发阶段开来接乖乖兔（busGroup.visible = propKind === \'bus_cinema\'），平时禁止停在门口！'
+    ).toContain("busGroup.visible = propKind === 'bus_cinema'");
+    expect(
+      homeClayCode,
+      '校车车轮几何体必须先做 tireGeo.rotateX(Math.PI * 0.5)，避免绕 Z 轴滚动时因欧拉角顺序发生斜向扭转'
+    ).toContain('tireGeo.rotateX(Math.PI * 0.5)');
+    expect(
+      homeClayCode,
+      '乖乖兔登上校车后必须在车窗中露脸挥手再见并随校车开走'
+    ).toContain('busWindowBunnyMesh');
+    expect(homeClayCode).toContain('showBunnyInBusWindow');
+    expect(
+      homeClayCode,
+      '校车挥手车窗必须放在车身中部（x=-0.26），严禁与右侧车门（x=+0.58）重叠穿模'
+    ).toContain('busWindowBunnyMesh.position.set(-0.26,');
+
+    // Bunny must dine seated on her own baby dining chair at the family table (never on the floor),
+    // and dinner must support 3 rotating home-cooked soft-clay sets with rising steam.
+    expect(DINNER_VARIANTS).toHaveLength(3);
+    expect(new Set(DINNER_VARIANTS.map((v) => v.id)).size).toBe(3);
+    expect(new Set(DINNER_VARIANTS.map((v) => v.label)).size).toBe(3);
+    expect(
+      homeClayCode,
+      '餐厅必须为乖乖兔配备专属宝宝餐椅并抬高坐姿上桌吃饭（禁止坐在地板上吃）'
+    ).toContain('bunnyDiningChair');
+    expect(homeClayCode).toContain('diningChairLift');
+    expect(homeClayCode).toContain('dnSetPumpkin');
+    expect(homeClayCode).toContain('dnSetTomatoEgg');
+    expect(homeClayCode).toContain('dnSetStew');
+    expect(homeClayCode).toContain('dinnerSteamGroup');
+    // Bedtime soft-clay props & dedicated shower camera must exist
+    expect(homeClayCode).toContain('master_bath_shower');
+    expect(homeClayCode).toContain('footbathGroup');
+    expect(homeClayCode).toContain('washBumGroup');
+    expect(homeClayCode).toContain('bathtubGroup');
+    expect(homeClayCode).toContain('rubberDuck');
+    expect(homeClayCode).toContain('shampooCapGroup');
+    expect(homeClayCode).toContain('blowdryGroup');
+    expect(homeClayCode).toContain('lotionGroup');
+    expect(homeClayCode).toContain('storybookGroup');
+    expect(homeClayCode).toContain('pretendBearGroup');
+    expect(
+      homeClayCode,
+      '3D 立体小家必须提供真实的 3D 暖星回应点光源与地面光环，承接按钮传来的星光信号'
+    ).toContain('triggerReactionGlow');
+    expect(homeClayCode).toContain('reactionPointLight');
+    expect(homeClayCode).toContain('reactionHaloMesh');
+
+    // Between morning tasks on board_waiting, camera zooms out to full house while Doudou stays right
+    // where she just finished (only goes to living room rug for daytime rest / afternoon play).
+    expect(shouldStayInCurrentRoomOnBoard('board_waiting')).toBe(true);
+    expect(shouldStayInCurrentRoomOnBoard('daytime_school_dormant')).toBe(false);
+    expect(shouldStayInCurrentRoomOnBoard('afternoon_story')).toBe(false);
+    expect(shouldStayInCurrentRoomOnBoard('home_rest_late')).toBe(false);
+    expect(shouldStayInCurrentRoomOnBoard('night_sleep')).toBe(false);
+  });
+
+  it('守卫回归：家长后台精简为 4 标签 + 顶栏彩排，无重复音色/录音/拍照/自定义事件/备份残留，引导缩为 3 步', () => {
     const adminCode = fs.readFileSync(
       path.join(ROOT_DIR, 'src/components/ParentAdminModal.tsx'),
       'utf8'
     );
-    expect(adminCode, '自定义事件禁止硬编码借用 dress_start 语音').not.toContain("startKey: 'dress_start'");
-    expect(adminCode, '自定义事件禁止硬编码借用 dress_done 语音').not.toContain("doneKey: 'dress_done'");
+    const onboardCode = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/OnboardingModal.tsx'),
+      'utf8'
+    );
+
+    // 4 clean tabs + direct rehearsal shortcut, single voice-pack picker
+    expect(adminCode).toContain("type AdminTab = 'morning' | 'schedule' | 'wishes' | 'companion'");
+    expect(adminCode).toContain('试跑彩排');
+    expect((adminCode.match(/VOICE_PACKS\.map\(/g) ?? []).length, '家长后台只允许保留一处音色选择区').toBe(1);
+    expect(adminCode, '家长后台不再保留保底时长输入框').not.toContain('保底');
+    expect(adminCode, '家长后台不再保留实拍对照图上传').not.toContain('referencePhotoDataUrl');
+    expect(adminCode, '家长后台不再保留爸妈录音按钮').not.toContain('useVoiceRecorder');
+    expect(adminCode, '家长后台不再保留导入导出备份').not.toContain('exportBackupPayload');
+    expect(adminCode, '家长后台不再展示不准确的浏览器空间占用').not.toContain('estimateStorageUsageKb');
+    expect(adminCode, '后台手动增减星星必须走 adjustStarLedger 保持可用星与累计星一致').toContain(
+      'adjustStarLedger('
+    );
+    expect(
+      adminCode,
+      '点击试跑彩排关闭后台弹窗时，卸载清理不得打断刚刚触发的彩排开场语音'
+    ).toContain('startingRehearsalRef');
+
+    // Onboarding is strictly 3 steps with no duplicate sound-test button or mic recorder
+    expect(onboardCode).not.toContain('useVoiceRecorder');
+    expect(onboardCode).not.toContain('playTestVoice');
+    expect((onboardCode.match(/step-num-badge/g) ?? []).length, '首次引导应精简为 3 步').toBe(3);
+
+    expect(
+      fs.existsSync(path.join(ROOT_DIR, 'src/hooks/useVoiceRecorder.ts')),
+      '已移除录音功能后，src/hooks/useVoiceRecorder.ts 应一并删除'
+    ).toBe(false);
 
     const viteCfg = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
     expect(viteCfg, 'PWA manifest 必须显式标注中文语言 zh-CN').toContain("lang: 'zh-CN'");
-
-    const recorderCode = fs.readFileSync(path.join(ROOT_DIR, 'src/hooks/useVoiceRecorder.ts'), 'utf8');
-    expect(recorderCode, '录音必须在 startRecording 内绑定 onstop 以确保到点自动保存并释放麦克风').toContain(
-      'recorder.onstop ='
-    );
 
     const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
     expect(cssCode, '长按家长锁必须禁用平板系统长按菜单').toContain('-webkit-touch-callout: none');
@@ -293,6 +738,10 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(cssCode, '弹窗外框必须使用 modal-frame 裁剪圆角防止滚动条切角').toContain(
       '.modal-box.modal-frame'
     );
+    expect(
+      cssCode,
+      '夜间模式（.theater-shell.is-night）下的浅色弹窗必须恢复深色文字与暖色边框变量，禁止出现白底浅字看不清'
+    ).toMatch(/\.theater-shell\.is-night\s+\.modal-box\s*\{[^}]*--text-primary:\s*#372820/s);
 
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
     expect(appCode, '彩排提前结束结果页必须有明确的彩排专属文案，不能误写成结束真实早起').toContain(
@@ -307,41 +756,38 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     expect(appCode, '白天休息日必须也显示大号座钟，不能只在夜间显示').not.toContain(
       '{isNightHours && (\n                <div className="bedside-clock-block"'
     );
+    expect(appCode, '迟到未等到校车结果页必须体现乖乖兔自己走路去幼儿园，不再残留在家看书旧文案').not.toContain(
+      '在家安静看书'
+    );
     expect(appCode, '主屏必须把点击选项拍拍指令传给实时乖乖兔舞台').toContain('patCommand={patCommand}');
     expect(appCode, '主屏必须支持下午准点 2 分钟毛线球奖励互动').toContain(
       'rewardPlayActive={rewardPlayActive}'
     );
-
-    expect(recorderCode, '录音 Hook 必须暴露等待麦克风权限状态与实时倒计时秒数').toContain(
-      'isRequestingPermission'
+    expect(appCode, '早点与晚饭吃饭页必须提供「提醒专心吃」手动提醒按钮').toContain('提醒专心吃');
+    expect(appCode, '主屏必须包含晚饭三步开局入口').toContain('开饭啦 · 陪乖乖兔吃晚饭');
+    expect(appCode, '白天休眠态必须走 resolveDaytimeDormantSceneMode，防止花园玩完回屋或试听故事后小兔消失').toContain(
+      'resolveDaytimeDormantSceneMode('
     );
-    expect(recorderCode, '录音 Hook 必须暴露实时倒计时秒数 remainingSeconds').toContain(
-      'remainingSeconds'
+    expect(appCode, '彩排花园玩完或试听故事后必须标记已回家，禁止再被切回离家上学隐藏态').toContain(
+      'rehearsalReturnedHome'
     );
-    expect(adminCode, '后台任务卡片必须给已录爸妈原声的任务加上显眼标记').toContain(
-      'custom-audio-badge'
-    );
-    expect(adminCode, '后台手动增减星星必须走 adjustStarLedger 保持可用星与累计星一致').toContain(
-      'adjustStarLedger('
-    );
+    expect(appCode, '晚饭彩排顶栏必须支持一键切换每日三款晚饭菜色').toContain('换晚饭菜色');
+    expect(appCode, '晚间彩排顶栏必须支持一键切换三种洗澡模式').toContain('换洗澡模式');
+    expect(appCode, '主屏必须支持晚间洗漱睡觉流程与自动晚安熄灯').toContain('去洗漱睡觉');
+    expect(adminCode, '家长后台必须包含晚间洗漱配置与晚间彩排入口').toContain('试跑晚间彩排');
+    expect(appCode, '主屏不再残留实拍对照图浮窗').not.toContain('floating-ref-polaroid');
+    const afterLoadedReturn = appCode.split('if (!loaded) {')[1] ?? '';
     expect(
-      adminCode,
-      '点击立即开启早起试跑彩排关闭后台弹窗时，卸载清理不得打断刚刚触发的彩排开场语音'
-    ).toContain('startingRehearsalRef');
+      /\buse(State|Effect|Memo|Callback|Ref)\s*\(/.test(afterLoadedReturn),
+      'src/App.tsx 禁止在 if (!loaded) 提前返回之后调用任何 React Hook（会触发 React Error #310 白屏崩溃）'
+    ).toBe(false);
   });
 
-  it('离线自然人声语音包守卫：龙泡泡与知颖全套 184 段 + 经典 4 套 48 段 MP3 齐全、合法且严禁混入机械系统朗读回退音频', () => {
-    const eventAudioKeys = DEFAULT_EVENTS.flatMap((ev) =>
-      [ev.prompts.startKey, ev.prompts.midKey, ev.prompts.lastMinKey, ev.prompts.doneKey].filter(
-        (k): k is string => Boolean(k)
-      )
-    );
+  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 1268 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
     const storyAudioKeys = ADVENTURE_STORIES.map((s) => s.audioKey);
-    const legacyRequiredKeys = [...SYSTEM_AUDIO_KEYS, ...eventAudioKeys, ...storyAudioKeys];
-    expect(legacyRequiredKeys).toHaveLength(48);
-
     const fullRequiredKeys = [...FULL_SCRIPT_SHORT_AUDIO_KEYS, ...storyAudioKeys];
-    expect(fullRequiredKeys).toHaveLength(184);
+    expect(VOICE_PACKS).toHaveLength(4);
+    expect(fullRequiredKeys).toHaveLength(317);
 
     const rootMp3s = fs
       .readdirSync(AUDIO_DIR)
@@ -351,14 +797,12 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       '检测到旧版根目录机械语音残留文件，请删除 public/audio/*.mp3 并统一使用分音色目录 public/audio/<voicePackId>/*.mp3'
     ).toHaveLength(0);
 
-    const generatorScript = fs.readFileSync(
-      path.join(ROOT_DIR, 'scripts/generate_audio.py'),
-      'utf8'
-    );
-    expect(
-      generatorScript,
-      'scripts/generate_audio.py 禁止保留 macOS Tingting 机械朗读回退逻辑，请保持纯自然人声合成并在失败时报错'
-    ).not.toContain('Tingting');
+    for (const retiredPack of ['xiaoxiao', 'xiaoyi', 'yunxia', 'yunxi']) {
+      expect(
+        fs.existsSync(path.join(AUDIO_DIR, retiredPack)),
+        `检测到已下线的旧版语音目录 public/audio/${retiredPack}，请移除`
+      ).toBe(false);
+    }
 
     const bailianScript = fs.readFileSync(
       path.join(ROOT_DIR, 'scripts/record_bailian_voices.py'),
@@ -371,9 +815,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
 
     for (const pack of VOICE_PACKS) {
       const packDir = path.join(AUDIO_DIR, pack.id);
-      const isRichPack = isFullScriptVoicePack(pack.id);
-      const requiredKeys = isRichPack ? fullRequiredKeys : legacyRequiredKeys;
-      // zhiying uses native 16kHz Aliyun Sambert neural voice; longpaopao & classic packs are >= 24kHz
+      // zhiying is native 16kHz Sambert; zhiqi is 48kHz Sambert; longpaopao & longjielidou are 24kHz Qwen-Audio
       const minSampleRate = pack.id === 'zhiying' ? 16_000 : 24_000;
 
       expect(
@@ -381,7 +823,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
         `缺少自然人声语音包目录 public/audio/${pack.id}`
       ).toBe(true);
 
-      for (const key of requiredKeys) {
+      for (const key of fullRequiredKeys) {
         const fullPath = path.join(packDir, `${key}.mp3`);
         expect(
           fs.existsSync(fullPath),
@@ -393,14 +835,6 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
           bytes.length,
           `语音文件过小或为空：public/audio/${pack.id}/${key}.mp3，请重新生成`
         ).toBeGreaterThan(3_000);
-
-        if (!isRichPack) {
-          const headerAscii = String.fromCharCode(...bytes.slice(0, Math.min(256, bytes.length)));
-          expect(
-            headerAscii.includes('Lavf'),
-            `检测到疑似 ffmpeg 转码的机械系统朗读音频（Lavf）：public/audio/${pack.id}/${key}.mp3`
-          ).toBe(false);
-        }
 
         const sampleRate = parseFirstMp3SampleRate(bytes);
         expect(
@@ -419,45 +853,45 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     }
   });
 
-  it('内置幼儿园起床歌音频守卫：文件齐全、合法高质量 MP3、起床事件默认绑定且孩子主屏不引入音乐播放控件', () => {
-    expect(BUILT_IN_MUSIC_TRACKS.length).toBeGreaterThanOrEqual(1);
-    const wakeupEv = DEFAULT_EVENTS.find((ev) => ev.id === 'wakeup');
-    expect(wakeupEv?.music).toEqual({ kind: 'builtin', trackId: 'kindergarten_wakeup' });
-
-    for (const track of BUILT_IN_MUSIC_TRACKS) {
-      const fullPath = path.join(MUSIC_DIR, track.fileName);
-      expect(
-        fs.existsSync(fullPath),
-        `缺少内置音乐文件 public/music/${track.fileName}，请运行 scripts/generate_wakeup_music.m 重新生成`
-      ).toBe(true);
-      const bytes = fs.readFileSync(fullPath);
-      expect(
-        bytes.length,
-        `内置音乐文件过小或为空：public/music/${track.fileName}`
-      ).toBeGreaterThan(200_000);
-      const sampleRate = parseFirstMp3SampleRate(bytes);
-      expect(sampleRate, `内置音乐不是合法 MP3：public/music/${track.fileName}`).not.toBeNull();
-      expect(sampleRate!).toBeGreaterThanOrEqual(44_100);
-    }
+  it('内置幼儿园起床歌音频守卫：文件齐全、合法高质量 MP3、默认开启且孩子主屏不引入音乐播放控件', () => {
+    expect(DEFAULT_MORNING_FLOW.wakeupMusicEnabled).toBe(true);
+    const fullPath = path.join(MUSIC_DIR, WAKEUP_MUSIC_TRACK.fileName);
+    expect(
+      fs.existsSync(fullPath),
+      `缺少内置音乐文件 public/music/${WAKEUP_MUSIC_TRACK.fileName}，请运行 scripts/generate_wakeup_music.m 重新生成`
+    ).toBe(true);
+    const bytes = fs.readFileSync(fullPath);
+    expect(
+      bytes.length,
+      `内置音乐文件过小或为空：public/music/${WAKEUP_MUSIC_TRACK.fileName}`
+    ).toBeGreaterThan(200_000);
+    const sampleRate = parseFirstMp3SampleRate(bytes);
+    expect(sampleRate, `内置音乐不是合法 MP3：public/music/${WAKEUP_MUSIC_TRACK.fileName}`).not.toBeNull();
+    expect(sampleRate!).toBeGreaterThanOrEqual(44_100);
 
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
-    expect(appCode, '主屏必须同步管理事件音乐并在离开/完成时停止音乐').toContain('soundPlayer.syncEventMusic(');
-    expect(appCode, '主屏必须支持在家长应急条临时静音当前事件音乐').toContain('暂时静音本次音乐');
+    expect(appCode, '主屏必须同步管理起床歌并在离开/完成时停止音乐').toContain('soundPlayer.syncWakeupMusic(');
+    expect(appCode, '主屏必须支持在家长应急条临时静音起床歌').toContain('暂时静音本次音乐');
 
     const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
     expect(
       cssCode,
       '孩子主屏的伴奏音乐标签必须是纯展示不可点击（pointer-events: none），守住防沉迷底线'
     ).toMatch(/\.event-music-pill\s*\{[^}]*pointer-events:\s*none/s);
+    expect(
+      cssCode,
+      '夜间模式下的晚间洗漱卡片深色文字覆盖必须限定在 .frosted-island 内，防止污染浅色纸面弹窗（如 20:00 后弹出选模式弹窗变白字）'
+    ).not.toMatch(/\.theater-shell\.is-night\s+\.bedtime-mode-btn/);
+    expect(
+      cssCode,
+      '夜间模式下的 .frosted-island .bedtime-mode-btn 必须显式配置亮色高对比字色'
+    ).toContain('.theater-shell.is-night .frosted-island .bedtime-mode-btn');
 
     const adminCode = fs.readFileSync(
       path.join(ROOT_DIR, 'src/components/ParentAdminModal.tsx'),
       'utf8'
     );
-    expect(adminCode, '家长后台事件卡片必须支持插入音乐与恢复内置起床歌').toContain('恢复内置起床歌');
-    expect(adminCode, '删除自定义事件时必须同步清理本地 IndexedDB 音乐附件').toContain(
-      "target?.music?.kind === 'custom'"
-    );
+    expect(adminCode, '家长后台起床卡片必须支持开关和试听起床歌').toContain('wakeupMusicEnabled');
   });
 
   it('品牌名称与全套小兔子图标守卫：统一为「乖乖柚小家 / 乖乖兔」，标签页与主屏幕图标齐全且兼容旧档案迁移', () => {
@@ -511,7 +945,8 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       'src/components/OnboardingModal.tsx',
       'src/components/ParentAdminModal.tsx',
       'src/core/defaults.ts',
-      'scripts/generate_audio.py',
+      'src/art/bunny/clayTextures.ts',
+      'scripts/record_bailian_voices.py',
     ];
     for (const rel of brandCheckedFiles) {
       const content = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
@@ -525,21 +960,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       ).not.toContain('早安座钟');
     }
 
-    expect(normalizeProfile({ bunnyName: '豆豆兔' }).bunnyName).toBe('乖乖兔');
-    const migrated = normalizeEvents([
-      {
-        ...DEFAULT_EVENTS[0],
-        stageCaptions: ['豆豆兔在软软的云朵圆窝里伸个大懒腰打哈欠…'],
-        prompts: {
-          ...DEFAULT_EVENTS[0].prompts,
-          startText: '叫醒豆豆兔起床吧。',
-          doneText: '豆豆兔也掀开小被子坐起来咯！',
-        },
-      },
-    ]);
-    expect(migrated[0].stageCaptions[0]).not.toContain('豆豆兔');
-    expect(migrated[0].stageCaptions[0]).toContain('乖乖兔');
-    expect(migrated[0].prompts.startText).toContain('乖乖兔');
-    expect(migrated[0].prompts.doneText).toContain('乖乖兔');
+    expect(DEFAULT_CHILD_NICKNAME).toBe('柚柚');
+    expect(normalizeProfile({}).childNickname).toBe('柚柚');
   });
 });
