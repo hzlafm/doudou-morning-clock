@@ -399,6 +399,7 @@ function quinticDecay(dur: number, elapsed: number): [number, number] {
 export interface PoseSmoother {
   trigger: (dur?: number) => void;
   reset: () => void;
+  isActive: () => boolean;
   apply: (pose: Pose, dt: number) => Pose;
 }
 
@@ -430,8 +431,11 @@ export function createPoseSmoother(): PoseSmoother {
       active = false;
       hasPrev = false;
     },
+    isActive() {
+      return active;
+    },
     apply(pose: Pose, dt: number): Pose {
-      const safeDt = Math.max(1 / 240, Math.min(0.05, dt || lastDt));
+      const safeDt = Math.max(1 / 240, Math.min(0.1, dt || lastDt));
       lastDt = safeDt;
       packPose(pose, curTarget);
 

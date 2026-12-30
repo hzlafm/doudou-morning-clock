@@ -170,6 +170,48 @@ function createMathChallenge(): MathChallenge {
   return { a, b, answer, options };
 }
 
+const UNATTENDED_WAKELOCK_RELEASE_MS = 25 * 60_000;
+const OVERTIME_WAKELOCK_GRACE_MS = 15 * 60_000;
+
+function isActiveFlowAbandonedUnattended(params: {
+  nowMs: number;
+  lastUserInteractionMs: number;
+  screenPhase: ScreenPhase;
+  morning: DailySessionState;
+  dinner: DinnerSessionState;
+  bedtime: BedtimeSessionState;
+}): boolean {
+  const { nowMs, lastUserInteractionMs, screenPhase, morning, dinner, bedtime } = params;
+  if (nowMs - lastUserInteractionMs < UNATTENDED_WAKELOCK_RELEASE_MS) {
+    return false;
+  }
+  const activeState =
+    screenPhase === 'morning_active'
+      ? morning
+      : screenPhase === 'dinner_active'
+      ? dinner
+      : screenPhase === 'bedtime_active'
+      ? bedtime
+      : null;
+  if (!activeState) return true;
+  if (activeState.status === 'board') {
+    return (
+      activeState.boardEnteredAtMs !== null &&
+      nowMs - activeState.boardEnteredAtMs >= UNATTENDED_WAKELOCK_RELEASE_MS
+    );
+  }
+  if (activeState.status === 'running_event' && activeState.activeEvent) {
+    const ev = activeState.activeEvent;
+    if (ev.isPausedByParent) {
+      return ev.pausedAtMs !== null && nowMs - ev.pausedAtMs >= UNATTENDED_WAKELOCK_RELEASE_MS;
+    }
+    const elapsed = ev.priorElapsedMs + nowMs - ev.startedAtMs;
+    const total = ev.effectiveDurationMs + ev.addedManualMs;
+    return elapsed - total >= OVERTIME_WAKELOCK_GRACE_MS;
+  }
+  return false;
+}
+
 export const App: React.FC = () => {
   const [loaded, setLoaded] = useState(false);
   const [profile, setProfile] = useState<ChildProfile>(DEFAULT_PROFILE);
@@ -222,6 +264,8 @@ export const App: React.FC = () => {
   const homeToastTimerRef = useRef<number | null>(null);
   const patSeqRef = useRef(0);
   const patHandToggleRef = useRef(false);
+  const lastUserInteractionMsRef = useRef<number>(Date.now());
+  const needSecondPrecisionClockRef = useRef<boolean>(false);
 
   const isMorningRehearsalActive = rehearsalSession !== null && rehearsalVirtualNowMs !== null;
   const isDinnerRehearsalActive = rehearsalDinnerSession !== null && rehearsalVirtualNowMs !== null;
@@ -277,7 +321,31 @@ export const App: React.FC = () => {
     screenPhase === 'morning_active' ||
     screenPhase === 'dinner_active' ||
     screenPhase === 'bedtime_active';
-  const wakeLock = useScreenWakeLock(isActiveFlowPhase);
+  const isUnattendedAbandoned =
+    isActiveFlowPhase &&
+    isActiveFlowAbandonedUnattended({
+      nowMs: effectiveNowMs,
+      lastUserInteractionMs: lastUserInteractionMsRef.current,
+      screenPhase,
+      morning: activeSession,
+      dinner: activeDinnerSession,
+      bedtime: activeBedtimeSession,
+    });
+  const wakeLock = useScreenWakeLock(isActiveFlowPhase && !isUnattendedAbandoned);
+
+  const hasActiveUndoWindow =
+    (activeSession.undoSnapshot !== null &&
+      effectiveNowMs <= activeSession.undoSnapshot.expiresAtMs + 1500) ||
+    (activeDinnerSession.undoSnapshot !== null &&
+      effectiveNowMs <= activeDinnerSession.undoSnapshot.expiresAtMs + 1500) ||
+    (activeBedtimeSession.undoSnapshot !== null &&
+      effectiveNowMs <= activeBedtimeSession.undoSnapshot.expiresAtMs + 1500);
+  needSecondPrecisionClockRef.current =
+    isActiveFlowPhase ||
+    isRehearsalActive ||
+    showAdminModal ||
+    hasActiveUndoWindow ||
+    mealNudgeCooldownUntilMs > wallNowMs - 1500;
   const displayNickname = profile.childNickname.trim() || DEFAULT_CHILD_NICKNAME;
   const mealNudgeCooldownSec = Math.max(0, Math.ceil((mealNudgeCooldownUntilMs - wallNowMs) / 1000));
   const canStartDinner =
@@ -382,12 +450,32 @@ export const App: React.FC = () => {
     const unsub = soundPlayer.subscribe((st) => {
       setActiveStoryKey(st.activeStoryKey);
     });
+    const onUserActivity = () => {
+      const now = Date.now();
+      const wasLongIdle = now - lastUserInteractionMsRef.current >= UNATTENDED_WAKELOCK_RELEASE_MS;
+      lastUserInteractionMsRef.current = now;
+      if (wasLongIdle) {
+        setWallNowMs(now);
+      }
+    };
+    window.addEventListener('pointerdown', onUserActivity, { passive: true });
+    window.addEventListener('touchstart', onUserActivity, { passive: true });
+    window.addEventListener('keydown', onUserActivity, { passive: true });
     return () => {
       unsub();
+      window.removeEventListener('pointerdown', onUserActivity);
+      window.removeEventListener('touchstart', onUserActivity);
+      window.removeEventListener('keydown', onUserActivity);
       soundPlayer.stopAll();
       if (homeToastTimerRef.current) clearTimeout(homeToastTimerRef.current);
     };
   }, []);
+
+  // Gently warm offline audio cache ONLY for the active voice pack + wakeup song
+  useEffect(() => {
+    if (!loaded) return;
+    soundPlayer.warmVoicePackOfflineCache(profile.voicePackId);
+  }, [loaded, profile.voicePackId]);
 
   // Load persisted bundle from IndexedDB on boot (defensively validates against corrupted storage)
   useEffect(() => {
@@ -624,12 +712,18 @@ export const App: React.FC = () => {
     (isDinnerRehearsalActive && rehearsalDinnerSession?.status === 'finished') ||
     (isBedtimeRehearsalActive && rehearsalBedtimeSession?.status === 'finished');
 
-  // 1-second real-time ticker (handles midnight rollover + session cues + 3-min auto-goodnight!)
+  // Real-time ticker (handles midnight rollover + session cues + 3-min auto-goodnight;
+  // during passive standby, only re-renders React on minute boundaries & skips hidden tabs!)
   useEffect(() => {
     if (!loaded) return;
-    const id = window.setInterval(() => {
-      const realNow = Date.now();
-      setWallNowMs(realNow);
+    const runTick = (realNow: number, forceClockSync = false) => {
+      if (forceClockSync || needSecondPrecisionClockRef.current) {
+        setWallNowMs(realNow);
+      } else {
+        setWallNowMs((prev) =>
+          Math.floor(prev / 60_000) !== Math.floor(realNow / 60_000) ? realNow : prev
+        );
+      }
 
       if (isRehearsalActive) {
         if (!isRehearsalFinished) {
@@ -714,8 +808,26 @@ export const App: React.FC = () => {
           return tr.state;
         });
       }
+    };
+
+    const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      runTick(Date.now(), false);
     }, 1000);
-    return () => clearInterval(id);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        runTick(Date.now(), true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [
     loaded,
     isRehearsalActive,

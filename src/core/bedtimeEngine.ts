@@ -243,7 +243,8 @@ export function completeBedtimeEvent(state: BedtimeSessionState, eventId: string
 }
 
 export function tickBedtimeSession(state: BedtimeSessionState, bedtimeFlow: BedtimeFlowConfig, nowMs: number, _sharedEvents?: EventDefinition[]): BedtimeTransition {
-  let next = { ...state };
+  if (!isBedtimeSessionActive(state)) return { state, cues: [] };
+  let next = state;
   if (next.status === 'celebrating' && next.celebratingEndsAtMs !== null && nowMs >= next.celebratingEndsAtMs) {
     if (isBedtimeActivityId(next.celebratingEventId ?? '')) return { state: { ...next, status: 'finished', celebratingEventId: null, celebratingEndsAtMs: null, activeEvent: null }, cues: [] };
     const resumeId = next.interruptedEventId;
@@ -267,15 +268,21 @@ export function tickBedtimeSession(state: BedtimeSessionState, bedtimeFlow: Bedt
     const elapsed = active.priorElapsedMs + nowMs - active.startedAtMs;
     const total = active.effectiveDurationMs + active.addedManualMs;
     const remaining = total - elapsed;
-    let updated = { ...active };
+    let updated = active;
+    const ensureUpdated = (): ActiveRunningEvent => {
+      if (updated === active) updated = { ...active };
+      return updated;
+    };
     if (isBedtimeActivityId(active.eventId)) {
       if (active.eventId === 'bed_pretend' && elapsed < total) {
-        if (!updated.firedStageMid && elapsed >= total / 2) { updated.firedStageMid = true; cue = eventCue(active.eventId, 'mid'); }
-        if (!updated.firedLastMin && remaining <= 120_000 && total >= 240_000) { updated.firedLastMin = true; cue = eventCue(active.eventId, 'lastMin'); }
+        if (!updated.firedStageMid && elapsed >= total / 2) { ensureUpdated().firedStageMid = true; cue = eventCue(active.eventId, 'mid'); }
+        if (!updated.firedLastMin && remaining <= 120_000 && total >= 240_000) { ensureUpdated().firedLastMin = true; cue = eventCue(active.eventId, 'lastMin'); }
       }
       if (elapsed >= total) {
         const zeroAt = next.awaitingAutoGoodnightSinceMs ?? Math.min(nowMs, active.startedAtMs + Math.max(0, total - active.priorElapsedMs));
-        next.awaitingAutoGoodnightSinceMs = zeroAt;
+        if (next.awaitingAutoGoodnightSinceMs !== zeroAt) {
+          next = { ...next, awaitingAutoGoodnightSinceMs: zeroAt };
+        }
         if (nowMs - zeroAt >= BEDTIME_AUTO_GOODNIGHT_GRACE_MS) {
           const earned = !next.isRehearsal && next.parentSkippedRequiredIds.length === 0;
           return { state: { ...next, status: 'celebrating', celebratingEventId: active.eventId, celebratingDurationMs: 4500, celebratingEndsAtMs: nowMs + 4500, selectedActivityId: active.eventId, activeEvent: null, awaitingAutoGoodnightSinceMs: null, completedViaAutoGoodnight: true, completedAtMs: nowMs, earnedBedtimeStar: earned, undoSnapshot: null }, cues: [systemCue('bed_goodnight_auto')], bedtimeStarDelta: earned };
@@ -283,25 +290,27 @@ export function tickBedtimeSession(state: BedtimeSessionState, bedtimeFlow: Bedt
       }
     } else if (active.eventId === 'toilet') {
       if (!updated.firedEarlyMutter && elapsed >= 90_000 && elapsed < 420_000) {
-        updated.firedEarlyMutter = true;
+        ensureUpdated().firedEarlyMutter = true;
         cue = systemCue('toilet_mutter');
       }
       if (!updated.firedLastMin && elapsed >= 480_000) {
-        updated.firedLastMin = true;
+        ensureUpdated().firedLastMin = true;
         cue = systemCue('toilet_8m_check');
       }
     } else {
       const id = active.eventId;
       const mutterAt = id === 'bed_brush' ? 60_000 : id === 'bed_footbath' ? 90_000 : id === 'bed_bath' ? Math.min(210_000, total * 0.28) : id === 'bed_bath_hair' ? Math.min(240_000, total * 0.28) : Infinity;
       const mutterCue: Record<string, SystemVoiceCueKey> = { bed_brush: 'bed_brush_mutter', bed_footbath: 'bed_footbath_mutter', bed_bath: 'bed_bath_mutter', bed_bath_hair: 'bed_bath_hair_mutter' };
-      if (!updated.firedEarlyMutter && elapsed >= mutterAt && elapsed < total / 2) { updated.firedEarlyMutter = true; cue = systemCue(mutterCue[id]); }
-      if (!updated.firedStageMid && elapsed >= total / 2) { updated.firedStageMid = true; cue = eventCue(id, 'mid'); }
-      if (!updated.firedLastMin && total >= 180_000 && remaining <= 60_000 && (id === 'bed_footbath' || id === 'bed_bath' || id === 'bed_bath_hair')) { updated.firedLastMin = true; cue = eventCue(id, 'lastMin'); }
+      if (!updated.firedEarlyMutter && elapsed >= mutterAt && elapsed < total / 2) { ensureUpdated().firedEarlyMutter = true; cue = systemCue(mutterCue[id]); }
+      if (!updated.firedStageMid && elapsed >= total / 2) { ensureUpdated().firedStageMid = true; cue = eventCue(id, 'mid'); }
+      if (!updated.firedLastMin && total >= 180_000 && remaining <= 60_000 && (id === 'bed_footbath' || id === 'bed_bath' || id === 'bed_bath_hair')) { ensureUpdated().firedLastMin = true; cue = eventCue(id, 'lastMin'); }
       if (elapsed >= total && updated.overtimePromptCount < 2 && (updated.lastOvertimePromptAtMs === null || nowMs - updated.lastOvertimePromptAtMs >= 120_000)) {
-        const first = updated.overtimePromptCount === 0; updated.overtimePromptCount += 1; updated.lastOvertimePromptAtMs = nowMs; cue = systemCue(first ? 'overtime_first' : 'overtime_second');
+        const first = updated.overtimePromptCount === 0; const u = ensureUpdated(); u.overtimePromptCount += 1; u.lastOvertimePromptAtMs = nowMs; cue = systemCue(first ? 'overtime_first' : 'overtime_second');
       }
     }
-    next = { ...next, activeEvent: updated };
+    if (updated !== active) {
+      next = { ...next, activeEvent: updated };
+    }
   }
   return { state: next, cues: cue ? [cue] : [] };
 }

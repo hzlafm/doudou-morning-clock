@@ -479,8 +479,12 @@ export function tickDinnerSession(
   nowMs: number,
   sharedEvents?: EventDefinition[]
 ): DinnerTransition {
+  if (!isDinnerSessionActive(state)) {
+    return { state, cues: [] };
+  }
+
   const eventsMap = buildDinnerEventsMap(dinnerFlow, sharedEvents);
-  let next = { ...state };
+  let next = state;
   const cues: VoiceCue[] = [];
 
   if (next.status === 'celebrating' && next.celebratingEndsAtMs !== null && nowMs >= next.celebratingEndsAtMs) {
@@ -525,7 +529,7 @@ export function tickDinnerSession(
     const remainingEvent = total - elapsed;
 
     if (def.audioMode === 'gentle_no_rush') {
-      let updated = { ...active };
+      let updated = active;
       if (def.id === 'toilet' && !updated.firedEarlyMutter && elapsed >= 90_000 && elapsed < 420_000) {
         updated = { ...updated, firedEarlyMutter: true };
         cues.push(systemCue('toilet_mutter'));
@@ -534,9 +538,11 @@ export function tickDinnerSession(
         updated = { ...updated, firedLastMin: true };
         cues.push(systemCue('toilet_8m_check'));
       }
-      next = { ...next, activeEvent: updated };
+      if (updated !== active) {
+        next = { ...next, activeEvent: updated };
+      }
     } else {
-      let updated = { ...active };
+      let updated = active;
       if (def.id === 'dinner_eat' && elapsed < total) {
         if (
           !updated.firedEarlyMutter &&
@@ -583,7 +589,9 @@ export function tickDinnerSession(
         cues.push(systemCue(isFirst ? 'overtime_first' : 'overtime_second'));
       }
 
-      next = { ...next, activeEvent: updated };
+      if (updated !== active) {
+        next = { ...next, activeEvent: updated };
+      }
     }
   }
 

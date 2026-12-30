@@ -29,6 +29,12 @@ import {
   validateAndNormalizeBundle,
 } from '../bundleValidation';
 import {
+  createInitialBedtimeSession,
+  selectBedtimeEvent,
+  startBedtimeSession,
+  tickBedtimeSession,
+} from '../bedtimeEngine';
+import {
   buildDinnerEventsMap,
   canStartDinnerNow,
   completeDinnerEvent,
@@ -798,5 +804,45 @@ describe('晚饭三步流程状态机与 1 颗星星奖励', () => {
     expect(norm.activityMin).toBe(6);
     expect(norm.bathMin).toBe(14);
     expect(DEFAULT_WISHES.map((w) => w.targetStars)).toEqual([20, 16, 12]);
+  });
+
+  it('长时挂机防每秒写盘风暴：早起、晚饭、晚间三套引擎在无状态变化 tick 时必须严格保持原对象引用', () => {
+    const date = '2026-04-13';
+    const t0 = at(date, '08:00');
+
+    // 1. 早起：待机态、运行中间秒、看板等待中间秒、完结态均不得浅拷贝新对象（否则触发每秒 IndexedDB 写盘与整树重绘）
+    const mIdle = createInitialDailySession(date);
+    expect(tickSession(mIdle, DEFAULT_MORNING_FLOW, map, t0).state).toBe(mIdle);
+
+    const mRun = startMorningSession(mIdle, DEFAULT_MORNING_FLOW, map, t0).state;
+    expect(tickSession(mRun, DEFAULT_MORNING_FLOW, map, t0 + 5_000).state).toBe(mRun);
+
+    const mBoard = returnToBoard(mRun, t0 + 8_000);
+    expect(tickSession(mBoard, DEFAULT_MORNING_FLOW, map, t0 + 15_000).state).toBe(mBoard);
+
+    const mDone = parentAbortSession(mBoard);
+    expect(tickSession(mDone, DEFAULT_MORNING_FLOW, map, t0 + 20_000).state).toBe(mDone);
+
+    // 2. 晚饭：待机态、运行中间秒、完结态均保持同一引用
+    const dIdle = createInitialDinnerSession(date);
+    const dT0 = at(date, '18:00');
+    expect(tickDinnerSession(dIdle, DEFAULT_DINNER_FLOW, dT0, DEFAULT_EVENTS).state).toBe(dIdle);
+
+    const dRun = startDinnerSession(dIdle, DEFAULT_DINNER_FLOW, dT0, DEFAULT_EVENTS).state;
+    expect(tickDinnerSession(dRun, DEFAULT_DINNER_FLOW, dT0 + 10_000, DEFAULT_EVENTS).state).toBe(dRun);
+
+    const dDone = parentAbortDinnerSession(dRun);
+    expect(tickDinnerSession(dDone, DEFAULT_DINNER_FLOW, dT0 + 20_000, DEFAULT_EVENTS).state).toBe(dDone);
+
+    // 3. 晚间：待机态、看板中间秒、洗漱运行中间秒、完结态均保持同一引用
+    const bIdle = createInitialBedtimeSession(date);
+    const bT0 = at(date, '20:00');
+    expect(tickBedtimeSession(bIdle, DEFAULT_BEDTIME_FLOW, bT0, DEFAULT_EVENTS).state).toBe(bIdle);
+
+    const bBoard = startBedtimeSession(bIdle, 'no_bath', DEFAULT_BEDTIME_FLOW, bT0).state;
+    expect(tickBedtimeSession(bBoard, DEFAULT_BEDTIME_FLOW, bT0 + 10_000, DEFAULT_EVENTS).state).toBe(bBoard);
+
+    const bRun = selectBedtimeEvent(bBoard, 'bed_brush', DEFAULT_BEDTIME_FLOW, bT0 + 12_000, DEFAULT_EVENTS).state;
+    expect(tickBedtimeSession(bRun, DEFAULT_BEDTIME_FLOW, bT0 + 20_000, DEFAULT_EVENTS).state).toBe(bRun);
   });
 });

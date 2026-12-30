@@ -850,6 +850,7 @@ export interface ClayHomeEngine {
     yarnScreenY: number | null;
     camAz: number;
     camElev: number;
+    isSceneActive: boolean;
   };
   destroy: () => void;
 }
@@ -872,7 +873,10 @@ export function isWebGLAvailable(): boolean {
  * paired with the ORIGINAL volumetric fine Doudou Bunny rendered onto a live 3D depth-tested
  * camera-synced billboard (360° orbit lockstep + real furniture occlusion + dynamic elevation!).
  */
-export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine | null {
+export function createClayHomeEngine(
+  canvas: HTMLCanvasElement,
+  onInteractionWake?: () => void
+): ClayHomeEngine | null {
   if (!isWebGLAvailable()) return null;
 
   let renderer: THREE.WebGLRenderer;
@@ -880,7 +884,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      powerPreference: 'high-performance',
+      powerPreference: 'default',
       preserveDrawingBuffer: false,
     });
   } catch {
@@ -888,12 +892,14 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   }
 
   const pal = CLAY_THEMES.storybook_oak;
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.07;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
   const bgCol = new THREE.Color(pal.bgDay);
@@ -908,7 +914,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const sunLight = new THREE.DirectionalLight(0xfff3de, 1.38);
   sunLight.position.set(8.5, 15.5, 7.5);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 42;
   sunLight.shadow.camera.left = -14.0;
@@ -2802,11 +2808,11 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   // 4. LIVE 3D DEPTH-TESTED BILLBOARD FOR THE ORIGINAL FINE DOUDOU BUNNY!
   //    (360° Free-Orbit Yaw Lockstep + Dynamic Elevation + Real 3D Depth Occlusion!)
   // =========================================================================
-  const TEX_SIZE = 640;
+  const TEX_SIZE = 512;
   const BUNNY_TEX_X = TEX_SIZE * 0.5;
-  const BUNNY_TEX_Y = TEX_SIZE * 0.71; // Feet anchor inside 640x640 texture
-  const BUNNY_TEX_SCALE = 3.15;
-  const PLANE_WORLD_SIZE = 2.02; // World meters spanned by the 640x640 sprite plane
+  const BUNNY_TEX_Y = TEX_SIZE * 0.71; // Feet anchor inside power-of-two 512x512 sprite texture
+  const BUNNY_TEX_SCALE = 3.15 * (TEX_SIZE / 640);
+  const PLANE_WORLD_SIZE = 2.02; // World meters spanned by the sprite plane
   const FEET_LIFT_Y = (BUNNY_TEX_Y / TEX_SIZE - 0.5) * PLANE_WORLD_SIZE;
 
   const bunnyCanvas = document.createElement('canvas');
@@ -2935,9 +2941,12 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const activePointers = new Map<number, { x: number; y: number }>();
   let prevPinchDist: number | null = null;
   let lastTapTime = 0;
+  let lastUserOrbitInputMs = -10_000;
 
   const onPointerDown = (e: PointerEvent) => {
     if (!orbitEnabled) return;
+    lastUserOrbitInputMs = performance.now();
+    onInteractionWake?.();
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try {
       canvas.setPointerCapture(e.pointerId);
@@ -2945,7 +2954,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       // Ignore
     }
     if (activePointers.size === 1) {
-      const now = performance.now();
+      const now = lastUserOrbitInputMs;
       if (now - lastTapTime < 280) {
         // Double-tap resets orbit smoothly!
         orbitOffsetAz = 0;
@@ -2964,6 +2973,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
 
   const onPointerMove = (e: PointerEvent) => {
     if (!orbitEnabled || !activePointers.has(e.pointerId)) return;
+    lastUserOrbitInputMs = performance.now();
+    onInteractionWake?.();
     const prev = activePointers.get(e.pointerId)!;
     const dx = e.clientX - prev.x;
     const dy = e.clientY - prev.y;
@@ -2997,6 +3008,8 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   const onWheel = (e: WheelEvent) => {
     if (!orbitEnabled) return;
     e.preventDefault();
+    lastUserOrbitInputMs = performance.now();
+    onInteractionWake?.();
     orbitZoomMul = clamp(orbitZoomMul * (1 + e.deltaY * 0.0008), 0.55, 1.65);
   };
 
@@ -3301,6 +3314,10 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
   };
 
   let diningChairLift = 0;
+  let lastShadowSig = '';
+  let lastShadowYarnX = NaN;
+  let lastShadowYarnZ = NaN;
+  let lastPropShadowClock = -10;
 
   const renderFrame = (params: ClayHomeFrameParams) => {
     const {
@@ -3400,9 +3417,11 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
         ? Math.max(aspectScale, heightScale * 0.92)
         : Math.min(1.45, Math.max(aspectScale, heightScale * 0.85));
     const desiredDist = effGoalDist * fitBoost * orbitZoomMul;
+    const desiredAz = goalAz + orbitOffsetAz;
+    const desiredPol = clamp(effGoalPol + orbitOffsetPol, 0.38, 1.32);
     curDist = lerp(curDist, desiredDist, rate);
-    curAz = lerp(curAz, goalAz + orbitOffsetAz, rate);
-    curPol = lerp(curPol, clamp(effGoalPol + orbitOffsetPol, 0.38, 1.32), rate);
+    curAz = lerp(curAz, desiredAz, rate);
+    curPol = lerp(curPol, desiredPol, rate);
 
     const sinP = Math.sin(curPol);
     camera.position.set(
@@ -3439,21 +3458,38 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       windowSkyMat.needsUpdate = true;
     }
 
+    const shadowSig = `${propKind}:${stageIndex}:${eatStage}:${foodKind}:${dinnerVariantId}:${outfitId}:${
+      wearsVest ? 1 : 0
+    }:${wearsHat ? 1 : 0}:${isSleepInMasterBed ? 1 : 0}`;
+    let shadowDirty = shadowSig !== lastShadowSig;
+    if (shadowDirty) {
+      lastShadowSig = shadowSig;
+    }
+
     // 4. Clean Dynamic Foreground Cutaway (walls slide neatly away; furniture/lamps never squash!)
     const normalizedDist = curDist / Math.max(1, fitBoost);
     const zoomFactor = clamp((13.6 - normalizedDist) / 3.8, 0, 1);
     const frontFacing = Math.cos(curAz) > 0.15;
     const allowCutaway = !(isLongTransit && travelProgress < 0.72);
     const cutZ = frontFacing && allowCutaway ? spec.cutPlaneZ : null;
+    let cutawayTransitioning = false;
     for (const item of cutawayItems) {
+      const prevVis = item.obj.visible;
+      const prevScaleY = item.obj.scale.y;
       const shouldCut = cutZ != null && zoomFactor > 0.42 && (item.zMin + item.zMax) * 0.5 > cutZ;
       if (item.isWall) {
         const targetScale = shouldCut ? 0 : item.baseScaleY;
         item.obj.scale.y = lerp(item.obj.scale.y, targetScale, 1 - Math.exp(-dt * 24));
         item.obj.visible = item.obj.scale.y > 0.35;
+        if (Math.abs(item.obj.scale.y - targetScale) > 1.5e-3) {
+          cutawayTransitioning = true;
+        }
       } else {
         item.obj.scale.y = item.baseScaleY;
         item.obj.visible = !shouldCut;
+      }
+      if (item.obj.visible !== prevVis || Math.abs(item.obj.scale.y - prevScaleY) > 0.004) {
+        shadowDirty = true;
       }
     }
 
@@ -3463,8 +3499,13 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       (propKind === 'bus_cinema' && busProgress < 0.52) ||
       (propKind === 'walk_to_school' && busProgress < 0.32) ||
       (isTraveling && curBunnyPos.x < -3.6 && curBunnyPos.x > -6.4 && curBunnyPos.z > 2.2);
-    frontDoorAngle = lerp(frontDoorAngle, wantFrontDoorOpen ? -2.92 : 0, 1 - Math.exp(-dt * 9.5));
+    const targetDoorAngle = wantFrontDoorOpen ? -2.92 : 0;
+    const prevDoorAngle = frontDoorAngle;
+    frontDoorAngle = lerp(frontDoorAngle, targetDoorAngle, 1 - Math.exp(-dt * 9.5));
     frontDoorPivot.rotation.y = frontDoorAngle;
+    if (Math.abs(frontDoorAngle - prevDoorAngle) > 0.004) {
+      shadowDirty = true;
+    }
 
     // School bus ONLY drives in to pick up Doudou after completing shoes ON TIME (never idles outside!)
     busGroup.visible = propKind === 'bus_cinema';
@@ -3962,9 +4003,31 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       projVec.copy(yarnWorldVec).project(camera);
       yarnScreenX = (projVec.x * 0.5 + 0.5) * fullW;
       yarnScreenY = (-projVec.y * 0.5 + 0.5) * fullH;
+      if (
+        !Number.isFinite(lastShadowYarnX) ||
+        Math.hypot(yarnBall.x - lastShadowYarnX, yarnBall.z - lastShadowYarnZ) > 0.008
+      ) {
+        shadowDirty = true;
+        lastShadowYarnX = yarnBall.x;
+        lastShadowYarnZ = yarnBall.z;
+      }
     } else {
       yarnGroup.visible = false;
       yarnTailGroup.visible = false;
+    }
+
+    if (busGroup.visible) {
+      shadowDirty = true;
+    } else if (
+      (isTubBath || blowdryGroup.visible || pretendBearGroup.visible) &&
+      animClock - lastPropShadowClock >= 0.125
+    ) {
+      shadowDirty = true;
+      lastPropShadowClock = animClock;
+    }
+
+    if (shadowDirty) {
+      renderer.shadowMap.needsUpdate = true;
     }
 
     // 8. Render crisp 3D Soft-Clay Home + Courtyard Garden + Original Fine Doudou Bunny & Guest Friend!
@@ -3982,6 +4045,21 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
     const planeScreenPx = PLANE_WORLD_SIZE * worldBunnyMul * pxPerWorldMeter;
     const bunnyScreenScale = clamp((planeScreenPx / TEX_SIZE) * BUNNY_TEX_SCALE, 0.85, 2.5);
 
+    const targetChairLift = isSeatedAtDiningChair ? 0.25 : 0;
+    const isSceneActive =
+      isTraveling ||
+      activePointers.size > 0 ||
+      performance.now() - lastUserOrbitInputMs < 360 ||
+      reactionGlowAge < reactionGlowDur ||
+      curTarget.distanceToSquared(dynamicTarget) > 2e-5 ||
+      Math.abs(curDist - desiredDist) > 1.5e-3 ||
+      Math.abs(curAz - desiredAz) > 1.2e-3 ||
+      Math.abs(curPol - desiredPol) > 1.2e-3 ||
+      Math.abs(curNightMix - nightGoal) > 1.5e-3 ||
+      Math.abs(frontDoorAngle - targetDoorAngle) > 1.5e-3 ||
+      Math.abs(diningChairLift - targetChairLift) > 1.5e-3 ||
+      cutawayTransitioning;
+
     return {
       bunnyScreenX,
       bunnyScreenY,
@@ -3992,6 +4070,7 @@ export function createClayHomeEngine(canvas: HTMLCanvasElement): ClayHomeEngine 
       yarnScreenY,
       camAz: camAzToBunny,
       camElev: camElevToBunny,
+      isSceneActive,
     };
   };
 

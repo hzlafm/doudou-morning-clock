@@ -669,7 +669,7 @@ export function tickSession(
   eventsMap: Record<string, EventDefinition>,
   nowMs: number
 ): Transition {
-  let next = { ...state };
+  let next = state;
   const cues: VoiceCue[] = [];
   if (next.status === 'celebrating' && next.celebratingEndsAtMs !== null && nowMs >= next.celebratingEndsAtMs) {
     if (flow.items.find((i) => isFlowItemEnabled(i) && i.eventId === next.celebratingEventId)?.position === 'fixed_last') {
@@ -733,7 +733,7 @@ export function tickSession(
     const total = active.effectiveDurationMs + active.addedManualMs;
     const remainingEvent = total - elapsed;
     if (def.audioMode === 'gentle_no_rush') {
-      let updated = { ...active };
+      let updated = active;
       if (def.id === 'toilet' && !updated.firedEarlyMutter && elapsed >= 90_000 && elapsed < 420_000) {
         updated = { ...updated, firedEarlyMutter: true };
         if (!flow.liteReminderMode) cues.push(systemCue('toilet_mutter'));
@@ -742,9 +742,11 @@ export function tickSession(
         updated = { ...updated, firedLastMin: true };
         if (!flow.liteReminderMode) cues.push(systemCue('toilet_8m_check'));
       }
-      next = { ...next, activeEvent: updated };
+      if (updated !== active) {
+        next = { ...next, activeEvent: updated };
+      }
     } else if (def.audioMode === 'companion') {
-      let updated = { ...active };
+      let updated = active;
       // Per-task gentle mid-activity self-talk (Rule 2: max 1 quiet mutter per task, 2 for 11-min breakfast)
       if (!flow.liteReminderMode && elapsed < total) {
         if (def.id === 'wakeup' && !updated.firedEarlyMutter && elapsed >= Math.min(60_000, total / 2)) {
@@ -806,7 +808,9 @@ export function tickSession(
         };
         cues.push(systemCue(isFirstOvertime ? 'overtime_first' : 'overtime_second'));
       }
-      next = { ...next, activeEvent: updated };
+      if (updated !== active) {
+        next = { ...next, activeEvent: updated };
+      }
     }
   }
   return { state: next, cues: keepHighestPriorityCue(cues) };

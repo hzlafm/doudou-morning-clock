@@ -9,8 +9,8 @@
   --stage-warm-mid: #f3e6d3;
   --stage-warm-right: #f8eedf;
 
-  --surface-panel: rgba(255, 252, 247, 0.94);
-  --surface-hud: rgba(255, 252, 247, 0.9);
+  --surface-panel: rgba(255, 252, 247, 0.97);
+  --surface-hud: rgba(255, 252, 247, 0.95);
   --surface-card: #ffffff;
   --surface-subtle: #faf4ec;
   --surface-muted: #f2e9dd;
@@ -208,8 +208,8 @@ body,
   --text-primary: #f4efe8;
   --text-secondary: #c9c3d8;
   --text-soft: #9c96b2;
-  --surface-panel: rgba(27, 31, 50, 0.9);
-  --surface-hud: rgba(31, 36, 58, 0.88);
+  --surface-panel: rgba(27, 31, 50, 0.95);
+  --surface-hud: rgba(31, 36, 58, 0.94);
   --surface-subtle: rgba(255, 255, 255, 0.06);
   --surface-muted: rgba(255, 255, 255, 0.1);
   --border-subtle: rgba(255, 255, 255, 0.12);
@@ -364,8 +364,6 @@ body,
   padding: 0 14px;
   border-radius: var(--radius-pill);
   background: var(--surface-hud);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.72);
   font-size: 13px;
@@ -440,9 +438,7 @@ body,
   gap: 6px;
   padding: 0 13px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 250, 236, 0.94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(255, 250, 236, 0.96);
   border: 1px solid var(--amber-200);
   box-shadow: var(--shadow-sm);
   color: var(--amber-700);
@@ -476,8 +472,6 @@ body,
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--surface-hud);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
@@ -623,8 +617,6 @@ body,
   border-radius: var(--radius-xl);
   padding: 22px 22px 20px;
   background: var(--surface-panel);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-subtle);
   box-shadow:
     var(--shadow-lg),
@@ -1556,9 +1548,7 @@ body,
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(36, 26, 20, 0.46);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(36, 26, 20, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;

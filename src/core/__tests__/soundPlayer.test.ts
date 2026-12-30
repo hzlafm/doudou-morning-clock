@@ -58,11 +58,11 @@ describe('SoundPlayer 起床歌与语音协同播放', () => {
     MockAudio.instances = [];
     (globalThis as unknown as { Audio: typeof MockAudio }).Audio = MockAudio;
     voicePoolPicker.reset();
-    soundPlayer.stopAll();
+    soundPlayer.resetHardwareChannelsForTest();
   });
 
   afterEach(() => {
-    soundPlayer.stopAll();
+    soundPlayer.resetHardwareChannelsForTest();
     (globalThis as unknown as { Audio: typeof Audio }).Audio = originalAudio;
     vi.restoreAllMocks();
   });
@@ -442,5 +442,69 @@ describe('SoundPlayer 起床歌与语音协同播放', () => {
     autoGoodnight!.finish();
 
     expect(chimeSpy, '晚间洗漱睡觉全程绝不播放清脆响铃').not.toHaveBeenCalled();
+  });
+
+  it('长时挂机防解码器耗尽：连续播报多轮语音并穿插 stopAll 与起床歌，底层 HTMLAudioElement 实例总数严格不超过 3 个', async () => {
+    soundPlayer.syncWakeupMusic({
+      runKey: 'real:2026-04-13:wakeup:2000',
+      enabled: true,
+      paused: false,
+    });
+
+    for (let i = 0; i < 24; i += 1) {
+      if (i % 6 === 3) {
+        soundPlayer.stopAll();
+      }
+      soundPlayer.enqueueCues(
+        [{ kind: 'event_prompt', eventId: i % 2 === 0 ? 'wakeup' : 'wash', slot: 'start' }],
+        DEFAULT_PROFILE,
+        eventsMap,
+        { interruptPrevious: true }
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      const active = MockAudio.instances.find((a) => !a.paused && a.src.includes('/audio/'));
+      expect(active).toBeDefined();
+      active!.finish();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+
+    expect(
+      MockAudio.instances.length,
+      '严禁每次播报都 new Audio(url) 泄漏硬件解码器，必须复用双通道语音池 + 单路背景音乐（最多 3 个实例）'
+    ).toBeLessThanOrEqual(3);
+  });
+
+  it('防队列假死看门狗：某条语音卡住未触发 onended/onerror 时自动超时恢复，绝不锁死后续定时提醒', async () => {
+    soundPlayer.setStallTimeoutForTest(50);
+
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'wakeup_idle' }],
+      DEFAULT_PROFILE,
+      eventsMap
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(soundPlayer.getState().isBusy).toBe(true);
+
+    // 模拟平板挂机后某条媒体流挂起（不调用 finish），看门狗必须在超时后自动释放队列锁
+    await new Promise((r) => setTimeout(r, 140));
+    expect(soundPlayer.getState().isBusy).toBe(false);
+
+    // 后续不带 interruptPrevious 的定时提醒必须能正常继续播报，绝不静默假死
+    soundPlayer.setStallTimeoutForTest(5000);
+    soundPlayer.enqueueCues(
+      [{ kind: 'system_cue', cueKey: 'deadline_10m' }],
+      DEFAULT_PROFILE,
+      eventsMap
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const recovered = MockAudio.instances.find(
+      (a) => !a.paused && /sys_deadline_10m_[1-2]\.mp3$/.test(a.src)
+    );
+    expect(recovered).toBeDefined();
+    recovered!.finish();
   });
 });

@@ -41,8 +41,26 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,mp3}'],
-        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
+        globIgnores: ['**/bunny-demo.html'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: /\/(?:audio|music)\/.*\.mp3$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'guaiguai-audio-v2',
+              rangeRequests: true,
+              cacheableResponse: {
+                statuses: [200],
+              },
+              expiration: {
+                maxEntries: 1400,
+                maxAgeSeconds: 90 * 24 * 60 * 60,
+              },
+            },
+          },
+        ],
       },
     }),
   ],

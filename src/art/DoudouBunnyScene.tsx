@@ -304,7 +304,12 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef<DoudouBunnySceneProps>(props);
+  const wakeLoopRef = useRef<(() => void) | null>(null);
   propsRef.current = props;
+
+  useEffect(() => {
+    wakeLoopRef.current?.();
+  });
 
   useEffect(() => {
     const bgCanvas = bgCanvasRef.current;
@@ -314,8 +319,30 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
     const ovCtx = overlayCanvas.getContext('2d');
     if (!ovCtx) return;
 
+    let rafId = 0;
+    let isLoopRunning = false;
+    let pendingImmediateWake = true;
+    let currentFrameTier: 'high60' | 'calm24' | 'dormant15' = 'high60';
+    let lastTs = performance.now();
+    let overlayDirty = false;
+
+    let stepFrameRef: FrameRequestCallback | null = null;
+    const wakeRenderLoop = () => {
+      pendingImmediateWake = true;
+      currentFrameTier = 'high60';
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      if (!isLoopRunning && stepFrameRef) {
+        isLoopRunning = true;
+        lastTs = performance.now();
+        rafId = window.requestAnimationFrame(stepFrameRef);
+      }
+    };
+    wakeLoopRef.current = wakeRenderLoop;
+
     // Initialize true 3D Soft-Clay Home Engine on bgCanvas (or safe 2D fallback if WebGL unavailable)
-    const clayEngine = createClayHomeEngine(bgCanvas);
+    const clayEngine = createClayHomeEngine(bgCanvas, wakeRenderLoop);
     const fallbackBgCtx = clayEngine ? null : bgCanvas.getContext('2d');
     if (!clayEngine && !fallbackBgCtx) return;
 
@@ -346,6 +373,8 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         bgCanvas.style.height = `${h}px`;
         fallbackBgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
+      overlayDirty = true;
+      wakeRenderLoop();
     };
     resize();
     window.addEventListener('resize', resize);
@@ -550,6 +579,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
 
     // Pointer listeners on bgCanvas for the 2-minute 3D Courtyard Garden playground
     const onPointerDown = (e: PointerEvent) => {
+      wakeRenderLoop();
       if (gardenPhase !== 'playing') return;
       const rect = bgCanvas.getBoundingClientRect();
       const px = e.clientX - rect.left;
@@ -611,6 +641,7 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
 
     const onPointerMove = (e: PointerEvent) => {
       if (gardenPhase !== 'playing' || !yarn.dragging || yarn.pointerId !== e.pointerId) return;
+      wakeRenderLoop();
       const worldPt = clientToGardenWorld(e.clientX, e.clientY);
       if (!worldPt) return;
 
@@ -693,15 +724,50 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
     bgCanvas.addEventListener('pointerup', onPointerUp);
     bgCanvas.addEventListener('pointercancel', onPointerUp);
 
-    let rafId = 0;
-    let lastTs = performance.now();
+    const renderOverlayIfNeeded = (
+      dt: number,
+      liveTarget: { x: number; y: number; scale: number } | null
+    ) => {
+      if (starlightFx.isActive()) {
+        ovCtx.clearRect(0, 0, metrics.w, metrics.h);
+        starlightFx.stepAndRender(ovCtx, dt, liveTarget);
+        overlayDirty = true;
+      } else if (overlayDirty) {
+        ovCtx.clearRect(0, 0, metrics.w, metrics.h);
+        overlayDirty = false;
+      }
+    };
 
     const stepFrame = (nowTs: number) => {
-      rafId = window.requestAnimationFrame(stepFrame);
-      const dt = clamp((nowTs - lastTs) * 0.001, 1 / 240, 0.05);
-      lastTs = nowTs;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        rafId = 0;
+        isLoopRunning = false;
+        return;
+      }
 
       const cur = propsRef.current;
+      const hasUrgentPropChange =
+        Boolean(cur.rewardPlayActive) !== prevRewardActive ||
+        Boolean(cur.patCommand && cur.patCommand.id !== lastPatId) ||
+        Boolean(cur.alertPulseId && cur.alertPulseId !== lastAlertPulseId) ||
+        soundPlayer.isSpeaking();
+
+      const minIntervalMs =
+        pendingImmediateWake || hasUrgentPropChange || currentFrameTier === 'high60'
+          ? 15.5
+          : currentFrameTier === 'calm24'
+          ? 40.5
+          : 65.0;
+
+      if (nowTs - lastTs < minIntervalMs) {
+        rafId = window.requestAnimationFrame(stepFrame);
+        return;
+      }
+
+      const dt = clamp((nowTs - lastTs) * 0.001, 1 / 240, 0.1);
+      lastTs = nowTs;
+      pendingImmediateWake = false;
+
       const coatId = cur.coatId ?? 'sakura';
       const guestId = cur.guestId ?? 'orange_cat';
       const outfitId = cur.outfitId ?? 'sunny_cardigan';
@@ -878,7 +944,6 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         };
       };
 
-      ovCtx.clearRect(0, 0, metrics.w, metrics.h);
       if (fallbackBgCtx) fallbackBgCtx.clearRect(0, 0, metrics.w, metrics.h);
 
       // ============================================================
@@ -971,7 +1036,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           guestSmoother.trigger(0.18);
           cur.onGardenArrived?.();
         }
-        starlightFx.stepAndRender(ovCtx, dt, null);
+        renderOverlayIfNeeded(dt, null);
+        currentFrameTier = 'high60';
+        rafId = window.requestAnimationFrame(stepFrame);
         return;
       }
 
@@ -1287,7 +1354,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             drawOrder.sort((a, b) => a.y - b.y);
             drawOrder.forEach((item) => item.draw());
           }
-          starlightFx.stepAndRender(ovCtx, dt, null);
+          renderOverlayIfNeeded(dt, null);
+          currentFrameTier = 'high60';
+          rafId = window.requestAnimationFrame(stepFrame);
           return;
         }
 
@@ -1347,7 +1416,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
           }
           smoother.trigger(0.2);
         }
-        starlightFx.stepAndRender(ovCtx, dt, null);
+        renderOverlayIfNeeded(dt, null);
+        currentFrameTier = 'high60';
+        rafId = window.requestAnimationFrame(stepFrame);
         return;
       }
 
@@ -1638,7 +1709,39 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         liveYarnScreenX = frameInfo.yarnScreenX;
         liveYarnScreenY = frameInfo.yarnScreenY;
 
-        starlightFx.stepAndRender(ovCtx, dt, getLiveStarlightTarget());
+        renderOverlayIfNeeded(dt, getLiveStarlightTarget());
+
+        const isHighMotion =
+          frameInfo.isSceneActive ||
+          gardenPhase !== 'inactive' ||
+          starlightFx.isActive() ||
+          inRoomReact !== null ||
+          smoother.isActive() ||
+          guestSmoother.isActive() ||
+          wakeClipRemaining > 0 ||
+          alertPulseRemaining > 0 ||
+          isBusScene ||
+          activePlan.propKind === 'walk_to_school' ||
+          Boolean(cur.isCelebrating) ||
+          soundPlayer.isSpeaking() ||
+          speechSmooth > 0.03;
+
+        // Demand-driven 0fps static sleep during daytime school dormant hours when the house is
+        // 100% converged and Guaiguai Bunny is away at kindergarten (wakes in <1ms on any input/prop)!
+        if (!isHighMotion && !isBunnyVisibleNow && transitGuest === null) {
+          rafId = 0;
+          isLoopRunning = false;
+          return;
+        }
+
+        const isDormantMode =
+          Boolean(cur.isPaused) ||
+          cur.specialMode === 'night_sleep' ||
+          cur.specialMode === 'wake_ready' ||
+          cur.specialMode === 'home_rest_late' ||
+          cur.specialMode === 'afternoon_story';
+        currentFrameTier = isHighMotion ? 'high60' : isDormantMode ? 'dormant15' : 'calm24';
+        rafId = window.requestAnimationFrame(stepFrame);
         return;
       }
 
@@ -1677,7 +1780,9 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
             fx: true,
           });
         }
-        starlightFx.stepAndRender(ovCtx, dt, null);
+        renderOverlayIfNeeded(dt, null);
+        currentFrameTier = 'high60';
+        rafId = window.requestAnimationFrame(stepFrame);
         return;
       }
 
@@ -1732,13 +1837,60 @@ export const DoudouBunnyScene: React.FC<DoudouBunnySceneProps> = (props) => {
         });
       }
       drawPropsScaled(frontProps);
-      starlightFx.stepAndRender(ovCtx, dt, getLiveStarlightTarget());
+      renderOverlayIfNeeded(dt, getLiveStarlightTarget());
+      const isFallbackHigh =
+        starlightFx.isActive() ||
+        inRoomReact !== null ||
+        smoother.isActive() ||
+        wakeClipRemaining > 0 ||
+        alertPulseRemaining > 0 ||
+        Boolean(cur.isCelebrating) ||
+        soundPlayer.isSpeaking() ||
+        speechSmooth > 0.03;
+      if (!isFallbackHigh && !isBunnyVisibleNow) {
+        rafId = 0;
+        isLoopRunning = false;
+        return;
+      }
+      const isFallbackDormant =
+        Boolean(cur.isPaused) ||
+        cur.specialMode === 'night_sleep' ||
+        cur.specialMode === 'wake_ready' ||
+        cur.specialMode === 'home_rest_late' ||
+        cur.specialMode === 'afternoon_story';
+      currentFrameTier = isFallbackHigh ? 'high60' : isFallbackDormant ? 'dormant15' : 'calm24';
+      rafId = window.requestAnimationFrame(stepFrame);
     };
 
+    stepFrameRef = stepFrame;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        isLoopRunning = false;
+      } else {
+        wakeRenderLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    const unsubAudio = soundPlayer.subscribe(() => {
+      wakeRenderLoop();
+    });
+
+    isLoopRunning = true;
     rafId = window.requestAnimationFrame(stepFrame);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      wakeLoopRef.current = null;
+      stepFrameRef = null;
+      isLoopRunning = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
+      unsubAudio();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', resize);
       bgCanvas.removeEventListener('pointerdown', onPointerDown);
       bgCanvas.removeEventListener('pointermove', onPointerMove);

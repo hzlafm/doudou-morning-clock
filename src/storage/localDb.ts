@@ -7,8 +7,13 @@ const STORE_KV = 'kv';
 
 export type AppPersistedBundle = PersistedAppBundle;
 
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+
 function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedDbPromise) {
+    return cachedDbPromise;
+  }
+  cachedDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -16,9 +21,26 @@ function openDatabase(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_KV);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        cachedDbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        cachedDbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedDbPromise = null;
+      reject(req.error);
+    };
+    req.onblocked = () => {
+      cachedDbPromise = null;
+    };
   });
+  return cachedDbPromise;
 }
 
 export async function requestPersistentStorage(): Promise<boolean> {
@@ -43,11 +65,22 @@ export async function loadKv<T>(key: string): Promise<T | undefined> {
 }
 
 export async function saveKv<T>(key: string, value: T): Promise<void> {
-  const db = await openDatabase();
+  let db: IDBDatabase;
+  try {
+    db = await openDatabase();
+  } catch {
+    cachedDbPromise = null;
+    db = await openDatabase();
+  }
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_KV, 'readwrite');
-    tx.objectStore(STORE_KV).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    try {
+      const tx = db.transaction(STORE_KV, 'readwrite');
+      tx.objectStore(STORE_KV).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    } catch (err) {
+      cachedDbPromise = null;
+      reject(err);
+    }
   });
 }

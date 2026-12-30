@@ -3803,8 +3803,17 @@
         // 5. MAIN 60FPS ANIMATION LOOP
         // ====================================================================
         let lastTime = performance.now();
+        let demoRafId = 0;
         function loop(now) {
-          const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+          if (document.visibilityState === 'hidden') {
+            demoRafId = 0;
+            return;
+          }
+          if (now - lastTime < 15.2) {
+            demoRafId = requestAnimationFrame(loop);
+            return;
+          }
+          const dt = Math.min(0.08, Math.max(0.001, (now - lastTime) / 1000));
           lastTime = now;
 
           // Voice RMS lip-sync
@@ -3943,10 +3952,16 @@
             renderSpriteStrips();
           }
 
-          requestAnimationFrame(loop);
+          demoRafId = requestAnimationFrame(loop);
         }
 
-        requestAnimationFrame(loop);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && !demoRafId) {
+            lastTime = performance.now();
+            demoRafId = requestAnimationFrame(loop);
+          }
+        });
+        demoRafId = requestAnimationFrame(loop);
       })();
     </script>
   </body>

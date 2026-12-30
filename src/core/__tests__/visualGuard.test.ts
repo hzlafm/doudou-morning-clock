@@ -1047,4 +1047,62 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       '.theater-shell.is-night .task-done-btn'
     );
   });
+
+  it('平板长时挂机散热省电与防静音守卫：禁止劫持语音输出、支持 MP3 分片响应、单例连接库、按需烘焙阴影与动静帧率休眠', () => {
+    const soundCode = fs.readFileSync(path.join(ROOT_DIR, 'src/audio/soundPlayer.ts'), 'utf8');
+    expect(
+      soundCode,
+      '严禁对语音 HTMLAudioElement 调用 createMediaElementSource（在 iPadOS WebKit 上挂机或闹钟中断 AudioContext 后会导致语音彻底无声），口型律动请走轻量包络'
+    ).not.toContain('createMediaElementSource');
+    expect(
+      soundCode,
+      'SoundPlayer 必须复用双通道预解锁语音池（VOICE_POOL_SIZE），禁止每次播报无限创建新 Audio 实例耗尽系统解码器'
+    ).toContain('VOICE_POOL_SIZE');
+    expect(
+      soundCode,
+      'SoundPlayer 必须兼容恢复 iPadOS WebKit 特有的 interrupted 音频上下文状态，不能只判断 suspended'
+    ).toContain("'interrupted'");
+
+    const viteCfg = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
+    expect(
+      viteCfg,
+      'Workbox globPatterns 禁止在未支持 206 分片时一次性预缓存全部 1268 个 MP3（会导致 iPad Safari Range 请求失败无声及 115MB 安装发热风暴）'
+    ).not.toMatch(/globPatterns:\s*\[[^\]]*mp3/);
+    expect(
+      viteCfg,
+      'MP3 离线运行时缓存必须开启 rangeRequests: true，确保 iPad Safari 的 HTTP 206 Range 请求始终正常发声'
+    ).toContain('rangeRequests: true');
+
+    const dbCode = fs.readFileSync(path.join(ROOT_DIR, 'src/storage/localDb.ts'), 'utf8');
+    expect(
+      dbCode,
+      'IndexedDB 必须复用单例连接（cachedDbPromise），禁止每次 saveKv 重新打开新连接导致句柄泄漏与后台进程发热'
+    ).toContain('cachedDbPromise');
+
+    const clayCode = fs.readFileSync(path.join(ROOT_DIR, 'src/art/bunny/homeClay3d.ts'), 'utf8');
+    expect(
+      clayCode,
+      '3D 软陶小家静态阴影必须关闭每帧自动重算（renderer.shadowMap.autoUpdate = false），改为仅在遮挡/道具变化时按需烘焙'
+    ).toContain('renderer.shadowMap.autoUpdate = false');
+    expect(
+      clayCode,
+      'WebGLRenderer 禁止强制声明 high-performance 持续拉满 iPad GPU 功耗档位，请使用 default'
+    ).not.toContain("powerPreference: 'high-performance'");
+
+    const sceneCode = fs.readFileSync(path.join(ROOT_DIR, 'src/art/DoudouBunnyScene.tsx'), 'utf8');
+    expect(
+      sceneCode,
+      '三维舞台必须在页面隐藏（visibilityState === "hidden"）或白天离家全静态时停止 requestAnimationFrame 循环'
+    ).toContain("document.visibilityState === 'hidden'");
+    expect(
+      sceneCode,
+      '前景星光画布在无粒子活动时必须跳过每帧全屏 clearRect，避免触发平板合成器无意义重绘'
+    ).toContain('starlightFx.isActive()');
+
+    const cssCode = fs.readFileSync(path.join(ROOT_DIR, 'src/styles.css'), 'utf8');
+    expect(
+      cssCode,
+      '全屏实时 WebGL 画布上方的常驻浮层禁止使用 backdrop-filter: blur()，否则每帧重算半屏高斯模糊会导致 iPad 严重发烫耗电'
+    ).not.toMatch(/backdrop-filter:\s*blur\(/);
+  });
 });

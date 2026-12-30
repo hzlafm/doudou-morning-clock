@@ -101,6 +101,8 @@ export interface StarlightFxController {
   }) => void;
   /** Play a crisp warm bloom right at the tapped point (used when bunny is away at school or during garden taps) */
   emitLocalBloom: (x: number, y: number, tier: StarlightTier) => void;
+  /** True while any departure bloom, flying wisp, glint, dust mote, halo, or emblem is active */
+  isActive: () => boolean;
   /** Advance physics & render all luminous layers onto the top overlay canvas */
   stepAndRender: (
     ctx: CanvasRenderingContext2D,
@@ -760,6 +762,17 @@ export function createStarlightFxController(): StarlightFxController {
 
     emitLocalBloom(x, y, tier) {
       spawnDeparture(x, y, tier);
+    },
+
+    isActive() {
+      return (
+        departures.length > 0 ||
+        glints.length > 0 ||
+        motes.length > 0 ||
+        wisps.length > 0 ||
+        arrivals.length > 0 ||
+        emblems.length > 0
+      );
     },
 
     stepAndRender(ctx, dt, liveTarget) {
