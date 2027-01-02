@@ -105,6 +105,7 @@ import {
 } from './core/timeEngine';
 import {
   completeEvent,
+  computeMorningEarnedStars,
   createInitialDailySession,
   cycleRehearsalGuest,
   cycleRehearsalVariants,
@@ -596,8 +597,8 @@ export const App: React.FC = () => {
       return;
     }
     setSession(tr.state);
-    if (tr.ledgerDelta && (tr.ledgerDelta.completionStar || tr.ledgerDelta.onTimeStar)) {
-      const gained = (tr.ledgerDelta.completionStar ? 1 : 0) + (tr.ledgerDelta.onTimeStar ? 1 : 0);
+    if (tr.ledgerDelta && tr.ledgerDelta.starsGained > 0) {
+      const gained = tr.ledgerDelta.starsGained;
       const departedClock = new Date(tr.state.departedAtMs ?? Date.now()).toTimeString().slice(0, 5);
       setLedger((prev) => {
         if (prev.history.some((h) => h.dateKey === tr.state.dateKey && (h.source ?? 'morning') === 'morning')) {
@@ -1049,7 +1050,10 @@ export const App: React.FC = () => {
     } else {
       setSession(restored);
       if (wasLastDeparted && restored.departedAtMs === null) {
-        const deduct = (prevCompletion ? 1 : 0) + (prevOnTime ? 1 : 0);
+        const deduct = computeMorningEarnedStars({
+          completionStar: prevCompletion,
+          onTimeStar: prevOnTime,
+        });
         setLedger((prev) => ({
           totalEarnedStars: Math.max(0, prev.totalEarnedStars - deduct),
           availableStars: Math.max(0, prev.availableStars - deduct),
@@ -2092,8 +2096,8 @@ export const App: React.FC = () => {
                   <PlumpStarIcon size={15} />
                   <span>
                     {remainToDeadlineMin > 0
-                      ? `${flow.deadlineClock} 前完成全部必做项，解锁 2 颗星与下午故事`
-                      : `继续把剩下几件做完出发，今天一样能拿到完成鼓励星`}
+                      ? `${flow.deadlineClock} 前完成全部必做项，得 1 颗早起星并解锁校车与下午故事`
+                      : `继续把剩下几件做完出发，今天一样能拿到 1 颗早起鼓励星`}
                   </span>
                 </div>
               )}
@@ -3104,7 +3108,7 @@ export const App: React.FC = () => {
                   <>
                     <h1 className="island-hero-title">彩排准时出发成功！</h1>
                     <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
-                      正式早起准时出门会拿到 2 颗星星，并解锁下午《{currentStory.title}》探险故事。现在就可以直接试听彩排预览：
+                      正式早起准时出门会拿到 1 颗早起星星，坐上小校车并解锁下午《{currentStory.title}》探险故事。现在就可以直接试听彩排预览：
                     </p>
                   </>
                 ) : (
@@ -3130,7 +3134,7 @@ export const App: React.FC = () => {
                   <p className="companion-caption is-muted-copy" style={{ margin: 0 }}>
                     {activeSession.storyPlayCount >= 2
                       ? '今天的森林幼儿园探险故事听完啦，明天早上准时出发还有新故事哦！'
-                      : `今天早上准时出发拿到了 2 颗星星！下午放学后（${flow.storyWindowStartClock}～${flow.storyWindowEndClock}）回来听乖乖兔讲今天的探险见闻吧。`}
+                      : `今天早上准时出发拿到了 1 颗早起星星！下午放学后（${flow.storyWindowStartClock}～${flow.storyWindowEndClock}）回来听乖乖兔讲今天的探险见闻吧。`}
                   </p>
                 </>
               ) : (
@@ -3568,7 +3572,7 @@ export const App: React.FC = () => {
 
               <div className="board-footer-strip">
                 <PlumpStarIcon size={15} />
-                <span>每天早起最多 2 颗、晚饭 1 颗、晚间洗漱睡觉 1 颗，攒满就能兑现周末愿望啦</span>
+                <span>每天早起 1 颗、晚饭 1 颗、晚间洗漱睡觉 1 颗，攒满就能兑现周末愿望啦</span>
               </div>
             </div>
           </div>
@@ -4003,7 +4007,7 @@ export const App: React.FC = () => {
                               flashHome('已跳过该任务（稍后仍可在本面板恢复）');
                             }}
                           >
-                            跳过当前事件（本次只得完成星，不解锁准点星与故事）
+                            跳过当前事件（本次仍得 1 颗完成星，不坐校车且不解锁下午故事）
                           </button>
                         )}
                     </>

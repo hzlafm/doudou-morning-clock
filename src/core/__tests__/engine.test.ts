@@ -218,7 +218,7 @@ describe('默认数据与时长校验', () => {
     expect(overtimeSnap.colorState).toBe('calm_green');
   });
 
-  it('如厕占用余量后仍在 08:30:59 内完成出门并得准时星', () => {
+  it('如厕占用余量后仍在 08:30:59 内完成出门：早起固定得 1 颗星并解锁准点校车与故事', () => {
     const date = '2026-04-13';
     let state = createInitialDailySession(date);
     state = { ...state, completedRequiredIds: ['wakeup', 'dress', 'wash', 'breakfast'] };
@@ -226,16 +226,18 @@ describe('默认数据与时长校验', () => {
     state = completeEvent(state, 'toilet', 'from_circle', DEFAULT_MORNING_FLOW, map, at(date, '08:25')).state;
     state = tickSession(state, DEFAULT_MORNING_FLOW, map, at(date, '08:28')).state;
     state = selectEventFromBoard(state, 'shoes', DEFAULT_MORNING_FLOW, map, at(date, '08:28')).state;
-    state = completeEvent(
+    const depart = completeEvent(
       state,
       'shoes',
       'from_circle',
       DEFAULT_MORNING_FLOW,
       map,
       getDeadlineEndMs(date, '08:30')
-    ).state;
-    expect(state.earnedOnTimeStar).toBe(true);
-    expect(state.celebratingDurationMs).toBe(7000);
+    );
+    expect(depart.state.earnedCompletionStar).toBe(true);
+    expect(depart.state.earnedOnTimeStar).toBe(true);
+    expect(depart.ledgerDelta?.starsGained).toBe(1);
+    expect(depart.state.celebratingDurationMs).toBe(7000);
   });
 });
 
@@ -380,13 +382,22 @@ describe('早晨状态机', () => {
       };
       return completeEvent(s, 'shoes', 'quick_swipe', DEFAULT_MORNING_FLOW, map, time);
     };
-    const ontime = finish(getDeadlineEndMs(date, '08:30')).state;
+    const ontimeRes = finish(getDeadlineEndMs(date, '08:30'));
+    const ontime = ontimeRes.state;
     expect(ontime.earnedCompletionStar).toBe(true);
     expect(ontime.earnedOnTimeStar).toBe(true);
     expect(ontime.storyUnlocked).toBe(true);
-    expect(finish(at(date, '08:31')).state.earnedOnTimeStar).toBe(false);
-    expect(finish(at(date, '08:30'), true).state.earnedCompletionStar).toBe(true);
-    expect(finish(at(date, '08:30'), true).state.earnedOnTimeStar).toBe(false);
+    expect(ontimeRes.ledgerDelta?.starsGained).toBe(1);
+
+    const lateRes = finish(at(date, '08:31'));
+    expect(lateRes.state.earnedCompletionStar).toBe(true);
+    expect(lateRes.state.earnedOnTimeStar).toBe(false);
+    expect(lateRes.ledgerDelta?.starsGained).toBe(1);
+
+    const skippedRes = finish(at(date, '08:30'), true);
+    expect(skippedRes.state.earnedCompletionStar).toBe(true);
+    expect(skippedRes.state.earnedOnTimeStar).toBe(false);
+    expect(skippedRes.ledgerDelta?.starsGained).toBe(1);
 
     const rehearsalRes = finish(at(date, '08:15'), false, true);
     expect(rehearsalRes.cues).toHaveLength(1);
@@ -396,6 +407,7 @@ describe('早晨状态机', () => {
     });
     expect(rehearsalRes.state.earnedCompletionStar).toBe(false);
     expect(rehearsalRes.state.earnedOnTimeStar).toBe(false);
+    expect(rehearsalRes.ledgerDelta?.starsGained).toBe(0);
     expect(rehearsalRes.state.rehearsalOnTime).toBe(true);
     expect(rehearsalRes.state.storyUnlocked).toBe(true);
     const rehearsalFinished = tickSession(rehearsalRes.state, DEFAULT_MORNING_FLOW, map, at(date, '08:16')).state;
@@ -790,7 +802,7 @@ describe('晚饭三步流程状态机与 1 颗星星奖励', () => {
     expect(cycleRehearsalDinnerVariant(real)).toBe(real);
   });
 
-  it('晚间洗漱配置规范化兜底倒置时段，新默认周末愿望目标星数随每周 24 星上限同步为 20/16/12', () => {
+  it('晚间洗漱配置规范化兜底倒置时段，新默认周末愿望目标星数随每周 19 星上限同步为 16/12/8', () => {
     const norm = normalizeBedtimeFlow({
       windowStartClock: '23:00',
       windowEndClock: '19:00',
@@ -803,7 +815,7 @@ describe('晚饭三步流程状态机与 1 颗星星奖励', () => {
     expect(norm.targetSleepClock).toBe(DEFAULT_BEDTIME_FLOW.targetSleepClock);
     expect(norm.activityMin).toBe(6);
     expect(norm.bathMin).toBe(14);
-    expect(DEFAULT_WISHES.map((w) => w.targetStars)).toEqual([20, 16, 12]);
+    expect(DEFAULT_WISHES.map((w) => w.targetStars)).toEqual([16, 12, 8]);
   });
 
   it('长时挂机防每秒写盘风暴：早起、晚饭、晚间三套引擎在无状态变化 tick 时必须严格保持原对象引用', () => {

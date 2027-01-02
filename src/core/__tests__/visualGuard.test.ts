@@ -51,6 +51,7 @@ import {
   WAKEUP_MUSIC_TRACK,
 } from '../defaults';
 import { FULL_SCRIPT_SHORT_AUDIO_KEYS } from '../../audio/voiceCatalog';
+import { computeMorningEarnedStars } from '../sessionEngine';
 import { normalizeProfile } from '../bundleValidation';
 import type { SceneId } from '../types';
 
@@ -784,11 +785,15 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     ).toBe(false);
   });
 
-  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 1268 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
+  it('离线自然人声语音包守卫：4 套全量音色（龙泡泡/龙杰力豆/知颖/知琪）共 1264 段 MP3 齐全、合法且已清理旧 4 套残留', () => {
     const storyAudioKeys = ADVENTURE_STORIES.map((s) => s.audioKey);
     const fullRequiredKeys = [...FULL_SCRIPT_SHORT_AUDIO_KEYS, ...storyAudioKeys];
     expect(VOICE_PACKS).toHaveLength(4);
-    expect(fullRequiredKeys).toHaveLength(317);
+    expect(fullRequiredKeys).toHaveLength(316);
+    expect(
+      fullRequiredKeys,
+      '已改为早起最多 1 颗星，含「拿满两颗星」的旧语音 sys_depart_ontime_3 必须从语音池移除'
+    ).not.toContain('sys_depart_ontime_3');
 
     const rootMp3s = fs
       .readdirSync(AUDIO_DIR)
@@ -823,6 +828,10 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
         fs.existsSync(packDir),
         `缺少自然人声语音包目录 public/audio/${pack.id}`
       ).toBe(true);
+      expect(
+        fs.existsSync(path.join(packDir, 'sys_depart_ontime_3.mp3')),
+        `已下线的两颗星旧音频 public/audio/${pack.id}/sys_depart_ontime_3.mp3 必须清理`
+      ).toBe(false);
 
       for (const key of fullRequiredKeys) {
         const fullPath = path.join(packDir, `${key}.mp3`);
@@ -1066,7 +1075,7 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
     const viteCfg = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
     expect(
       viteCfg,
-      'Workbox globPatterns 禁止在未支持 206 分片时一次性预缓存全部 1268 个 MP3（会导致 iPad Safari Range 请求失败无声及 115MB 安装发热风暴）'
+      'Workbox globPatterns 禁止在未支持 206 分片时一次性预缓存全部 1264 个 MP3（会导致 iPad Safari Range 请求失败无声及 115MB 安装发热风暴）'
     ).not.toMatch(/globPatterns:\s*\[[^\]]*mp3/);
     expect(
       viteCfg,
@@ -1104,5 +1113,27 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       cssCode,
       '全屏实时 WebGL 画布上方的常驻浮层禁止使用 backdrop-filter: blur()，否则每帧重算半屏高斯模糊会导致 iPad 严重发烫耗电'
     ).not.toMatch(/backdrop-filter:\s*blur\(/);
+  });
+
+  it('早起单星上限守卫：无论准时或超时完成每天早起都封顶 1 颗星，界面、脚本与文档不得残留“两颗星 / 2 颗星”旧文案', () => {
+    expect(computeMorningEarnedStars({ completionStar: true, onTimeStar: true })).toBe(1);
+    expect(computeMorningEarnedStars({ completionStar: true, onTimeStar: false })).toBe(1);
+    expect(computeMorningEarnedStars({ completionStar: false, onTimeStar: false })).toBe(0);
+
+    const staleTwoStarPattern = /两颗星|2\s*颗星|最多\s*2\s*颗|\+2\s*颗星|22～24\s*颗星/;
+    const checkedFiles = [
+      'src/App.tsx',
+      'src/components/ParentAdminModal.tsx',
+      'src/core/defaults.ts',
+      '乖乖兔语音脚本.md',
+      '需求与方案.md',
+    ];
+    for (const rel of checkedFiles) {
+      const content = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
+      expect(
+        staleTwoStarPattern.test(content),
+        `检测到已作废的早起两颗星旧文案（${rel}），早起已统一改为最多 1 颗星，请改为 1 颗星表述`
+      ).toBe(false);
+    }
   });
 });

@@ -1364,17 +1364,32 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                 </div>
               </div>
 
-              {(dinnerFlow.enabled || bedtimeFlow.enabled) && (
-                <div className="ui-section-card" style={{ padding: '9px 14px', gap: 2 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    {dinnerFlow.enabled && bedtimeFlow.enabled
-                      ? '已开启早起、晚饭与晚间洗漱打卡，每周满勤约可得 22～24 颗星，可按需微调下方周末愿望的目标星数。'
-                      : dinnerFlow.enabled
-                      ? '已开启早起与晚饭打卡，每周满勤约可得 15～17 颗星，可按需微调下方周末愿望的目标星数。'
-                      : '已开启早起与晚间洗漱打卡，每周满勤约可得 15～17 颗星，可按需微调下方周末愿望的目标星数。'}
+              {(dinnerFlow.enabled || bedtimeFlow.enabled) && (() => {
+                const dinnerWeekly = dinnerFlow.enabled
+                  ? dinnerFlow.scheduleMode === 'every_day'
+                    ? 7
+                    : 5
+                  : 0;
+                const bedtimeWeekly = bedtimeFlow.enabled
+                  ? bedtimeFlow.scheduleMode === 'every_day'
+                    ? 7
+                    : 5
+                  : 0;
+                const weeklyMaxStars = 5 + dinnerWeekly + bedtimeWeekly;
+                const label =
+                  dinnerFlow.enabled && bedtimeFlow.enabled
+                    ? '早起、晚饭与晚间洗漱'
+                    : dinnerFlow.enabled
+                    ? '早起与晚饭'
+                    : '早起与晚间洗漱';
+                return (
+                  <div className="ui-section-card" style={{ padding: '9px 14px', gap: 2 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      已开启{label}打卡，每周满勤约可得 {weeklyMaxStars} 颗星（早起、晚饭、晚间各 1 颗/次），可按需微调下方周末愿望的目标星数。
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div className="ui-section-card is-sage" style={{ padding: '10px 14px', gap: 4 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--sage-700)' }}>
@@ -1521,7 +1536,7 @@ export const ParentAdminModal: React.FC<ParentAdminModalProps> = ({
                                 : isDinnerEntry
                                 ? '+1 颗星（晚饭三步）'
                                 : item.onTimeStar
-                                ? '+2 颗星（完成 + 准时）'
+                                ? '+1 颗星（准时出发）'
                                 : '+1 颗星（完成鼓励）'}
                             </span>
                           </div>

@@ -20,8 +20,19 @@ import { computeEffectiveEventDurationMs, isFlowItemEnabled } from './timeEngine
 export type Transition = {
   state: DailySessionState;
   cues: VoiceCue[];
-  ledgerDelta?: { completionStar: boolean; onTimeStar: boolean };
+  ledgerDelta?: { completionStar: boolean; onTimeStar: boolean; starsGained: number };
 };
+
+/**
+ * 早起流程每天封顶 1 颗星（无论准时还是超时完成都只记 1 颗；
+ * 准时出发额外解锁校车接送、下午 30 秒探险故事与门外小花园小伙伴）。
+ */
+export function computeMorningEarnedStars(delta?: {
+  completionStar?: boolean;
+  onTimeStar?: boolean;
+}): number {
+  return delta?.completionStar ? 1 : 0;
+}
 
 const eventCue = (
   eventId: string,
@@ -643,6 +654,10 @@ export function completeEvent(
       state.parentSkippedRequiredIds.length === 0;
     const earnedCompletion = !state.isRehearsal;
     const earnedOnTime = !state.isRehearsal && isBeforeDeadline;
+    const starsGained = computeMorningEarnedStars({
+      completionStar: earnedCompletion,
+      onTimeStar: earnedOnTime,
+    });
     const real: DailySessionState = {
       ...next,
       departedAtMs: nowMs,
@@ -657,7 +672,11 @@ export function completeEvent(
     return {
       state: real,
       cues: [systemCue(isBeforeDeadline ? 'depart_ontime' : 'depart_late')],
-      ledgerDelta: { completionStar: earnedCompletion, onTimeStar: earnedOnTime },
+      ledgerDelta: {
+        completionStar: earnedCompletion,
+        onTimeStar: earnedOnTime,
+        starsGained,
+      },
     };
   }
   return { state: next, cues: [eventCue(eventId, 'done', { mode })] };

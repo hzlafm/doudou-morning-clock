@@ -716,9 +716,9 @@ export const DEFAULT_STAR_LEDGER: StarLedger = {
 };
 
 export const DEFAULT_WISHES: WishItem[] = [
-  { id: 'park', title: '周末一起去公园玩滑梯野餐', targetStars: 20, redeemedCount: 0 },
-  { id: 'breakfast', title: '周末早晨自己选爱吃的早点', targetStars: 16, redeemedCount: 0 },
-  { id: 'storytime', title: '睡前爸爸妈妈多讲一本绘本故事', targetStars: 12, redeemedCount: 0 },
+  { id: 'park', title: '周末一起去公园玩滑梯野餐', targetStars: 16, redeemedCount: 0 },
+  { id: 'breakfast', title: '周末早晨自己选爱吃的早点', targetStars: 12, redeemedCount: 0 },
+  { id: 'storytime', title: '睡前爸爸妈妈多讲一本绘本故事', targetStars: 8, redeemedCount: 0 },
 ];
 
 const STORY_DATA: Array<[string, string]> = [

@@ -1,9 +1,9 @@
 import type { BreakfastVariantId, OutfitVariantId } from '../core/types';
 
 /**
- * Complete 317-line Guaiguai Bunny voice catalog (乖乖兔语音脚本.md):
- * 297 interactive morning/dinner/bedtime/afternoon short lines + 20 adventure stories.
- * Every voice pack (longpaopao, longjielidou, zhiying, zhiqi) provides all 317 MP3 clips.
+ * Complete 316-line Guaiguai Bunny voice catalog (乖乖兔语音脚本.md):
+ * 296 interactive morning/dinner/bedtime/afternoon short lines + 20 adventure stories.
+ * Every voice pack (longpaopao, longjielidou, zhiying, zhiqi) provides all 316 MP3 clips.
  */
 export const VOICE_POOLS = {
   // 1. Sound test & wakeup
@@ -104,7 +104,6 @@ export const VOICE_POOLS = {
   sys_depart_ontime: [
     'sys_depart_ontime_1',
     'sys_depart_ontime_2',
-    'sys_depart_ontime_3',
     'sys_depart_ontime_4',
   ],
   sys_depart_late: ['sys_depart_late_1', 'sys_depart_late_2'],
