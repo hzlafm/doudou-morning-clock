@@ -511,16 +511,25 @@ describe('SoundPlayer 起床歌与语音协同播放', () => {
   it('防苹果 WebKit 起床歌死锁守卫：静音预解锁 WAV 头与时长必须严格合法，且即便预解锁 Promise 挂起也绝不阻塞开场语音后自动起播起床歌', async () => {
     // 1. 机械校验预解锁静音 WAV 容器头字节对齐与时长 >= 25ms（严禁 1 样本或奇数字节畸形 RIFF 挂死 iPadOS AVFoundation）
     expect(SILENT_UNLOCK_WAV.startsWith('data:audio/wav;base64,')).toBe(true);
-    const wavBuf = Buffer.from(SILENT_UNLOCK_WAV.slice('data:audio/wav;base64,'.length), 'base64');
-    expect(wavBuf.toString('ascii', 0, 4)).toBe('RIFF');
-    expect(wavBuf.readUInt32LE(4) + 8, 'WAV RIFF chunk 长度必须与总字节数严丝合缝').toBe(wavBuf.length);
-    expect(wavBuf.toString('ascii', 8, 12)).toBe('WAVE');
-    expect(wavBuf.readUInt16LE(20)).toBe(1); // PCM
-    const byteRate = wavBuf.readUInt32LE(28);
-    const bitsPerSample = wavBuf.readUInt16LE(34);
-    const dataSize = wavBuf.readUInt32LE(40);
+    const wavBinary = atob(SILENT_UNLOCK_WAV.slice('data:audio/wav;base64,'.length));
+    const wavBytes = new Uint8Array(wavBinary.length);
+    for (let i = 0; i < wavBinary.length; i += 1) {
+      wavBytes[i] = wavBinary.charCodeAt(i);
+    }
+    const wavView = new DataView(wavBytes.buffer);
+    const readAscii = (offset: number, len: number) =>
+      String.fromCharCode(...wavBytes.slice(offset, offset + len));
+    expect(readAscii(0, 4)).toBe('RIFF');
+    expect(wavView.getUint32(4, true) + 8, 'WAV RIFF chunk 长度必须与总字节数严丝合缝').toBe(
+      wavBytes.length
+    );
+    expect(readAscii(8, 4)).toBe('WAVE');
+    expect(wavView.getUint16(20, true)).toBe(1); // PCM
+    const byteRate = wavView.getUint32(28, true);
+    const bitsPerSample = wavView.getUint16(34, true);
+    const dataSize = wavView.getUint32(40, true);
     expect(bitsPerSample, '预解锁静音 WAV 须采用 16-bit PCM 真零静音').toBe(16);
-    expect(dataSize + 44, 'WAV data chunk 长度必须与总字节数完全一致').toBe(wavBuf.length);
+    expect(dataSize + 44, 'WAV data chunk 长度必须与总字节数完全一致').toBe(wavBytes.length);
     expect(
       dataSize / byteRate,
       '预解锁静音 WAV 时长必须 >= 0.025 秒，防止过短样本导致苹果 AVPlayer 挂起'
