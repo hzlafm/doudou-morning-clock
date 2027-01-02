@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_EVENTS, DEFAULT_PROFILE } from '../defaults';
-import { soundPlayer } from '../../audio/soundPlayer';
+import { SILENT_UNLOCK_WAV, soundPlayer } from '../../audio/soundPlayer';
 import { voicePoolPicker } from '../../audio/voiceCatalog';
 
 class MockAudio {
@@ -506,5 +506,96 @@ describe('SoundPlayer 起床歌与语音协同播放', () => {
     );
     expect(recovered).toBeDefined();
     recovered!.finish();
+  });
+
+  it('防苹果 WebKit 起床歌死锁守卫：静音预解锁 WAV 头与时长必须严格合法，且即便预解锁 Promise 挂起也绝不阻塞开场语音后自动起播起床歌', async () => {
+    // 1. 机械校验预解锁静音 WAV 容器头字节对齐与时长 >= 25ms（严禁 1 样本或奇数字节畸形 RIFF 挂死 iPadOS AVFoundation）
+    expect(SILENT_UNLOCK_WAV.startsWith('data:audio/wav;base64,')).toBe(true);
+    const wavBuf = Buffer.from(SILENT_UNLOCK_WAV.slice('data:audio/wav;base64,'.length), 'base64');
+    expect(wavBuf.toString('ascii', 0, 4)).toBe('RIFF');
+    expect(wavBuf.readUInt32LE(4) + 8, 'WAV RIFF chunk 长度必须与总字节数严丝合缝').toBe(wavBuf.length);
+    expect(wavBuf.toString('ascii', 8, 12)).toBe('WAVE');
+    expect(wavBuf.readUInt16LE(20)).toBe(1); // PCM
+    const byteRate = wavBuf.readUInt32LE(28);
+    const bitsPerSample = wavBuf.readUInt16LE(34);
+    const dataSize = wavBuf.readUInt32LE(40);
+    expect(bitsPerSample, '预解锁静音 WAV 须采用 16-bit PCM 真零静音').toBe(16);
+    expect(dataSize + 44, 'WAV data chunk 长度必须与总字节数完全一致').toBe(wavBuf.length);
+    expect(
+      dataSize / byteRate,
+      '预解锁静音 WAV 时长必须 >= 0.025 秒，防止过短样本导致苹果 AVPlayer 挂起'
+    ).toBeGreaterThanOrEqual(0.025);
+
+    // 2. 模拟真机浏览器环境（存在 document），且 data:audio/wav 的 play() Promise 永远挂起不 resolve
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    (globalThis as { document?: unknown }).document = { visibilityState: 'visible' };
+
+    class HangingPrimeAudio extends MockAudio {
+      override play(): Promise<void> {
+        if (this.src.startsWith('data:audio/wav')) {
+          expect(
+            this.loop,
+            '对 bgmAudio 执行静音预解锁时必须临时关闭 loop，防止 AVPlayerLooper 死锁'
+          ).toBe(false);
+          this.paused = false;
+          // Return a never-settling Promise simulating WebKit suspended data-URI play()
+          return new Promise<void>(() => undefined);
+        }
+        return super.play();
+      }
+    }
+
+    try {
+      MockAudio.instances = [];
+      (globalThis as unknown as { Audio: typeof MockAudio }).Audio = HangingPrimeAudio;
+      soundPlayer.resetHardwareChannelsForTest();
+
+      // 模拟用户冷启动点击「叫醒乖乖兔开局」：先触发手势预解锁，随即播开场语音并由 React useEffect 同步起床歌
+      soundPlayer.unlockAudioOnUserGesture();
+      soundPlayer.enqueueCues(
+        [{ kind: 'event_prompt', eventId: 'wakeup', slot: 'start' }],
+        DEFAULT_PROFILE,
+        eventsMap,
+        { interruptPrevious: true }
+      );
+      soundPlayer.syncWakeupMusic({
+        runKey: 'real:2026-12-31:wakeup:8000',
+        enabled: true,
+        paused: false,
+      });
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      const voiceAudio = MockAudio.instances.find((a) =>
+        /audio\/longpaopao\/wakeup_start_[1-4]\.mp3$/.test(a.src)
+      );
+      const bgmAudio = MockAudio.instances.find((a) => a.src.includes('kindergarten_wakeup.mp3'));
+      expect(
+        bgmAudio,
+        '即使静音预解锁尚未完成，syncWakeupMusic 也必须立即加载起床歌地址，绝不能卡在等待预解锁状态'
+      ).toBeDefined();
+      expect(voiceAudio).toBeDefined();
+      expect(voiceAudio!.paused).toBe(false);
+      expect(bgmAudio!.paused).toBe(true);
+
+      // 开场语音播完 -> 起床歌必须立即以非静音循环模式自动起播！
+      voiceAudio!.finish();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(bgmAudio!.paused).toBe(false);
+      expect((bgmAudio as unknown as { muted?: boolean }).muted).toBe(false);
+      expect(bgmAudio!.loop).toBe(true);
+      expect(soundPlayer.getState().isWakeupMusicPlaying).toBe(true);
+    } finally {
+      soundPlayer.resetHardwareChannelsForTest();
+      if (prevDoc === undefined) {
+        delete (globalThis as { document?: unknown }).document;
+      } else {
+        (globalThis as { document?: unknown }).document = prevDoc;
+      }
+    }
   });
 });

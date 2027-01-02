@@ -1071,6 +1071,20 @@ describe('实时三维立体乖乖兔舞台与质量守卫检查', () => {
       soundCode,
       'SoundPlayer 必须兼容恢复 iPadOS WebKit 特有的 interrupted 音频上下文状态，不能只判断 suspended'
     ).toContain("'interrupted'");
+    expect(
+      soundCode,
+      '严禁将起床歌加载挂在预解锁 Promise 之后（bgmPendingLoadAfterPrime），否则预解锁挂起会导致起床歌永久失声'
+    ).not.toContain('bgmPendingLoadAfterPrime');
+
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
+    expect(
+      appCode,
+      '待机态时钟按分钟节流后，点击开局/切换/完成等用户动作必须通过 getActionNowMs() 取实时时间戳，防止刚开局就跳掉最多 59 秒倒计时'
+    ).toContain('startMorningSession(activeSession, flow, eventsMap, getActionNowMs())');
+    expect(
+      appCode,
+      '晚饭与晚间开局也必须使用 getActionNowMs() 取实时时间戳，防止初始已过秒数跳变'
+    ).toContain('startDinnerSession(activeDinnerSession, dinnerFlow, getActionNowMs(), events)');
 
     const viteCfg = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
     expect(

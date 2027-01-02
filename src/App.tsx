@@ -993,10 +993,19 @@ export const App: React.FC = () => {
     );
   }
 
+  const getActionNowMs = (): number => {
+    if (isRehearsalActive) {
+      return rehearsalVirtualNowMs!;
+    }
+    const freshNow = Date.now();
+    setWallNowMs(freshNow);
+    return freshNow;
+  };
+
   const handleStartMorning = (e?: React.MouseEvent<HTMLElement>) => {
     if (e) triggerButtonPat(e, 'wake');
     soundPlayer.unlockAudioOnUserGesture();
-    const tr = startMorningSession(activeSession, flow, eventsMap, effectiveNowMs);
+    const tr = startMorningSession(activeSession, flow, eventsMap, getActionNowMs());
     applyTransition(tr, isRehearsalActive, true);
   };
 
@@ -1005,7 +1014,7 @@ export const App: React.FC = () => {
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
-    const tr = selectEventFromBoard(activeSession, eventId, flow, eventsMap, effectiveNowMs);
+    const tr = selectEventFromBoard(activeSession, eventId, flow, eventsMap, getActionNowMs());
     applyTransition(tr, isRehearsalActive, true);
   };
 
@@ -1014,7 +1023,7 @@ export const App: React.FC = () => {
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
-    const next = returnToBoard(activeSession, effectiveNowMs);
+    const next = returnToBoard(activeSession, getActionNowMs());
     if (isRehearsalActive) setRehearsalSession(next);
     else setSession(next);
     soundPlayer.enqueueCues(
@@ -1034,7 +1043,7 @@ export const App: React.FC = () => {
     if (e) triggerButtonPat(e, 'complete');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopWakeupMusic();
-    const tr = completeEvent(activeSession, eventId, mode, flow, eventsMap, effectiveNowMs);
+    const tr = completeEvent(activeSession, eventId, mode, flow, eventsMap, getActionNowMs());
     applyTransition(tr, isRehearsalActive, true);
   };
 
@@ -1044,7 +1053,7 @@ export const App: React.FC = () => {
     const wasLastDeparted = activeSession.departedAtMs !== null && !isMorningRehearsalActive;
     const prevCompletion = activeSession.earnedCompletionStar;
     const prevOnTime = activeSession.earnedOnTimeStar;
-    const restored = undoLastCompletion(activeSession, effectiveNowMs);
+    const restored = undoLastCompletion(activeSession, getActionNowMs());
     if (isMorningRehearsalActive) {
       setRehearsalSession(restored);
     } else {
@@ -1077,7 +1086,7 @@ export const App: React.FC = () => {
     if (e) triggerButtonPat(e, 'wake');
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopAll();
-    const tr = startDinnerSession(activeDinnerSession, dinnerFlow, effectiveNowMs, events);
+    const tr = startDinnerSession(activeDinnerSession, dinnerFlow, getActionNowMs(), events);
     applyDinnerTransition(tr, isDinnerRehearsalActive, true);
   };
 
@@ -1085,7 +1094,7 @@ export const App: React.FC = () => {
     setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
-    const tr = selectDinnerEvent(activeDinnerSession, eventId, dinnerFlow, effectiveNowMs, events);
+    const tr = selectDinnerEvent(activeDinnerSession, eventId, dinnerFlow, getActionNowMs(), events);
     applyDinnerTransition(tr, isDinnerRehearsalActive, true);
   };
 
@@ -1093,7 +1102,7 @@ export const App: React.FC = () => {
     setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
-    const next = returnToDinnerBoard(activeDinnerSession, effectiveNowMs);
+    const next = returnToDinnerBoard(activeDinnerSession, getActionNowMs());
     if (isDinnerRehearsalActive) setRehearsalDinnerSession(next);
     else setDinnerSession(next);
     soundPlayer.enqueueCues(
@@ -1117,7 +1126,7 @@ export const App: React.FC = () => {
       eventId,
       mode,
       dinnerFlow,
-      effectiveNowMs,
+      getActionNowMs(),
       events
     );
     applyDinnerTransition(tr, isDinnerRehearsalActive, true);
@@ -1129,7 +1138,7 @@ export const App: React.FC = () => {
       activeDinnerSession.completedAtMs !== null &&
       !isDinnerRehearsalActive &&
       activeDinnerSession.earnedDinnerStar;
-    const restored = undoLastDinnerCompletion(activeDinnerSession, effectiveNowMs);
+    const restored = undoLastDinnerCompletion(activeDinnerSession, getActionNowMs());
     if (isDinnerRehearsalActive) {
       setRehearsalDinnerSession(restored);
     } else {
@@ -1158,7 +1167,7 @@ export const App: React.FC = () => {
     soundPlayer.unlockAudioOnUserGesture();
     soundPlayer.stopAll();
     setShowBedtimeModePicker(false);
-    const tr = startBedtimeSession(activeBedtimeSession, modeId, bedtimeFlow, effectiveNowMs);
+    const tr = startBedtimeSession(activeBedtimeSession, modeId, bedtimeFlow, getActionNowMs());
     applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
   };
 
@@ -1166,7 +1175,7 @@ export const App: React.FC = () => {
     setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
-    const tr = selectBedtimeEvent(activeBedtimeSession, eventId, bedtimeFlow, effectiveNowMs, events);
+    const tr = selectBedtimeEvent(activeBedtimeSession, eventId, bedtimeFlow, getActionNowMs(), events);
     applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
   };
 
@@ -1174,7 +1183,7 @@ export const App: React.FC = () => {
     setArmedQuickDoneKey(null);
     if (e) triggerButtonPat(e, 'light');
     soundPlayer.unlockAudioOnUserGesture();
-    const next = returnToBedtimeBoard(activeBedtimeSession, effectiveNowMs);
+    const next = returnToBedtimeBoard(activeBedtimeSession, getActionNowMs());
     if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
     else setBedtimeSession(next);
     soundPlayer.enqueueCues(
@@ -1198,7 +1207,7 @@ export const App: React.FC = () => {
       eventId,
       mode,
       bedtimeFlow,
-      effectiveNowMs,
+      getActionNowMs(),
       events
     );
     applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
@@ -1210,7 +1219,7 @@ export const App: React.FC = () => {
       activeBedtimeSession.completedAtMs !== null &&
       !isBedtimeRehearsalActive &&
       activeBedtimeSession.earnedBedtimeStar;
-    const restored = undoLastBedtimeCompletion(activeBedtimeSession, effectiveNowMs);
+    const restored = undoLastBedtimeCompletion(activeBedtimeSession, getActionNowMs());
     if (isBedtimeRehearsalActive) {
       setRehearsalBedtimeSession(restored);
     } else {
@@ -3664,7 +3673,7 @@ export const App: React.FC = () => {
                               activeBedtimeSession,
                               m.id,
                               bedtimeFlow,
-                              effectiveNowMs
+                              getActionNowMs()
                             );
                             applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
                             setShowEmergencyBar(false);
@@ -3684,7 +3693,7 @@ export const App: React.FC = () => {
                           type="button"
                           className="btn-primary-sm"
                           onClick={() => {
-                            const next = parentAddTwoMinutesBedtime(activeBedtimeSession, effectiveNowMs);
+                            const next = parentAddTwoMinutesBedtime(activeBedtimeSession, getActionNowMs());
                             if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
                             else setBedtimeSession(next);
                             setShowEmergencyBar(false);
@@ -3698,7 +3707,7 @@ export const App: React.FC = () => {
                           className="btn-secondary"
                           onClick={() => {
                             const wasPaused = Boolean(activeBedtimeSession.activeEvent?.isPausedByParent);
-                            const next = parentTogglePauseBedtime(activeBedtimeSession, effectiveNowMs);
+                            const next = parentTogglePauseBedtime(activeBedtimeSession, getActionNowMs());
                             if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
                             else setBedtimeSession(next);
                             if (wasPaused) {
@@ -3727,7 +3736,7 @@ export const App: React.FC = () => {
                                   activeBedtimeSession,
                                   activeBedtimeSession.activeEvent!.eventId,
                                   bedtimeFlow,
-                                  effectiveNowMs
+                                  getActionNowMs()
                                 );
                                 applyBedtimeTransition(tr, isBedtimeRehearsalActive, true);
                                 setShowEmergencyBar(false);
@@ -3748,7 +3757,7 @@ export const App: React.FC = () => {
                           type="button"
                           className="btn-secondary"
                           onClick={() => {
-                            const next = parentRestoreBedtimeEvent(activeBedtimeSession, cid, effectiveNowMs);
+                            const next = parentRestoreBedtimeEvent(activeBedtimeSession, cid, getActionNowMs());
                             if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
                             else setBedtimeSession(next);
                             setShowEmergencyBar(false);
@@ -3768,7 +3777,7 @@ export const App: React.FC = () => {
                           className="btn-secondary"
                           style={{ borderColor: '#e8b684', color: '#9c5215' }}
                           onClick={() => {
-                            const next = parentRestoreBedtimeEvent(activeBedtimeSession, sid, effectiveNowMs);
+                            const next = parentRestoreBedtimeEvent(activeBedtimeSession, sid, getActionNowMs());
                             if (isBedtimeRehearsalActive) setRehearsalBedtimeSession(next);
                             else setBedtimeSession(next);
                             setShowEmergencyBar(false);
@@ -3829,7 +3838,7 @@ export const App: React.FC = () => {
                         className="btn-secondary"
                         onClick={() => {
                           const wasPaused = Boolean(activeDinnerSession.activeEvent?.isPausedByParent);
-                          const next = parentTogglePauseDinner(activeDinnerSession, effectiveNowMs);
+                          const next = parentTogglePauseDinner(activeDinnerSession, getActionNowMs());
                           if (isDinnerRehearsalActive) setRehearsalDinnerSession(next);
                           else setDinnerSession(next);
                           if (wasPaused) {
@@ -3855,7 +3864,7 @@ export const App: React.FC = () => {
                               const next = parentSkipDinnerEvent(
                                 activeDinnerSession,
                                 activeDinnerSession.activeEvent!.eventId,
-                                effectiveNowMs
+                                getActionNowMs()
                               );
                               if (isDinnerRehearsalActive) setRehearsalDinnerSession(next);
                               else setDinnerSession(next);
@@ -3877,7 +3886,7 @@ export const App: React.FC = () => {
                         type="button"
                         className="btn-secondary"
                         onClick={() => {
-                          const next = parentRestoreDinnerEvent(activeDinnerSession, cid, effectiveNowMs);
+                          const next = parentRestoreDinnerEvent(activeDinnerSession, cid, getActionNowMs());
                           if (isDinnerRehearsalActive) setRehearsalDinnerSession(next);
                           else setDinnerSession(next);
                           setShowEmergencyBar(false);
@@ -3897,7 +3906,7 @@ export const App: React.FC = () => {
                         className="btn-secondary"
                         style={{ borderColor: '#e8b684', color: '#9c5215' }}
                         onClick={() => {
-                          const next = parentRestoreDinnerEvent(activeDinnerSession, sid, effectiveNowMs);
+                          const next = parentRestoreDinnerEvent(activeDinnerSession, sid, getActionNowMs());
                           if (isDinnerRehearsalActive) setRehearsalDinnerSession(next);
                           else setDinnerSession(next);
                           setShowEmergencyBar(false);
@@ -3943,7 +3952,7 @@ export const App: React.FC = () => {
                         type="button"
                         className="btn-primary-sm"
                         onClick={() => {
-                          const next = parentAddTwoMinutes(activeSession, effectiveNowMs);
+                          const next = parentAddTwoMinutes(activeSession, getActionNowMs());
                           if (isMorningRehearsalActive) setRehearsalSession(next);
                           else setSession(next);
                           setShowEmergencyBar(false);
@@ -3957,7 +3966,7 @@ export const App: React.FC = () => {
                         className="btn-secondary"
                         onClick={() => {
                           const wasPaused = Boolean(activeSession.activeEvent?.isPausedByParent);
-                          const next = parentTogglePause(activeSession, effectiveNowMs);
+                          const next = parentTogglePause(activeSession, getActionNowMs());
                           if (isMorningRehearsalActive) setRehearsalSession(next);
                           else setSession(next);
                           if (wasPaused) {
@@ -3999,7 +4008,7 @@ export const App: React.FC = () => {
                                 activeSession,
                                 activeSession.activeEvent!.eventId,
                                 flow,
-                                effectiveNowMs
+                                getActionNowMs()
                               );
                               if (isMorningRehearsalActive) setRehearsalSession(next);
                               else setSession(next);
@@ -4021,7 +4030,7 @@ export const App: React.FC = () => {
                         type="button"
                         className="btn-secondary"
                         onClick={() => {
-                          const next = parentRestoreCompletedEvent(activeSession, cid, effectiveNowMs);
+                          const next = parentRestoreCompletedEvent(activeSession, cid, getActionNowMs());
                           if (isMorningRehearsalActive) setRehearsalSession(next);
                           else setSession(next);
                           setShowEmergencyBar(false);
@@ -4041,7 +4050,7 @@ export const App: React.FC = () => {
                         className="btn-secondary"
                         style={{ borderColor: '#e8b684', color: '#9c5215' }}
                         onClick={() => {
-                          const next = parentRestoreCompletedEvent(activeSession, sid, effectiveNowMs);
+                          const next = parentRestoreCompletedEvent(activeSession, sid, getActionNowMs());
                           if (isMorningRehearsalActive) setRehearsalSession(next);
                           else setSession(next);
                           setShowEmergencyBar(false);
@@ -4158,7 +4167,9 @@ export const App: React.FC = () => {
             setEvents(nextEvents);
             setFlow(nextFlow);
 
-            const nextReal = reconcileSessionWithFlow(session, nextFlow, nextMap, wallNowMs);
+            const freshNow = Date.now();
+            setWallNowMs(freshNow);
+            const nextReal = reconcileSessionWithFlow(session, nextFlow, nextMap, freshNow);
             const realWasRunningRemoved =
               (session.status === 'running_event' || session.status === 'celebrating') &&
               nextReal.status === 'board';

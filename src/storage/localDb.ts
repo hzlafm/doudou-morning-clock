@@ -55,12 +55,23 @@ export async function requestPersistentStorage(): Promise<boolean> {
 }
 
 export async function loadKv<T>(key: string): Promise<T | undefined> {
-  const db = await openDatabase();
+  let db: IDBDatabase;
+  try {
+    db = await openDatabase();
+  } catch {
+    cachedDbPromise = null;
+    db = await openDatabase();
+  }
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_KV, 'readonly');
-    const req = tx.objectStore(STORE_KV).get(key);
-    req.onsuccess = () => resolve(req.result as T | undefined);
-    req.onerror = () => reject(req.error);
+    try {
+      const tx = db.transaction(STORE_KV, 'readonly');
+      const req = tx.objectStore(STORE_KV).get(key);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => reject(req.error);
+    } catch (err) {
+      cachedDbPromise = null;
+      reject(err);
+    }
   });
 }
 

@@ -3458,13 +3458,7 @@ export function createClayHomeEngine(
       windowSkyMat.needsUpdate = true;
     }
 
-    const shadowSig = `${propKind}:${stageIndex}:${eatStage}:${foodKind}:${dinnerVariantId}:${outfitId}:${
-      wearsVest ? 1 : 0
-    }:${wearsHat ? 1 : 0}:${isSleepInMasterBed ? 1 : 0}`;
-    let shadowDirty = shadowSig !== lastShadowSig;
-    if (shadowDirty) {
-      lastShadowSig = shadowSig;
-    }
+    let shadowDirty = false;
 
     // 4. Clean Dynamic Foreground Cutaway (walls slide neatly away; furniture/lamps never squash!)
     const normalizedDist = curDist / Math.max(1, fitBoost);
@@ -4016,6 +4010,16 @@ export function createClayHomeEngine(
       yarnTailGroup.visible = false;
     }
 
+    const shadowSig = `${propKind}:${stageIndex}:${eatStage}:${foodKind}:${dinnerVariantId}:${outfitId}:${
+      wearsVest ? 1 : 0
+    }:${wearsHat ? 1 : 0}:${isSleepInMasterBed ? 1 : 0}:${isTraveling ? 1 : 0}:${
+      busGroup.visible ? 1 : 0
+    }:${yarnGroup.visible ? 1 : 0}`;
+    if (shadowSig !== lastShadowSig) {
+      lastShadowSig = shadowSig;
+      shadowDirty = true;
+    }
+
     if (busGroup.visible) {
       shadowDirty = true;
     } else if (
@@ -4087,6 +4091,7 @@ export function createClayHomeEngine(
       orbitOffsetAz = 0;
       orbitOffsetPol = 0;
       orbitZoomMul = 1.0;
+      onInteractionWake?.();
     },
     projectScreenToGardenGround,
     syncBunnyWorldPos,
